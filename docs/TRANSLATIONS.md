@@ -10,7 +10,8 @@ English is the canonical repository language. User-facing documentation must be 
 | [Current usage](en/usage.md) | Complete | [Complete](uso.md) | [Complete](es/usage.md) |
 | [Architecture](en/architecture.md) | Complete | [Complete](architecture.md) | [Complete](es/architecture.md) |
 | [Quality and release](en/quality.md) | Complete | [Complete](quality.md) | [Complete](es/quality.md) |
-| Benchmark, roadmap and pipeline | Pending | Existing pages | Pending |
+| [M1 pipeline](en/m1-pipeline.md) | Complete | [Complete](esteira-m1.md) | [Complete](es/m1-pipeline.md) |
+| Benchmark and roadmap | Pending | Existing pages | Pending |
 | Milestone details, acceptance criteria and validation | Pending | Existing pages | Pending |
 | Baseline documentation | Pending | Existing page | Pending |
 

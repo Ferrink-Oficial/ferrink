@@ -27,7 +27,7 @@ python -m pdfbench verify --tag quick
 
 The native worker uses a framed protocol rather than writing a PDF directly. See the [current usage guide](docs/en/usage.md) and [worker protocol](docs/en/worker-protocol.md). `--delegate` exercises integration with an external renderer; it is not native rendering.
 
-The [roadmap](docs/roadmap.md) defines milestones and evidence. The [experimental M1 pipeline](docs/esteira-m1.md) runs one isolated implementation and review cycle; it does not automatically approve or merge changes. [Agent instructions](AGENTS.md) define development and review practices.
+The [roadmap](docs/roadmap.md) defines milestones and evidence. The [experimental M1 pipeline](docs/en/m1-pipeline.md) runs one isolated implementation and review cycle; it does not automatically approve or merge changes. [Agent instructions](AGENTS.md) define development and review practices.
 
 ## Documentation languages
 
