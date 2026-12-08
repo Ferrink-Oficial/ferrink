@@ -15,7 +15,7 @@ See [user guide](usage.md), [current protocol](worker-protocol.md), [benchmark](
 
 ## Target Architecture
 
-The engine is shared by the local library and the service. The benchmark remains an independent consumer. The boundaries and flows below are design decisions, with implementation and approval governed by [roadmap](../roadmap.md).
+The engine is shared by the local library and the service. The benchmark remains an independent consumer. The boundaries and flows below are design decisions, with implementation and approval governed by [roadmap](roadmap.md).
 
 ```mermaid
 flowchart LR

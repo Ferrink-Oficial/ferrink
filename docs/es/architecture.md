@@ -15,7 +15,7 @@ Consulte [guía de uso](usage.md), [protocolo actual](worker-protocol.md), [benc
 
 ## Arquitectura objetivo
 
-La engine es compartida por la biblioteca local y por el servicio. El benchmark sigue siendo un consumidor independiente. Las fronteras y los flujos abajo son decisiones de proyecto, con implementación y homologación regidas por [roadmap](../roadmap.md).
+La engine es compartida por la biblioteca local y por el servicio. El benchmark sigue siendo un consumidor independiente. Las fronteras y los flujos abajo son decisiones de proyecto, con implementación y homologación regidas por [roadmap](roadmap.md).
 
 ```mermaid
 flowchart LR

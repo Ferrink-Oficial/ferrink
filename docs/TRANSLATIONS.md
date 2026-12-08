@@ -12,8 +12,10 @@ English is the canonical repository language. User-facing documentation must be 
 | [Architecture decisions (ADR 001–005)](en/architecture/001-monorepo.md) | Complete | [Complete](pt-BR/architecture/001-monorepo.md) | [Complete](es/architecture/001-monorepo.md) |
 | [Quality and release](en/quality.md) | Complete | [Complete](quality.md) | [Complete](es/quality.md) |
 | [M1 pipeline](en/m1-pipeline.md) | Complete | [Complete](esteira-m1.md) | [Complete](es/m1-pipeline.md) |
-| Benchmark and roadmap | Pending | Existing pages | Pending |
-| Milestone details, acceptance criteria and validation | Pending | Existing pages | Pending |
+| [Roadmap overview](en/roadmap.md) | Complete | [Complete](roadmap.md) | [Complete](es/roadmap.md) |
+| Benchmark | Pending | Existing page | Pending |
+| [M1–M3 milestone details](en/roadmap/m1-m3.md) | Complete | [Complete](roadmap/m1-m3.md) | Pending |
+| Remaining milestone details, acceptance criteria and validation | Pending | Existing pages | Pending |
 | Baseline documentation | Pending | Existing page | Pending |
 
 A translation is complete only when every requirement, command, link, warning and example is checked against the canonical text and runnable examples are validated. Preserve exact paths, identifiers, versions and flags. The legacy Portuguese documentation is the current source for the detailed content until the English canonical pages are migrated and reviewed; no content should be removed during migration.

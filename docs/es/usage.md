@@ -1,6 +1,6 @@
 # Uso actual del motor
 
-La **engine** es el motor de renderización; la **biblioteca** lo expone a programas Rust; el **worker** es un proceso con protocolo de entrada y salida enmarcado. Esta guía describe el prototipo existente, no las funciones planeadas en el [roadmap](../roadmap.md).
+La **engine** es el motor de renderización; la **biblioteca** lo expone a programas Rust; el **worker** es un proceso con protocolo de entrada y salida enmarcado. Esta guía describe el prototipo existente, no las funciones planeadas en el [roadmap](roadmap.md).
 
 ## Biblioteca Rust
 

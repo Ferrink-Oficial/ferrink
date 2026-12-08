@@ -1,6 +1,6 @@
 # Current engine usage
 
-The **engine** is the rendering motor; the **library** exposes it to Rust programs; the **worker** is a process using a framed input/output protocol. This guide describes the existing prototype, not planned [roadmap](../roadmap.md) features.
+The **engine** is the rendering motor; the **library** exposes it to Rust programs; the **worker** is a process using a framed input/output protocol. This guide describes the existing prototype, not planned [roadmap](roadmap.md) features.
 
 ## Rust library
 
