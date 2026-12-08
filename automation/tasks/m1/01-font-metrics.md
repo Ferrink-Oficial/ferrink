@@ -1,5 +1,5 @@
-# M1.1 — Medição real da largura de texto
+# M1.1 — Real text width measurement
 
-Objetivo: substituir a quebra baseada em contagem fixa de bytes por medição de avanços de glifos reais para o caminho nativo existente, preservando os limites explicitados na documentação. Não incorporar a heurística experimental de 50 caracteres como solução definitiva.
+Objective: replace the fixed-byte-count wrapping in the existing native path with reproducible measurements of actual font glyph advances, preserving the documented limitations. Do not use the experimental 50-character limit as a final solution.
 
-Critérios: texto usa largura disponível e métricas de fonte reproduzíveis; palavras e sequências que excedem a linha fazem progresso sem perda ou duplicação; casos de fronteira, caracteres largos e estreitos, espaços e texto acentuado têm testes; saída PDF é validada independentemente; documentar limitações da fonte, extração e Unicode. Não declarar M1 concluído ou suporte completo a shaping e Unicode. Manter compatibilidade do protocolo. Consultar docs/roadmap/m1-m3.md e docs/roadmap/validacao.md.
+Acceptance: text uses the available width and reproducible font metrics; oversized words and sequences make progress without losing or duplicating content; add boundary tests for wide and narrow glyphs, spaces and accented text; independently validate the output PDF; document font, extraction and Unicode limitations. Do not declare M1 complete or claim full Unicode and shaping support. Preserve the worker protocol. Consult docs/roadmap/m1-m3.md and docs/roadmap/validacao.md.

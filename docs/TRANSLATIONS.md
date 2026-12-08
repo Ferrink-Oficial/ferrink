@@ -1,0 +1,14 @@
+# Documentation language status
+
+English is the canonical repository language. User-facing documentation must be available in English, Brazilian Portuguese (`pt-BR`) and Spanish (`es`) with the same technical meaning, runnable examples and version-specific limitations. Do not silently mark an untranslated page as complete. When updating a page, update all available translations in the same change.
+
+| Material | English | Portuguese | Spanish |
+|---|---|---|---|
+| Project introduction | [Complete](../README.md) | [Complete](pt-BR/README.md) | [Complete](es/README.md) |
+| Agent instructions and prompts | [English canonical](../AGENTS.md) | Not applicable | Not applicable |
+| [Worker protocol](en/worker-protocol.md) | Complete | [Complete](worker-protocol.md) | [Complete](es/worker-protocol.md) |
+| Architecture, benchmark, roadmap, quality, pipeline and usage | Pending | Existing pages | Pending |
+| Milestone details, acceptance criteria and validation | Pending | Existing pages | Pending |
+| Baseline documentation | Pending | Existing page | Pending |
+
+A translation is complete only when every requirement, command, link, warning and example is checked against the canonical text and runnable examples are validated. Preserve exact paths, identifiers, versions and flags. The legacy Portuguese documentation is the current source for the detailed content until the English canonical pages are migrated and reviewed; no content should be removed during migration.

@@ -1,48 +1,34 @@
-# PDF Render Bench
+# PDF Render
 
-Base de desenvolvimento para um motor Rust de HTML para PDF, com WeasyPrint e Chromium como referências. O benchmark mede fidelidade, latência, vazão, CPU, memória e custo estimado.
+**Languages:** English · [Português](docs/pt-BR/README.md) · [Español](docs/es/README.md)
 
-**Estado atual:** há um renderizador nativo experimental para texto simples, sem CSS ou tabelas, além da infraestrutura de benchmark e integração. Ele ainda não renderiza os documentos do corpus. As medições existentes comparam os motores de referência e não demonstram vantagem de desempenho do motor Rust.
+An experimental Rust HTML-to-PDF engine and benchmark workspace. The goal is to demonstrate better efficiency, speed and scalability than reference engines, with measurable fidelity. No performance advantage has been established yet.
 
-Consulte a [esteira experimental para M1](docs/esteira-m1.md) para execução e revisão de tarefas.
+The native renderer currently supports limited unstyled text; it does not support CSS, tables, images or scripts. The persistent worker can alternatively delegate rendering to WeasyPrint. The existing baseline measures reference engines, not native engine performance. Neither path is ready for production.
 
-Consulte o [guia de uso atual](docs/uso.md) e o [roadmap](docs/roadmap.md) para marcos, critérios de conclusão e referências.
-
-## Primeiro marco
-
-Construir um caminho nativo para uma fatura e tabelas longas, com suporte explícito ao HTML e CSS necessários para esses documentos. O candidato deve passar pelo protocolo existente, preservar texto e paginação e rejeitar recursos ainda não suportados com diagnóstico. Depois, comparar fidelidade, latência, vazão e memória com as referências no mesmo ambiente. A prioridade e os critérios de promoção estão em [arquitetura](docs/architecture.md) e [qualidade](docs/quality.md).
-
-| Caminho | Conteúdo |
+| Path | Purpose |
 |---|---|
-| [`crates/render-core`](crates/render-core) | Contrato Rust para motores e validação básica da resposta PDF |
-| [`crates/pdf-worker`](crates/pdf-worker) | Worker persistente que valida o protocolo e chama um renderizador externo |
-| [`pdfbench`](pdfbench) | Corpus e benchmark Python, com adaptadores de referência |
-| [`baseline`](baseline/README.md) | Medições históricas por documento e carga mista |
-| [`docs`](docs) | Arquitetura, protocolo e critérios de qualidade e publicação |
+| [render-core](crates/render-core) | Rust rendering contract and experimental native renderer |
+| [pdf-worker](crates/pdf-worker) | Persistent worker and delegate adapter |
+| [pdfbench](pdfbench) | Python corpus and benchmarks |
+| [baseline](baseline/README.md) | Historical reference-engine measurements |
+| [docs](docs) | Architecture, roadmap, protocol, quality and M1 pipeline |
 
-## Executar localmente
+## Getting started
 
-Siga a [instalação do benchmark](docs/benchmark.md#instalação) para configurar Python, Chromium e Poppler. O workspace Rust usa o toolchain fixado em [rust-toolchain.toml](rust-toolchain.toml).
-
-```bash
-python -m pdfbench corpus
-python -m pdfbench verify --tag quick
-python -m pdfbench run --tag quick --cpus 1 --workers 1 --jobs 10 --repeat 1
-```
-
-Se `corpus/` já existir, reaproveite-o ou gere um novo diretório com `python -m pdfbench corpus --output outro-corpus`. Os relatórios ficam em `runs/`. Consulte o [guia do benchmark](docs/benchmark.md) para carga mista, perfis e relatórios.
-
-## Validar a integração Rust
+The current toolchain is pinned in [rust-toolchain.toml](rust-toolchain.toml). For benchmark dependencies and reference engines, follow the [benchmark guide](docs/benchmark.md).
 
 ```bash
 cargo test --locked --workspace
 cargo build --locked --release -p pdf-worker
-python -m pdfbench verify --engine candidate --strict --tag quick \
-  --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker'
+python -m pdfbench corpus
+python -m pdfbench verify --tag quick
 ```
 
-O teste envia os documentos pelo executável Rust e usa WeasyPrint para renderizar. Ele valida a integração e a fidelidade em trânsito. A evolução do layout nativo está descrita na [arquitetura](docs/architecture.md).
+The native worker uses a framed protocol rather than writing a PDF directly. See the [current usage guide](docs/uso.md) and [worker protocol](docs/en/worker-protocol.md). `--delegate` exercises integration with an external renderer; it is not native rendering.
 
-O caminho experimental `pdf-worker --native` usa o mesmo protocolo, mas aceita apenas HTML sem atributos, com `html`, `head`, `title`, `body`, `div`, `p` e `br`. Renderiza texto Windows-1252 em Helvetica, em páginas A4, com quebra de linha aproximada. Rejeita CSS, tabelas, imagens, scripts, atributos e caracteres fora dessa codificação. Ainda não oferece fidelidade de navegador, incorporação de fontes nem suporte ao corpus; não é adequado para produção. Consulte o [protocolo](docs/worker-protocol.md) para executar o worker.
+The [roadmap](docs/roadmap.md) defines milestones and evidence. The [experimental M1 pipeline](docs/esteira-m1.md) runs one isolated implementation and review cycle; it does not automatically approve or merge changes. [Agent instructions](AGENTS.md) define development and review practices.
 
-Os workflows de [PR e push](.github/workflows/checks.yml) e de [corpus completo](.github/workflows/benchmark.yml) implementam os gates locais de integração. O [plano de qualidade e publicação](docs/quality.md) define os critérios para promover um motor quando houver uma versão nativa.
+## Documentation languages
+
+The project maintains documentation in English, Brazilian Portuguese and Spanish. Translation of the existing detailed documents is in progress; see the [documentation language status](docs/TRANSLATIONS.md). Existing Portuguese-only pages must not be interpreted as available in all languages.

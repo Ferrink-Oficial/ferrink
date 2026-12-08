@@ -1,14 +1,14 @@
-# Decomposição inicial de M1
+# Initial M1 breakdown
 
-Cada item precisa de issue e critérios completos antes da execução; a lista não substitui o marco. A ordenação indica dependências, não prazos.
+Each item needs an issue and complete acceptance criteria before execution; this list does not replace the milestone. Order expresses dependencies, not deadlines.
 
-1. **Métricas reais de texto:** `01-font-metrics.md`; medir glifos, quebra por largura, fronteiras e PDFs independentes.
-2. **Entrada e erros:** API para bytes, encoding, opções e erros estruturados; fontes de erro e diagnóstico de recursos desconhecidos.
-3. **Pipeline intermediário:** separar parsing, representação de estilos, layout, fragmentação, desenho e emissão com contratos e testes de integração.
-4. **Seleção de fontes:** fontes fixadas, famílias, fallback, estilo e peso, licença e diagnóstico de glyph ausente.
-5. **Unicode e shaping:** texto acentuado e combinações, ligaduras, mapeamento Unicode e casos negativos conforme o marco; bidi abrangente depende de M8.
-6. **PDF e fontes:** incorporar fontes e ToUnicode; validar estrutura, páginas, extração e objetos com leitores independentes.
-7. **Segurança e determinismo:** entrada autorizada, negar assets externos por padrão, limites, isolamento entre jobs e testes reproduzíveis.
-8. **Gate integrado:** fixtures, referências, testes micro/macro e CI que validam o motor nativo; comprovar critérios e dependências em `docs/roadmap/m1-m3.md`.
+1. **Text metrics:** `01-font-metrics.md`; measure glyphs, wrap by width and test boundaries with independent PDF readers.
+2. **Input and errors:** byte input API, encoding, options and structured errors; identify error sources and diagnose unknown features.
+3. **Intermediate pipeline:** separate parsing, computed styles, layout, fragmentation, drawing and output, with contracts and integration tests.
+4. **Font selection:** pinned fonts, families, fallback, style, weight, license and missing-glyph diagnostics.
+5. **Unicode and shaping:** accented and combining text, ligatures, Unicode mapping and negative cases per M1; full bidi depends on M8.
+6. **PDF and fonts:** embed fonts and ToUnicode; validate structure, pages, extraction and objects with independent readers.
+7. **Security and determinism:** authorized input, deny external assets by default, limits, job isolation and reproducible tests.
+8. **Integrated gate:** fixtures, references, micro/macro tests and CI validating the native engine; demonstrate the criteria and dependencies in `docs/roadmap/m1-m3.md`.
 
-Itens têm dependências cruzadas. Refinar a decomposição sem eliminar requisitos do M1; não considerar o marco concluído apenas pela existência desta lista.
+Items have cross-dependencies. Refine this breakdown without removing M1 requirements; the list alone does not complete the milestone.

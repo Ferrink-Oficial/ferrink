@@ -57,17 +57,17 @@ def clean_candidate(worktree, base, branch, diff_hash):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--task', required=True, type=Path, help='Ficheiro Markdown da tarefa M1')
-    parser.add_argument('--high-impact', action='store_true', help='Revisão com Neon High')
+    parser.add_argument('--task', required=True, type=Path, help='M1 task Markdown file')
+    parser.add_argument('--high-impact', action='store_true', help='Use Neon High for high-impact review')
     args = parser.parse_args()
     task_path = args.task.resolve(strict=True)
     task = task_path.read_text(encoding='utf-8')
     if not task.strip():
-        parser.error('Tarefa vazia')
+        parser.error('Task is empty')
     if len(task.encode()) > 48000:
-        parser.error('Tarefa excede 48000 bytes')
+        parser.error('Task exceeds 48000 bytes')
     if git(ROOT, 'status', '--porcelain').strip():
-        parser.error('Checkout principal deve estar limpo para fixar a base')
+        parser.error('Main checkout must be clean to pin the base')
     base = git(ROOT, 'rev-parse', 'HEAD').strip()
     codex_template = (ROOT / 'automation/prompts/codex.md').read_text(encoding='utf-8')
     agy_template = (ROOT / 'automation/prompts/agy.md').read_text(encoding='utf-8')

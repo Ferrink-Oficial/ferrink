@@ -1,25 +1,28 @@
-# Instruções para agentes e contribuidores
+# Instructions for agents and contributors
 
-## Objetivo e fonte de verdade
+## Language and documentation
 
-Construa uma engine HTML para PDF, exposta por biblioteca e worker, com cobertura, fidelidade, segurança e desempenho demonstrados. Consulte `README.md`, `docs/roadmap.md`, os detalhes em `docs/roadmap/`, `docs/architecture.md`, `docs/benchmark.md` e `docs/quality.md` antes de alterar contratos relacionados. Instruções explícitas do usuário prevalecem sobre este arquivo. Não atribua prazos nem reduza escopo por conta própria.
+Use English for code, identifiers, comments, commit messages, agent instructions, issues and pull requests. Documentation must be maintained in English, Brazilian Portuguese and Spanish. Keep equivalent meaning, examples and links aligned in the same change; explicitly mark incomplete translations rather than presenting them as complete. Existing untranslated material is migration debt, not evidence of parity. Do not translate code identifiers, CLI flags or literal API values.
 
-## Implementação
+## Goals and source of truth
 
-- Declare o comportamento e limites reais. Não confunda código delegado com renderização nativa nem enquadramento PDF com validade estrutural. Não declare conformidade de padrão, fidelidade ou superioridade de desempenho sem evidência apropriada.
-- Para cada recurso, identifique critério no roadmap e adicione casos positivos, negativos, fronteiras e regressões; inclua interações com paginação quando pertinente. Recursos não implementados devem produzir diagnóstico conforme o contrato; não descartar conteúdo silenciosamente.
-- Atualize documentação de uso, referência, exemplos executáveis, matriz de cobertura e changelog quando a mudança afetá-los, no mesmo conjunto de alterações. Exemplos para linguagens ou APIs futuras devem ser identificados como planejados, sem se apresentar como código funcional. Não inclua documentação especulativa como funcionalidade existente.
-- Respeite as alterações existentes do usuário. Mantenha dependências e licenças compatíveis com a política; valide segurança, recursos externos e limites conforme os contratos aplicáveis. Não inclua segredos, documentos sensíveis ou fontes sem licença adequada.
+Build an HTML-to-PDF engine exposed as a library and worker, with demonstrated coverage, fidelity, security and performance. Read `README.md`, `docs/roadmap.md`, `docs/roadmap/`, `docs/architecture.md`, `docs/benchmark.md` and `docs/quality.md` before changing related contracts. Explicit user instructions take precedence. Do not assign deadlines or reduce scope on your own.
 
-## Validação e revisão
+## Implementation
 
-- Execute os testes relevantes e verificações descritas no projeto; apresente os comandos e falhas ou limitações não verificadas. Faça testes de leitor independente e diferenças visual/semântica quando aplicáveis. Benchmarks devem seguir `docs/roadmap/validacao.md`; nunca remova falhas do denominador nem promova resultados de CI compartilhada a evidência conclusiva.
-- Use revisão adversarial para mudanças significativas de arquitetura, segurança, compatibilidade, desempenho ou critérios de conclusão. Quando houver agentes autorizados, atribua revisão independente, peça evidências e contraponha os achados a código, padrões e testes; resolva ou registre achados não resolvidos. Não alegue revisão independente que não ocorreu.
-- Antes de concluir, verifique referências cruzadas, links e consistência entre implementação, testes, docs e milestones. Não marque marcos concluídos sem todos os critérios e evidências associados. Registre incertezas e critérios ainda não configurados como pendentes.
-- Para questões de padrões ou ferramentas sujeitas a mudança, consulte especificações e documentação primária da versão apropriada. Fixe versões e ambiente em testes de conformidade e desempenho.
+- State actual behavior and limitations. Do not confuse delegated execution with native rendering or PDF framing with structural validity. Do not claim standards compliance, fidelity or performance superiority without evidence.
+- Identify the applicable roadmap criterion; add positive, negative, boundary and regression tests, including pagination interactions. Report unsupported features according to the contract; do not silently discard content.
+- Update usage documentation, API references, runnable examples, compatibility matrix and changelog in all three documentation languages whenever affected, in the same change. Mark unimplemented APIs and language bindings as planned, not functional.
+- Preserve user changes. Follow dependency and license policy; validate external resource security and limits. Do not commit secrets, sensitive documents or unlicensed fonts.
 
-## Revisão com Antigravity
+## Verification and review
 
-O usuário quer Codex como orquestrador/implementador e `agy` como revisor adversarial. Em revisões regulares use `gemini-4-neon-medium`; para mudanças de grande escala ou alto impacto use `gemini-4-neon-high`. A disponibilidade e o identificador devem ser verificados no ambiente; não usar outro modelo silenciosamente. O usuário autorizou `--dangerously-skip-permissions` para revisões `agy`; isso concede acesso amplo, não é sandbox, e deve ser limitado a worktree e ambiente controlados. O revisor recebe instrução para não modificar nada, mas isso não é uma barreira técnica.
+- Run relevant tests and checks, and report commands and limitations. Use independent PDF readers and visual/semantic comparisons where applicable. Follow `docs/roadmap/validacao.md` for benchmarks; include failures in denominators and do not treat shared-runner performance as conclusive.
+- Use adversarial review for significant architecture, security, compatibility, performance or acceptance changes. When agents are authorized, request independent evidence, cross-check findings against code, standards and tests, and resolve or record them. Never claim a review happened when it did not.
+- Check consistency among implementation, tests, documentation and milestones. Do not close milestones without all criteria and evidence. Consult current primary specifications as needed; pin versions and environments for conformance and performance testing.
 
-Na experiência local, `agy` em headless retornou `SUCCESS` com resposta vazia e `denied_actions` quando um comando foi negado. Não tratar status ou código de saída isoladamente como conclusão. Exigir resposta não vazia, nenhuma ação negada, resultado consistente e diff inalterado; manter logs e hash do diff. A experiência anterior detectou que reduzir uma linha de 80 para 50 caracteres evita overflow em um caso, mas provoca quebras prematuras; não integrar essa heurística como implementação de métricas de fonte do M1. Veja `docs/esteira-m1.md`.
+## Antigravity reviews
+
+The user prefers Codex to orchestrate and implement and `agy` to review. Use `gemini-4-neon-medium` by default and `gemini-4-neon-high` for large-scale or high-impact reviews. Check model availability; never silently substitute another model. The user authorized `--dangerously-skip-permissions` for `agy` reviews; it grants broad access and is not a sandbox. Use an externally controlled environment with minimal credentials. A read-only prompt is not an enforcement boundary.
+
+In a local headless run, `agy` returned `SUCCESS` with an empty response and `denied_actions` after a command was denied. Check response content, denied actions, diagnostics and diff integrity, not just status or exit code. Retain logs and the reviewed diff hash. A fixed 50-character line limit avoided one overflow but caused premature wrapping; do not treat it as the M1 font metrics solution. See `docs/esteira-m1.md` for the experimental pipeline and its limitations.
