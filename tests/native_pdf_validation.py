@@ -305,7 +305,7 @@ def main() -> None:
                     "Português: não, é, ê, ô, ü, à, ç.",
                     "Español: ¿¡ñáéíóú!",
                     "office, fluent, diff.",
-                    "café vs café vs q́.",
+                    "café vs café vs q́",
                     "Ελληνικά.",
                     "Привет мир.",
                 ],
