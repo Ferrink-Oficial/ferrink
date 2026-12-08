@@ -4,7 +4,7 @@
 
 | Workflow | Se ejecuta | Gate y resultado |
 |---|---|---|
-| [Checks](../../.github/workflows/checks.yml) | PR y push a `main` | Formato, Clippy, pruebas Rust/Python, política de dependencias y prueba diferencial estricta mediante el binario Rust con WeasyPrint como delegado. El informe de fidelidad se guarda como artefacto. |
+| [Checks](../../.github/workflows/checks.yml) | PR y push a `main` | Formato, Clippy, pruebas Rust/Python, smoke check independiente del PDF nativo (`tests/native_pdf_validation.py`), política de dependencias y prueba diferencial estricta mediante el binario Rust con WeasyPrint como delegado. El informe de fidelidad se guarda como artefacto. |
 | [Benchmark corpus](../../.github/workflows/benchmark.yml) | Programado o manual | Verificación semántica de todo el corpus en WeasyPrint y Chromium y comparación estricta mediante el worker Rust. Publica métricas de carga mixta y diferencias visuales. |
 
 La prueba estricta del PR compara la salida de referencia con la salida transferida por el worker. Los tiempos en runners compartidos son diagnósticos. Use un runner dedicado con CPU, memoria, fuentes y versiones fijas para evaluar regresiones de tiempo y costo.

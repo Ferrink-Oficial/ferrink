@@ -27,9 +27,18 @@ impl Renderer for NativeRenderer {
 /// Render a deliberately small HTML subset. CSS, assets, tables and scripts
 /// are rejected until their layout can be implemented correctly.
 pub fn render_html(html: &str) -> io::Result<Pdf> {
+    if html.contains('\0') {
+        return Err(invalid("unsupported NUL character"));
+    }
     let dom = parse_document(RcDom::default(), Default::default()).one(html);
     let mut text = String::new();
     visit(&dom.document, &mut text)?;
+    if text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t' | '\u{000c}'))
+    {
+        return Err(invalid("unsupported control character"));
+    }
     let (encoded, _, errors) = WINDOWS_1252.encode(&text);
     if errors {
         return Err(invalid("text contains characters outside Windows-1252"));
@@ -74,23 +83,58 @@ fn visit(node: &Handle, output: &mut String) -> io::Result<()> {
     Ok(())
 }
 
-// 80 characters is conservative for 10pt Helvetica within A4 margins.
+// Helvetica standard font advances, in 1/1000 em, indexed by WinAnsi byte.
+// Adobe Core 14 AFM Helvetica 002.000, mapped through WinAnsiEncoding;
+// see docs/en/usage.md for provenance and substitution limitations.
+const HELVETICA_WIDTHS: [u16; 256] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
+    611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+    667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
+    222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+    350, 556, 350, 222, 556, 333, 1000, 556, 556, 333, 1000, 667, 333, 1000, 350, 611, 350, 350,
+    222, 222, 333, 333, 350, 556, 1000, 333, 1000, 500, 333, 944, 350, 500, 667, 278, 333, 556,
+    556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 556,
+    537, 278, 333, 333, 365, 556, 834, 834, 834, 611, 667, 667, 667, 667, 667, 667, 1000, 722, 667,
+    667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722,
+    722, 667, 667, 611, 556, 556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278,
+    278, 556, 556, 556, 556, 556, 556, 556, 584, 611, 556, 556, 556, 556, 500, 556, 500,
+];
+
+// 595 pt page minus 42 pt margins, at 10 pt: 51,100 units of 1/1000 em.
+const LINE_WIDTH: u64 = 51_100;
+
 fn wrap(text: &[u8]) -> Vec<Vec<u8>> {
     let mut lines = Vec::new();
     for paragraph in text.split(|b| *b == b'\n') {
         let mut line = Vec::new();
+        let mut width = 0u64;
         for word in paragraph
             .split(u8::is_ascii_whitespace)
             .filter(|w| !w.is_empty())
         {
-            for (index, chunk) in word.chunks(80).enumerate() {
-                if !line.is_empty() && line.len() + 1 + chunk.len() > 80 {
+            let word_width: u64 = word
+                .iter()
+                .map(|&b| u64::from(HELVETICA_WIDTHS[b as usize]))
+                .sum();
+            let space = u64::from(HELVETICA_WIDTHS[b' ' as usize]);
+            if !line.is_empty() && width + space + word_width > LINE_WIDTH {
+                lines.push(std::mem::take(&mut line));
+                width = 0;
+            }
+            if !line.is_empty() {
+                line.push(b' ');
+                width += space;
+            }
+            for &byte in word {
+                let advance = u64::from(HELVETICA_WIDTHS[byte as usize]);
+                if !line.is_empty() && width + advance > LINE_WIDTH {
                     lines.push(std::mem::take(&mut line));
+                    width = 0;
                 }
-                if !line.is_empty() && index == 0 {
-                    line.push(b' ');
-                }
-                line.extend_from_slice(chunk);
+                line.push(byte);
+                width += advance;
             }
         }
         if !line.is_empty() {
@@ -166,6 +210,58 @@ fn make_pdf(lines: &[Vec<u8>]) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    fn width(line: &[u8]) -> u64 {
+        line.iter()
+            .map(|&b| u64::from(HELVETICA_WIDTHS[b as usize]))
+            .sum()
+    }
+
+    #[test]
+    fn glyph_metrics_and_exact_boundary() {
+        assert_eq!(HELVETICA_WIDTHS[b'W' as usize], 944);
+        assert_eq!(HELVETICA_WIDTHS[b'i' as usize], 222);
+        assert_eq!(HELVETICA_WIDTHS[0xe7], 500); // ç
+        let exact = [
+            vec![b'W'; 1],
+            vec![b'i'; 127],
+            vec![b' '; 1],
+            vec![b'a'; 39],
+        ]
+        .concat();
+        assert_eq!(width(&exact), LINE_WIDTH);
+        assert_eq!(wrap(&exact), vec![exact.clone()]);
+        let mut over = exact;
+        over.push(b'i');
+        let lines = wrap(&over);
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|line| width(line) <= LINE_WIDTH));
+        assert_eq!(
+            lines.concat(),
+            over.into_iter().filter(|&b| b != b' ').collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn wraps_wide_narrow_long_words_and_normalizes_spaces() {
+        let wide = vec![b'W'; 110];
+        let narrow = vec![b'i'; 110];
+        assert_eq!(
+            wrap(&wide).iter().map(Vec::len).collect::<Vec<_>>(),
+            [54, 54, 2]
+        );
+        assert_eq!(wrap(&narrow), vec![narrow]);
+        let lines = wrap(b"  ola\t  mundo  \n  acao   final ");
+        assert_eq!(lines, [b"ola mundo".to_vec(), b"acao final".to_vec()]);
+        let word = vec![0xe7; 220];
+        assert_eq!(wrap(&word).concat(), word);
+        assert_eq!(
+            wrap(&word).iter().map(Vec::len).collect::<Vec<_>>(),
+            [102, 102, 16]
+        );
+        assert!(wrap(&word).iter().all(|line| width(line) <= LINE_WIDTH));
+        assert_eq!(wrap(b"  "), vec![Vec::<u8>::new()]);
+    }
+
     #[test]
     fn rejects_unsupported_markup_and_characters() {
         for html in [
@@ -176,11 +272,26 @@ mod tests {
         ] {
             assert!(render_html(html).is_err(), "{html}");
         }
+        for input in [
+            "<p>a\0b</p>",
+            "<p>a&#0;b</p>",
+            "<p>\u{0001}</p>",
+            "<p>\u{000b}</p>",
+            "<p>\u{007f}</p>",
+            "<p>\u{0081}</p>",
+            "<p>\u{008d}</p>",
+            "<p>\u{008f}</p>",
+            "<p>\u{0090}</p>",
+            "<p>\u{009d}</p>",
+            "<p>a\u{0301}</p>",
+        ] {
+            assert!(render_html(input).is_err(), "{input:?}");
+        }
     }
 
     #[test]
     fn paginates_and_escapes_text() {
-        let html = format!("<p>{}</p>", "ação (teste)\\ ".repeat(400));
+        let html = format!("<p>{}</p>", "ação (teste)\\ ".repeat(800));
         let pdf = render_html(&html).unwrap();
         let bytes = pdf.as_bytes();
         assert!(bytes.windows(7).any(|s| s == b"/Count "));

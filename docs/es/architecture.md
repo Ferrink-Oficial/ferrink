@@ -1,23 +1,67 @@
-# Arquitectura del motor y del servicio
+# Arquitectura de PDF Render
 
-El repositorio contiene el benchmark de referencia y el workspace Rust. `render-core` define la llamada persistente de renderización y el tipo PDF. `pdf-worker` implementa el transporte, con un modo delegado y un prototipo nativo de texto sencillo. El prototipo todavía no admite CSS ni los documentos del corpus. El motor nativo debe preservar el protocolo y puede añadir entradas por bytes y un resolvedor de recursos cuando necesite funcionar sin acceso directo al sistema de archivos.
+[English](../en/architecture.md) · [Português (Brasil)](../architecture.md) · **Español**
 
-## Primera ruta nativa
+## Estado actual
 
-1. Aceptar el subconjunto HTML/CSS necesario para una factura y tablas de 240 y 1.200 filas. Registrar la cobertura de funciones, incluida la selección CSS, estilos calculados, configuración de página y herencia de fuentes.
-2. Usar `html5ever` para HTML y `cssparser` para la sintaxis CSS. Mantener inicialmente Pango y las fuentes fijadas en la referencia para medir el efecto del layout y la paginación.
-3. Separar estilos calculados, cajas, fragmentos de página y operaciones de dibujo. Medir las filas de tablas con anchos resueltos y reutilizar el resultado durante la fragmentación. Preservar el estado de la siguiente fila, encabezados, celdas que cruzan saltos y pasadas necesarias para contadores globales.
-4. Evaluar `krilla` para emitir PDF con fuentes incrustadas, mapas de caracteres y enlaces. Evaluar bibliotecas Rust de SVG y texto cuando la cobertura y el perfilado lo justifiquen.
-5. Ejecutar el candidato mediante el protocolo actual y medir el PDF completo. Instrumentar HTML/CSS, texto, layout, paginación y emisión para localizar costos.
+| Componente | Estado |
+|---|---|
+| Engine Rust | Prototipo experimental para HTML restringido y texto Windows-1252 en Helvetica. Sin CSS, tablas o fuentes incorporadas. Rechaza los documentos del corpus actual. |
+| Biblioteca y worker | `render-core` expone un contrato Rust interno. `pdf-worker` ejecuta el prototipo o delega la renderización, usando el protocolo local por caminos. Ambos crates están configurados como no publicables. |
+| Calidad y documentación | El benchmark Python, el corpus, CI y las guías actuales están en el repositorio. La estricta verificación con delegado mide la integración por el transporte. La fidelidad nativa y el desempeño comparativo todavía necesitan evidencia. |
+| Integraciones públicas | CLI de usuario, ABI C, bindings, SDKs HTTP, servicio y sitio web versionado están planificados. |
 
-El [benchmark inicial](../../baseline/README.md) mide facturas, tablas, imágenes y cargas mixtas. La factura protege la ruta corta y la memoria. Las tablas largas verifican si el nuevo algoritmo reduce el trabajo de paginación. Cada función nueva necesita un documento de referencia y un caso junto a un salto de página cuando la fragmentación pueda afectarla.
+Consulte [guía de uso](usage.md), [protocolo actual](worker-protocol.md), [benchmark](../benchmark.md) y [gates configurados](quality.md) para reproducir lo que existe hoy.
 
-## Servicio en Azure
+## Arquitectura objetivo
 
-La API almacena HTML y recursos inmutables en Blob Storage y envía el trabajo a una cola. El contrato asocia una versión de plantilla con un motor homologado y versiones de fuentes y recursos. Workers Rust, WeasyPrint y Chromium pueden compartir contrato y almacenamiento. La cola puede separar trabajos cortos y largos si la medición de extremo a extremo muestra contención.
+La engine es compartida por la biblioteca local y por el servicio. El benchmark sigue siendo un consumidor independiente. Las fronteras y los flujos abajo son decisiones de proyecto, con implementación y homologación regidas por [roadmap](roadmap.md).
 
-El worker guarda el PDF con escritura condicional en una clave por cliente y trabajo, registra la especificación inmutable y confirma el mensaje después de publicar. Un reintento reutiliza un PDF existente solo cuando la especificación coincide. La detección de compatibilidad debe identificar funciones no admitidas y el contrato decide si se permite otro motor. Para HTML de clientes, el worker debe imponer límites de entrada, CPU, memoria y tiempo, y resolver recursos únicamente dentro del conjunto autorizado para el trabajo.
+```mermaid
+flowchart LR
+    Entrada["HTML, CSS y recursos"] --> DOM["Análisis y DOM"]
+    DOM --> Estilos["Cascada y estilos calculados"]
+    Estilos --> Caixas["Árbol de cajas y medición de texto"]
+    Caixas --> Paginacao["Fragmentos de página"]
+    Paginacao --> Desenho["Operaciones de dibujo y estructura lógica"]
+    Desenho --> PDF["Generación de PDF"]
+    Sessao["Contexto de renderización"] -.-> DOM
+    Sessao -.-> Estilos
+    Sessao -.-> Caixas
+    Sessao -.-> Paginacao
+    Sessao -.-> PDF
+```
 
-Para HTML/CSS homologado, el servicio puede promover Rust después de los gates de costo y fidelidad. WeasyPrint cubre las plantillas aprobadas para CSS paginado. Chromium atiende plantillas que requieren JavaScript o impresión de navegador. El modelo de ejecución puede escalar a cero en Container Apps usando identidad administrada para acceder a Blob Storage y a la cola.
+```mermaid
+flowchart LR
+    Rust["Aplicación Rust"] --> Fachada["Biblioteca Rust"]
+    Local["Aplicaciones C, Python, Node, Java, Go y .NET"] --> FFI["ABI C o adaptador nativo"]
+    FFI --> Fachada
+    CLI["CLI local"] --> Fachada
+    Bench["Benchmark"] --> Worker["Proceso trabajador"]
+    Worker --> Fachada
+    SDK["SDK HTTP o integración directa"] --> API["API de trabajos"]
+    API --> Estado["PostgreSQL y bandeja de salida"]
+    API --> Objetos["Objetos inmutables"]
+    Estado --> Fila["Cola de referencias"]
+    Fila --> Supervisor["Ejecutor y supervisor"]
+    Supervisor --> Isolado["Entorno efímero de renderización sin credenciales"]
+    Isolado --> Fachada
+    Supervisor --> Objetos
+    Supervisor --> Estado
+    Fachada --> Engine["Motor Rust"]
+```
 
-[Protocolo del worker](worker-protocol.md) · [Calidad y publicación](quality.md)
+## Primer camino nativo
+
+Aceptar HTML y CSS necesarios para la factura, la tabla de 240 líneas y la tabla de 1.200 líneas. Registrar selección, cascada, herencia de fuentes y configuración de página en la matriz de cobertura. La factura protege el camino corto y el uso de memoria. Las tablas ejercitan medición y fragmentación de documentos largos. Ejecutar el candidato por el protocolo actual y comparar PDFs completos con las referencias bajo las mismas condiciones. Instrumentar parsing y estilos, texto, diseño, paginación y emisión. [benchmark inicial](../../baseline/README.md) registra las mediciones de las referencias.
+
+## Decisiones
+
+| Registro | Decisión |
+|---|---|
+| [ADR 001](architecture/001-monorepo.md) | Monorepo, fronteras de dependencia y responsables |
+| [ADR 002](architecture/002-engine-and-local-interfaces.md) | Pipeline, biblioteca Rust, CLI, worker, ABI y bindings |
+| [ADR 003](architecture/003-service-and-sdks.md) | Servicio, SDKs HTTP, ejecución distribuida y Azure |
+| [ADR 004](architecture/004-distribution.md) | Paquetes, compatibilidad, releases y gobernanza |
+| [ADR 005](architecture/005-documentation-and-evidence.md) | Documentación, validación y secuencia por marco |

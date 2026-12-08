@@ -1,23 +1,67 @@
-# Engine and service architecture
+# PDF Render architecture
 
-The repository contains the reference benchmark and Rust workspace. `render-core` defines the persistent rendering call and PDF type. `pdf-worker` implements transport, with a delegated mode and a simple-text native prototype. The prototype does not yet support CSS or the corpus documents. The native engine should preserve the protocol and may add byte inputs and an asset resolver when it needs to work without direct filesystem access.
+**English** · [Português (Brasil)](../architecture.md) · [Español](../es/architecture.md)
+
+## Current status
+
+| Component | Status |
+|---|---|
+| Rust engine | Experimental prototype for restricted HTML and Windows-1252 text in Helvetica. No CSS, tables or embedded fonts. Rejects the documents of the current corpus. |
+| Library and worker | `render-core` exposes an internal Rust contract. `pdf-worker` executes the prototype or delegates the rendering, using local protocol by paths. Both crates have publishing disabled. |
+| Quality and documentation | Python benchmark, corpus, CI and current guides are in the repository. Strict verification with delegate measures integration by transport. Native fidelity and comparative performance still need evidence. |
+| Public integration | User CLI, ABI C, bindings, SDKs HTTP, service and versioned site are planned. |
+
+See [user guide](usage.md), [current protocol](worker-protocol.md), [benchmark](../benchmark.md) and [configured gates](quality.md) to reproduce the current behavior.
+
+## Target Architecture
+
+The engine is shared by the local library and the service. The benchmark remains an independent consumer. The boundaries and flows below are design decisions, with implementation and approval governed by [roadmap](roadmap.md).
+
+```mermaid
+flowchart LR
+    Input["HTML, CSS, and resources"] --> DOM["Parsing and DOM"]
+    DOM --> Styles["Cascade and computed styles"]
+    Styles --> Boxes["Box tree and text measurement"]
+    Boxes --> Pagination["Page fragments"]
+    Pagination --> Drawing["Drawing operations and logical structure"]
+    Drawing --> PDF["PDF emission"]
+    Session["Render context"] -.-> DOM
+    Session -.-> Styles
+    Session -.-> Boxes
+    Session -.-> Pagination
+    Session -.-> PDF
+```
+
+```mermaid
+flowchart LR
+    Rust["Rust application"] --> Facade["Rust library"]
+    Local["C, Python, Node, Java, Go, and .NET applications"] --> FFI["C ABI or native adapter"]
+    FFI --> Facade
+    CLI["Local CLI"] --> Facade
+    Bench["Benchmark"] --> Worker["Worker process"]
+    Worker --> Facade
+    SDK["HTTP SDK or direct integration"] --> API["Jobs API"]
+    API --> State["PostgreSQL and outbox"]
+    API --> Objects["Immutable objects"]
+    State --> Queue["Reference queue"]
+    Queue --> Supervisor["Executor and supervisor"]
+    Supervisor --> Sandbox["Ephemeral rendering sandbox without credentials"]
+    Sandbox --> Facade
+    Supervisor --> Objects
+    Supervisor --> State
+    Facade --> Engine["Rust engine"]
+```
 
 ## First native path
 
-1. Accept the HTML/CSS subset needed for an invoice and the 240- and 1,200-row tables. Record feature coverage, including CSS selection, computed styles, page configuration and font inheritance.
-2. Use `html5ever` for HTML and `cssparser` for CSS syntax. Initially retain Pango and the fonts pinned in the reference to measure the effect of layout and pagination.
-3. Separate computed styles, boxes, page fragments and drawing operations. Measure table rows with resolved widths and reuse the result during fragmentation. Preserve state for the next row, headers, cells crossing page breaks and passes required by global counters.
-4. Evaluate `krilla` for PDF emission with embedded fonts, character maps and links. Evaluate Rust SVG and text libraries when coverage and profiling justify them.
-5. Run the candidate through the current protocol and measure the entire PDF. Instrument HTML/CSS, text, layout, pagination and emission to locate costs.
+Accept the HTML and CSS required for the invoice, 240 line table and 1,200 line table. Register selection, cascade, font inheritance and page configuration in the coverage matrix. The invoice protects the short path and memory usage. Tables exercise measurement and fragmentation of long documents. Run the candidate by the current protocol and compare full PDFs with the references under the same conditions. Instrument parsing and styles, text, layout, pagination and emission. [initial benchmark](../../baseline/README.md) records the measurements of the references.
 
-The [initial benchmark](../../baseline/README.md) measures invoices, tables, images and mixed workloads. The invoice protects the short path and memory. Long tables check whether the new algorithm reduces pagination work. Every new feature needs a reference document and a case near a page break when fragmentation may affect it.
+## Decisions
 
-## Azure service
-
-The API persists immutable HTML and assets in Blob Storage and sends jobs to a queue. The contract associates a template version with an approved engine and versions of fonts and assets. Rust, WeasyPrint and Chromium workers can share the contract and storage. The queue can separate short and long jobs when end-to-end measurements show contention.
-
-The worker saves PDFs with conditional writes under a key for each customer and job, records the immutable specification and acknowledges the message after publication. A retry reuses an existing PDF only when the specification matches. Compatibility detection must identify unsupported features, and the contract decides whether another engine can be used. For customer HTML, workers must enforce input, CPU, memory and time limits and resolve resources only within a job-authorized set.
-
-For approved HTML/CSS, the service can promote Rust after cost and fidelity gates. WeasyPrint covers approved paged-CSS templates. Chromium handles templates requiring JavaScript or browser printing. The execution model can scale to zero on Container Apps using managed identity for Blob Storage and queue access.
-
-[Worker protocol](worker-protocol.md) · [Quality and release](quality.md)
+| Record | Decision |
+|---|---|
+| [ADR 001](architecture/001-monorepo.md) | Monorepo, border of dependency and responsible |
+| [ADR 002](architecture/002-engine-and-local-interfaces.md) | Pipeline, Rust library, CLI, worker, ABI and bindings |
+| [ADR 003](architecture/003-service-and-sdks.md) | Service, SDKs HTTP, distributed execution and Azure |
+| [ADR 004](architecture/004-distribution.md) | Packages, compatibility, releases and governance |
+| [ADR 005](architecture/005-documentation-and-evidence.md) | Documentation, validation and sequence by milestone |

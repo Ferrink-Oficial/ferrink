@@ -4,7 +4,7 @@
 
 | Workflow | Runs | Gate and output |
 |---|---|---|
-| [Checks](../../.github/workflows/checks.yml) | PR and push to `main` | Formatting, Clippy, Rust/Python tests, dependency policy and strict differential test through the Rust binary with WeasyPrint as delegate. The fidelity report is saved as an artifact. |
+| [Checks](../../.github/workflows/checks.yml) | PR and push to `main` | Formatting, Clippy, Rust/Python tests, independent native PDF smoke check (`tests/native_pdf_validation.py`), dependency policy and strict differential test through the Rust binary with WeasyPrint as delegate. The fidelity report is saved as an artifact. |
 | [Benchmark corpus](../../.github/workflows/benchmark.yml) | Scheduled or manual | Semantic verification of the full corpus in WeasyPrint and Chromium and strict comparison through the Rust worker. Publishes mixed-load metrics and visual differences. |
 
 The strict PR test compares the reference output to the output transferred through the worker. Timings on shared runners are diagnostic. Use a dedicated runner with fixed CPU, memory, fonts and versions to assess time and cost regressions.
