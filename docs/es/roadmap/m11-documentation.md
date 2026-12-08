@@ -1,0 +1,19 @@
+# M11 — Documentación, ejemplos y experiencia de desarrollo
+
+**Objetivo:** permitir que usuarios y contribuidores entiendan, instalen, integren, evalúen y operen el engine de forma segura. La documentación se entrega junto con cada funcionalidad, no solo al final del proyecto. El [contrato de validación](validation.md) también se aplica a este hito.
+
+## Terminología
+
+**Engine** es el motor que ejecuta parsing, diseño, paginación y generación de PDF. **Biblioteca** es la interfaz reutilizable que expone ese motor a programas; **worker** es el proceso que recibe trabajos por el protocolo. **CLI** y **SDK/binding** son interfaces de uso. El proyecto contiene un engine expuesto como biblioteca y ejecutable; una interfaz no implica que las otras estén listas.
+
+## Trabajo y validación
+
+- [ ] **Inicio rápido:** instalación, requisitos y ejemplo mínimo de uso de la biblioteca Rust y del worker; indicar qué existe hoy, qué es experimental y límites. **Micro:** verificar comandos y enlaces; **macro:** ejecutar desde cero en un entorno limpio, producir un PDF y validar texto/estructura. Un usuario debe poder repetirlo sin variables ocultas.
+- [ ] **Referencia completa:** documentar funciones, tipos, errores, opciones, ciclo de vida, seguridad de hilos, memoria, formatos, atributos y límites de cada versión. **Micro:** doctests y lint de elementos públicos; **macro:** validación cruzada automatizada entre APIs exportadas y referencias publicadas, con revisión humana para semántica y ejemplos.
+- [ ] **Guías por función:** HTML/CSS, fuentes, internacionalización, tablas, paginación, imágenes, SVG, JavaScript, seguridad, accesibilidad, PDF/A, perfiles de salida y compatibilidad. Explicar configuración, entrada, salida, errores, restricciones y relación con la referencia. **Micro:** casos positivos y negativos asociados a cada función; **macro:** ejemplos ejecutables con verificación del PDF, vinculados a la matriz de cobertura. No documentar una función futura como implementada.
+- [ ] **Lenguajes:** para Rust, C, Python, JavaScript/TypeScript, Java, Go y .NET, mantener instalación, ejemplo mínimo, gestión de recursos, errores, concurrencia y versiones; añadir otras integraciones al mismo estándar. **Micro:** compilar y probar fragmentos y bindings; **macro:** ejecutar las mismas pruebas de renderizado y error en cada entorno limpio de la matriz de CI. Las páginas para integraciones aún no entregadas deben indicar claramente el estado planificado y no presentar código ficticio como funcional.
+- [ ] **Operación y arquitectura:** contrato del worker, aislamiento, límites, diagnósticos, fallback, monitoreo, benchmarks, migración y publicación; diagramas y decisiones con versiones. **Micro:** validar esquemas y ejemplos; **macro:** ejecutar tutoriales y simular fallo, migración y recuperación en un entorno de prueba.
+- [ ] **Calidad y accesibilidad de la documentación:** búsqueda, navegación, lenguaje claro, ejemplos copiables, enlaces, versionado y licencia de fuentes/fixtures; especificar idiomas humanos efectivamente ofrecidos. **Micro:** lint, enlaces y construcción; **macro:** evaluación de accesibilidad automatizada y revisión humana de tareas completas.
+- [ ] **Ciclo de vida:** cada cambio funcional actualiza documentación, ejemplos, changelog y matriz de compatibilidad en el mismo conjunto de cambios; CI falla ante ejemplos rotos y documentación no compilable. **Eval:** introducir una ruptura en un ejemplo y referencia para demostrar que el gate la detecta; la revisión humana cubre discrepancias que la automatización no detecta.
+
+**Conclusión:** todas las funciones públicas y lenguajes listados tienen documentación y ejemplos efectivamente implementados, probados en CI, con cobertura trazable; la revisión humana confirma que las guías y la referencia describen correctamente el comportamiento. La actualización continua sigue siendo obligatoria después de la conclusión.

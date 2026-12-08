@@ -17,7 +17,7 @@ Construir um caminho nativo para uma fatura e tabelas longas, com suporte explí
 | [`crates/render-core`](../../crates/render-core) | Contrato Rust para motores e validação básica da resposta PDF |
 | [`crates/pdf-worker`](../../crates/pdf-worker) | Worker persistente que valida o protocolo e chama um renderizador externo |
 | [`pdfbench`](../../pdfbench) | Corpus e benchmark Python, com adaptadores de referência |
-| [`baseline`](../../baseline/README.md) | Medições históricas por documento e carga mista |
+| [`baseline`](baseline.md) | Medições históricas por documento e carga mista |
 | [`docs`](..) | Arquitetura, protocolo e critérios de qualidade e publicação |
 
 ## Executar localmente

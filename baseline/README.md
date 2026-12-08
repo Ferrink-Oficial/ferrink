@@ -1,6 +1,8 @@
-# Baseline inicial
+# Initial baseline
 
-AMD EPYC 9V74, Linux, afinidade de dois núcleos lógicos e quota de duas CPUs, limite de 8 GiB. WeasyPrint 70.0, Playwright 1.62.0 e Chromium 156.0.8078.79. Cada worker do Chromium mantém seu próprio navegador.
+**English** · [Português (Brasil)](../docs/pt-BR/baseline.md) · [Español](../docs/es/baseline.md)
+
+AMD EPYC 9V74, Linux, two logical core affinity and two-CPU quota, 8 GiB limit. WeasyPrint 70.0, Playwright 1.62.0 and Chromium 156.0.8078.79. Each Chromium worker keeps its own browser.
 
 ```bash
 python -m pdfbench corpus
@@ -11,20 +13,20 @@ python -m pdfbench verify
 python -m pdfbench profile --case table-240 --jobs 3
 ```
 
-A matriz exploratória tem 48 células. Ela usa uma repetição e lotes pequenos por documento. É adequada para identificar diferenças grandes, como a vantagem do WeasyPrint na fatura curta e do Chromium na tabela longa. Repita os testes com lotes maiores para comparar mudanças pequenas ou caudas de latência. A carga curta sustentada usa dois lotes de pelo menos cinco segundos por célula, com fatura, tabela de 240 linhas, contrato e SVG.
+The exploratory matrix has 48 cells. It uses one repetition and small batches per document. It is suited to identifying large differences, such as WeasyPrint's advantage on the short invoice and Chromium's on the long table. Repeat tests with larger batches to compare small changes or latency tails. The short sustained load uses two batches of at least five seconds per cell, with invoice, 240-row table, contract and SVG.
 
-| Documento, um worker | WeasyPrint PDF/s | Chromium PDF/s | WeasyPrint pico PSS | Chromium pico PSS |
+| Document, one worker | WeasyPrint PDF/s | Chromium PDF/s | WeasyPrint peak PSS | Chromium peak PSS |
 |---|---:|---:|---:|---:|
-| Fatura, 1 página | 31,35 | 9,75 | 56,9 MiB | 466,2 MiB |
-| Tabela de 240 linhas, 8 páginas | 2,56 | 7,15 | 71,3 MiB | 586,8 MiB |
-| Tabela de 1.200 linhas, 61 páginas | 0,34 | 2,44 | 136,6 MiB | 754,5 MiB |
+| Invoice, 1 page | 31.35 | 9.75 | 56.9 MiB | 466.2 MiB |
+| 240-row table, 8 pages | 2.56 | 7.15 | 71.3 MiB | 586.8 MiB |
+| 1,200-row table, 61 pages | 0.34 | 2.44 | 136.6 MiB | 754.5 MiB |
 
-O corpus é sintético. O resultado de concorrência descreve essa topologia de processos e esse ambiente. Compare o porte com os templates de produção e use os PDFs do WeasyPrint como referência de layout.
+The corpus is synthetic. The concurrency result describes this process topology and environment. Compare scale against production templates and use WeasyPrint PDFs as the layout reference.
 
-Com dois workers, a carga mista curta ficou em **11,43 PDFs/s no WeasyPrint** e **11,58 PDFs/s no Chromium**. O pico amostrado foi de 136,1 MiB e 1.016,4 MiB, respectivamente. Na carga mista completa, que inclui a tabela de 1.200 linhas, a vazão com dois workers foi de 4,10 e 8,81 PDFs/s, respectivamente.
+With two workers, the short mixed load reached **11.43 PDFs/s on WeasyPrint** and **11.58 PDFs/s on Chromium**. Sampled peak was 136.1 MiB and 1,016.4 MiB, respectively. On the full mixed load, which includes the 1,200-row table, throughput with two workers was 4.10 and 8.81 PDFs/s, respectively.
 
-| Relatório | Dados |
+| Report | Data |
 |---|---|
-| Matriz por documento e carga mista completa | [CSV](matrix.csv) · [JSON](matrix.json) |
-| Carga sustentada com o grupo `quick` | [CSV](sustained.csv) · [JSON](sustained.json) |
-| Fidelidade semântica e comparação entre motores | [JSON](fidelity.json) |
+| Per-document matrix and full mixed load | [CSV](matrix.csv) · [JSON](matrix.json) |
+| Sustained load with the `quick` group | [CSV](sustained.csv) · [JSON](sustained.json) |
+| Semantic fidelity and engine comparison | [JSON](fidelity.json) |

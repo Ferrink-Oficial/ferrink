@@ -16,7 +16,7 @@ The native renderer currently supports limited unstyled text; it does not suppor
 
 ## Getting started
 
-The current toolchain is pinned in [rust-toolchain.toml](rust-toolchain.toml). For benchmark dependencies and reference engines, follow the [benchmark guide](docs/benchmark.md).
+The current toolchain is pinned in [rust-toolchain.toml](rust-toolchain.toml). For benchmark dependencies and reference engines, follow the [benchmark guide](docs/en/benchmark.md).
 
 ```bash
 cargo test --locked --workspace

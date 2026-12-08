@@ -13,22 +13,22 @@ M1–M3 detailed specifications are available in English; the remaining linked d
 | M1 | Foundations and text | [Architecture, fonts, Unicode and PDF](roadmap/m1-m3.md#m1--foundations-and-text) |
 | M2 | First native invoice | [HTML, CSS, boxes and tables](roadmap/m1-m3.md#m2--first-native-invoice) |
 | M3 | Pagination and long tables | [Fragmentation, counters and tables](roadmap/m1-m3.md#m3--pagination-and-long-tables) |
-| M4 | Real-document capabilities | [Images, SVG, documents and layouts](../roadmap/m4-m7.md#m4--recursos-de-documentos-reais) |
-| M5 | Performance and scale | [Reproducible comparison and cost](../roadmap/m4-m7.md#m5--desempenho-e-escala) |
-| M6 | Resilience and production | [Isolation, API and operations](../roadmap/m4-m7.md#m6--resiliência-e-produção) |
-| M7 | Specialized PDF | [Accessibility and conformance](../roadmap/m4-m7.md#m7--pdf-especializado) |
-| M8 | Broad web compatibility | [HTML, CSS and JavaScript](../roadmap/m8-m10.md#m8--compatibilidade-web-abrangente) |
-| M9 | Advanced publishing | [Publishing features](../roadmap/m8-m10.md#m9--publicação-avançada) |
-| M10 | Distributed scale and evolution | [Service, ecosystem and maintenance](../roadmap/m8-m10.md#m10--escala-distribuída-e-evolução) |
-| M11 | Documentation and experience | [Guides, examples and validation](../roadmap/m11-documentacao.md) |
+| M4 | Real-document capabilities | [Images, SVG, documents and layouts](roadmap/m4-m7.md#m4--real-document-capabilities) |
+| M5 | Performance and scale | [Reproducible comparison and cost](roadmap/m4-m7.md#m5--performance-and-scale) |
+| M6 | Resilience and production | [Isolation, API and operations](roadmap/m4-m7.md#m6--resilience-and-production) |
+| M7 | Specialized PDF | [Accessibility and conformance](roadmap/m4-m7.md#m7--specialized-pdf) |
+| M8 | Broad web compatibility | [HTML, CSS and JavaScript](roadmap/m8-m10.md#m8--broad-web-compatibility) |
+| M9 | Advanced publishing | [Publishing features](roadmap/m8-m10.md#m9--advanced-publishing) |
+| M10 | Distributed scale and evolution | [Service, ecosystem and maintenance](roadmap/m8-m10.md#m10--distributed-scale-and-evolution) |
+| M11 | Documentation and experience | [Guides, examples and validation](roadmap/m11-documentation.md) |
 
 Dependencies are technical, not chronological: M2 depends on the relevant M1 foundations; M3 depends on M2; M4 depends on its components and its complete typography fixture depends on M8 bidi; M5 depends on fidelity-validated candidates and the M8 runtime for the JavaScript population; M6 has requirements applicable from M1; M7–M11 can advance in parallel when their dependencies are ready. In M10, implement bindings before documenting and testing them in M11; closing M10 requires M11. M5 and M6 do not mean coverage expansion is complete.
 
 ## Completion and validation
 
-The [validation plan](../roadmap/validacao.md) (Portuguese) defines evidence, micro and macro tests, CI, benchmarking, evals, determinism and common acceptance criteria. Each milestone item specifies inputs, observables and validation methods; pending detailed matrices, versions and thresholds must be completed and versioned before running the gate, and their absence blocks completion. A checkbox can only be marked with traceable evidence, reproducible execution and a negative check of the test itself; pending targets do not count as success. Every milestone requires all items and dependencies, not just evaluation or documentation.
+The [validation plan](roadmap/validation.md) defines evidence, micro and macro tests, CI, benchmarking, evals, determinism and common acceptance criteria. Each milestone item specifies inputs, observables and validation methods; pending detailed matrices, versions and thresholds must be completed and versioned before running the gate, and their absence blocks completion. A checkbox can only be marked with traceable evidence, reproducible execution and a negative check of the test itself; pending targets do not count as success. Every milestone requires all items and dependencies, not just evaluation or documentation.
 
-**Current state:** the native prototype accepts simple unstyled text, uses Helvetica and Windows-1252 and measures lines using Helvetica advances. The benchmark measures references; the configured strict gate tests transfer through the delegated worker, not native-engine fidelity. Current load testing validates PDF framing only and uses a closed workload. It does not establish semantic validity, fallback, isolation, open-load behavior or end-to-end performance. See [benchmark](../benchmark.md) (Portuguese), [quality](quality.md) and [baseline](../../baseline/README.md) (Portuguese).
+**Current state:** the native prototype accepts simple unstyled text, uses Helvetica and Windows-1252 and measures lines using Helvetica advances. The benchmark measures references; the configured strict gate tests transfer through the delegated worker, not native-engine fidelity. Current load testing validates PDF framing only and uses a closed workload. It does not establish semantic validity, fallback, isolation, open-load behavior or end-to-end performance. See [benchmark](benchmark.md), [quality](quality.md) and [baseline](../../baseline/README.md).
 
 ## Technical references
 

@@ -115,63 +115,56 @@ const DOCS = [
     sources: {
       en: 'docs/en/roadmap/m1-m3.md',
       'pt-BR': 'docs/roadmap/m1-m3.md',
-      es: 'docs/roadmap/m1-m3.md',
+      es: 'docs/es/roadmap/m1-m3.md',
     },
-    pendingLocales: ['es'],
   },
   {
     id: 'roadmap/m4-m7',
     sources: {
-      en: 'docs/roadmap/m4-m7.md',
+      en: 'docs/en/roadmap/m4-m7.md',
       'pt-BR': 'docs/roadmap/m4-m7.md',
-      es: 'docs/roadmap/m4-m7.md',
+      es: 'docs/es/roadmap/m4-m7.md',
     },
-    pendingLocales: ['en', 'es'],
   },
   {
     id: 'roadmap/m8-m10',
     sources: {
-      en: 'docs/roadmap/m8-m10.md',
+      en: 'docs/en/roadmap/m8-m10.md',
       'pt-BR': 'docs/roadmap/m8-m10.md',
-      es: 'docs/roadmap/m8-m10.md',
+      es: 'docs/es/roadmap/m8-m10.md',
     },
-    pendingLocales: ['en', 'es'],
   },
   {
     id: 'roadmap/m11-documentation',
     sources: {
-      en: 'docs/roadmap/m11-documentacao.md',
+      en: 'docs/en/roadmap/m11-documentation.md',
       'pt-BR': 'docs/roadmap/m11-documentacao.md',
-      es: 'docs/roadmap/m11-documentacao.md',
+      es: 'docs/es/roadmap/m11-documentation.md',
     },
-    pendingLocales: ['en', 'es'],
   },
   {
     id: 'roadmap/validation',
     sources: {
-      en: 'docs/roadmap/validacao.md',
+      en: 'docs/en/roadmap/validation.md',
       'pt-BR': 'docs/roadmap/validacao.md',
-      es: 'docs/roadmap/validacao.md',
+      es: 'docs/es/roadmap/validation.md',
     },
-    pendingLocales: ['en', 'es'],
   },
   {
     id: 'benchmark',
     sources: {
-      en: 'docs/benchmark.md',
+      en: 'docs/en/benchmark.md',
       'pt-BR': 'docs/benchmark.md',
-      es: 'docs/benchmark.md',
+      es: 'docs/es/benchmark.md',
     },
-    pendingLocales: ['en', 'es'],
   },
   {
     id: 'baseline',
     sources: {
       en: 'baseline/README.md',
-      'pt-BR': 'baseline/README.md',
-      es: 'baseline/README.md',
+      'pt-BR': 'docs/pt-BR/baseline.md',
+      es: 'docs/es/baseline.md',
     },
-    pendingLocales: ['en', 'es'],
   },
   {
     id: 'translations',

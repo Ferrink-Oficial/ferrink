@@ -11,12 +11,12 @@ El renderizador nativo admite actualmente texto sencillo sin estilos; todavía n
 | [render-core](../../crates/render-core) | Contrato Rust y renderizador nativo experimental |
 | [pdf-worker](../../crates/pdf-worker) | Worker persistente y adaptador de delegación |
 | [pdfbench](../../pdfbench) | Corpus y pruebas de rendimiento en Python |
-| [baseline](../../baseline/README.md) | Mediciones históricas de referencia |
+| [baseline](baseline.md) | Mediciones históricas de referencia |
 | [docs](..) | Arquitectura, roadmap, protocolo, calidad y pipeline M1 |
 
 ## Primeros pasos
 
-La versión de Rust está fijada en [rust-toolchain.toml](../../rust-toolchain.toml). Para las dependencias del benchmark y los motores de referencia, consulte la [guía de benchmark](../benchmark.md), actualmente en portugués.
+La versión de Rust está fijada en [rust-toolchain.toml](../../rust-toolchain.toml). Para las dependencias del benchmark y los motores de referencia, consulte la [guía de benchmark](benchmark.md).
 
 ```bash
 cargo test --locked --workspace

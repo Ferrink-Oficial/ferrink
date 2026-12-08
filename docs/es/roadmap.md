@@ -10,25 +10,25 @@ Las especificaciones detalladas enlazadas están actualmente en portugués; sus 
 
 | Hito | Objetivo | Detalles |
 |---|---|---|
-| M1 | Fundamentos y texto | [Arquitectura, fuentes, Unicode y PDF](../roadmap/m1-m3.md#m1--fundamentos-e-texto) |
-| M2 | Primera factura nativa | [HTML, CSS, cajas y tablas](../roadmap/m1-m3.md#m2--primeira-fatura-nativa) |
-| M3 | Paginación y tablas largas | [Fragmentación, contadores y tablas](../roadmap/m1-m3.md#m3--paginação-e-tabelas-longas) |
-| M4 | Funciones para documentos reales | [Imágenes, SVG, documentos y layouts](../roadmap/m4-m7.md#m4--recursos-de-documentos-reais) |
-| M5 | Rendimiento y escala | [Comparación reproducible y costo](../roadmap/m4-m7.md#m5--desempenho-e-escala) |
-| M6 | Resiliencia y producción | [Aislamiento, API y operación](../roadmap/m4-m7.md#m6--resiliência-e-produção) |
-| M7 | PDF especializado | [Accesibilidad y conformidad](../roadmap/m4-m7.md#m7--pdf-especializado) |
-| M8 | Amplia compatibilidad web | [HTML, CSS y JavaScript](../roadmap/m8-m10.md#m8--compatibilidade-web-abrangente) |
-| M9 | Publicación avanzada | [Funciones editoriales](../roadmap/m8-m10.md#m9--publicação-avançada) |
-| M10 | Escala distribuida y evolución | [Servicio, ecosistema y mantenimiento](../roadmap/m8-m10.md#m10--escala-distribuída-e-evolução) |
-| M11 | Documentación y experiencia | [Guías, ejemplos y validación](../roadmap/m11-documentacao.md) |
+| M1 | Fundamentos y texto | [Arquitectura, fuentes, Unicode y PDF](roadmap/m1-m3.md#m1--fundamentos-y-texto) |
+| M2 | Primera factura nativa | [HTML, CSS, cajas y tablas](roadmap/m1-m3.md#m2--primera-factura-nativa) |
+| M3 | Paginación y tablas largas | [Fragmentación, contadores y tablas](roadmap/m1-m3.md#m3--paginación-y-tablas-largas) |
+| M4 | Funciones para documentos reales | [Imágenes, SVG, documentos y layouts](roadmap/m4-m7.md#m4--funciones-para-documentos-reales) |
+| M5 | Rendimiento y escala | [Comparación reproducible y costo](roadmap/m4-m7.md#m5--rendimiento-y-escala) |
+| M6 | Resiliencia y producción | [Aislamiento, API y operación](roadmap/m4-m7.md#m6--resiliencia-y-producción) |
+| M7 | PDF especializado | [Accesibilidad y conformidad](roadmap/m4-m7.md#m7--pdf-especializado) |
+| M8 | Amplia compatibilidad web | [HTML, CSS y JavaScript](roadmap/m8-m10.md#m8--amplia-compatibilidad-web) |
+| M9 | Publicación avanzada | [Funciones editoriales](roadmap/m8-m10.md#m9--publicación-avanzada) |
+| M10 | Escala distribuida y evolución | [Servicio, ecosistema y mantenimiento](roadmap/m8-m10.md#m10--escala-distribuida-y-evolución) |
+| M11 | Documentación y experiencia | [Guías, ejemplos y validación](roadmap/m11-documentation.md) |
 
 Las dependencias son técnicas, no cronológicas: M2 depende de los fundamentos pertinentes de M1; M3 depende de M2; M4 depende de sus componentes y su fixture tipográfica completa depende del bidi de M8; M5 depende de candidatos con fidelidad demostrada y del runtime de M8 para la población JavaScript; M6 tiene requisitos aplicables desde M1; M7–M11 pueden avanzar en paralelo cuando estén listas sus dependencias. En M10 se implementan los bindings antes de documentarlos y probarlos en M11; cerrar M10 requiere concluir M11. M5 y M6 no significan que haya terminado la ampliación de cobertura.
 
 ## Conclusión y validación
 
-El [plan de validación](../roadmap/validacao.md) (portugués) define evidencias, pruebas micro y macro, CI, benchmarks, evals, determinismo y criterios comunes de aceptación. Cada elemento de los hitos especifica entradas, observables y métodos; las matrices detalladas, versiones y límites pendientes deben completarse y versionarse antes de ejecutar el gate, y su ausencia bloquea la conclusión. Una casilla solo se marca con evidencia trazable, ejecución reproducible y prueba negativa del propio test; los objetivos pendientes no cuentan como éxito. Cada hito requiere todos los elementos y dependencias, no solo evaluación o documentación.
+El [plan de validación](roadmap/validation.md) define evidencias, pruebas micro y macro, CI, benchmarks, evals, determinismo y criterios comunes de aceptación. Cada elemento de los hitos especifica entradas, observables y métodos; las matrices detalladas, versiones y límites pendientes deben completarse y versionarse antes de ejecutar el gate, y su ausencia bloquea la conclusión. Una casilla solo se marca con evidencia trazable, ejecución reproducible y prueba negativa del propio test; los objetivos pendientes no cuentan como éxito. Cada hito requiere todos los elementos y dependencias, no solo evaluación o documentación.
 
-**Estado actual:** el prototipo nativo acepta texto sencillo sin CSS, usa Helvetica y Windows-1252 y mide líneas según los avances de Helvetica. El benchmark mide referencias; el gate estricto configurado prueba el paso por el worker delegado, no la fidelidad del motor nativo. La prueba de carga actual valida solo los delimitadores PDF y usa carga cerrada. No demuestra validez semántica, fallback, aislamiento, carga abierta ni rendimiento de extremo a extremo. Consulte [benchmark](../benchmark.md) (portugués), [calidad](quality.md) y [baseline](../../baseline/README.md) (portugués).
+**Estado actual:** el prototipo nativo acepta texto sencillo sin CSS, usa Helvetica y Windows-1252 y mide líneas según los avances de Helvetica. El benchmark mide referencias; el gate estricto configurado prueba el paso por el worker delegado, no la fidelidad del motor nativo. La prueba de carga actual valida solo los delimitadores PDF y usa carga cerrada. No demuestra validez semántica, fallback, aislamiento, carga abierta ni rendimiento de extremo a extremo. Consulte [benchmark](benchmark.md), [calidad](quality.md) y [baseline](baseline.md).
 
 ## Referencias técnicas
 

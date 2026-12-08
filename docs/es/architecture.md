@@ -11,7 +11,7 @@
 | Calidad y documentación | El benchmark Python, el corpus, CI y las guías actuales están en el repositorio. La estricta verificación con delegado mide la integración por el transporte. La fidelidad nativa y el desempeño comparativo todavía necesitan evidencia. |
 | Integraciones públicas | CLI de usuario, ABI C, bindings, SDKs HTTP, servicio y sitio web versionado están planificados. |
 
-Consulte [guía de uso](usage.md), [protocolo actual](worker-protocol.md), [benchmark](../benchmark.md) y [gates configurados](quality.md) para reproducir lo que existe hoy.
+Consulte [guía de uso](usage.md), [protocolo actual](worker-protocol.md), [benchmark](benchmark.md) y [gates configurados](quality.md) para reproducir lo que existe hoy.
 
 ## Arquitectura objetivo
 
@@ -54,7 +54,7 @@ flowchart LR
 
 ## Primer camino nativo
 
-Aceptar HTML y CSS necesarios para la factura, la tabla de 240 líneas y la tabla de 1.200 líneas. Registrar selección, cascada, herencia de fuentes y configuración de página en la matriz de cobertura. La factura protege el camino corto y el uso de memoria. Las tablas ejercitan medición y fragmentación de documentos largos. Ejecutar el candidato por el protocolo actual y comparar PDFs completos con las referencias bajo las mismas condiciones. Instrumentar parsing y estilos, texto, diseño, paginación y emisión. [benchmark inicial](../../baseline/README.md) registra las mediciones de las referencias.
+Aceptar HTML y CSS necesarios para la factura, la tabla de 240 líneas y la tabla de 1.200 líneas. Registrar selección, cascada, herencia de fuentes y configuración de página en la matriz de cobertura. La factura protege el camino corto y el uso de memoria. Las tablas ejercitan medición y fragmentación de documentos largos. Ejecutar el candidato por el protocolo actual y comparar PDFs completos con las referencias bajo las mismas condiciones. Instrumentar parsing y estilos, texto, diseño, paginación y emisión. [benchmark inicial](baseline.md) registra las mediciones de las referencias.
 
 ## Decisiones
 

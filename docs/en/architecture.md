@@ -11,7 +11,7 @@
 | Quality and documentation | Python benchmark, corpus, CI and current guides are in the repository. Strict verification with delegate measures integration by transport. Native fidelity and comparative performance still need evidence. |
 | Public integration | User CLI, ABI C, bindings, SDKs HTTP, service and versioned site are planned. |
 
-See [user guide](usage.md), [current protocol](worker-protocol.md), [benchmark](../benchmark.md) and [configured gates](quality.md) to reproduce the current behavior.
+See [user guide](usage.md), [current protocol](worker-protocol.md), [benchmark](benchmark.md) and [configured gates](quality.md) to reproduce the current behavior.
 
 ## Target Architecture
 

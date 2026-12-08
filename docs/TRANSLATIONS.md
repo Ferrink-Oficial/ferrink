@@ -13,9 +13,12 @@ English is the canonical repository language. User-facing documentation must be 
 | [Quality and release](en/quality.md) | Complete | [Complete](quality.md) | [Complete](es/quality.md) |
 | [M1 pipeline](en/m1-pipeline.md) | Complete | [Complete](esteira-m1.md) | [Complete](es/m1-pipeline.md) |
 | [Roadmap overview](en/roadmap.md) | Complete | [Complete](roadmap.md) | [Complete](es/roadmap.md) |
-| Benchmark | Pending | Existing page | Pending |
-| [M1–M3 milestone details](en/roadmap/m1-m3.md) | Complete | [Complete](roadmap/m1-m3.md) | Pending |
-| Remaining milestone details, acceptance criteria and validation | Pending | Existing pages | Pending |
-| Baseline documentation | Pending | Existing page | Pending |
+| [Benchmark](en/benchmark.md) | Complete | [Complete](benchmark.md) | [Complete](es/benchmark.md) |
+| [M1–M3 milestone details](en/roadmap/m1-m3.md) | Complete | [Complete](roadmap/m1-m3.md) | [Complete](es/roadmap/m1-m3.md) |
+| [M4–M7 milestone details](en/roadmap/m4-m7.md) | Complete | [Complete](roadmap/m4-m7.md) | [Complete](es/roadmap/m4-m7.md) |
+| [M8–M10 milestone details](en/roadmap/m8-m10.md) | Complete | [Complete](roadmap/m8-m10.md) | [Complete](es/roadmap/m8-m10.md) |
+| [M11 documentation details](en/roadmap/m11-documentation.md) | Complete | [Complete](roadmap/m11-documentacao.md) | [Complete](es/roadmap/m11-documentation.md) |
+| [Validation contract](en/roadmap/validation.md) | Complete | [Complete](roadmap/validacao.md) | [Complete](es/roadmap/validation.md) |
+| [Baseline documentation](../baseline/README.md) | Complete | [Complete](pt-BR/baseline.md) | [Complete](es/baseline.md) |
 
 A translation is complete only when every requirement, command, link, warning and example is checked against the canonical text and runnable examples are validated. Preserve exact paths, identifiers, versions and flags. The legacy Portuguese documentation is the current source for the detailed content until the English canonical pages are migrated and reviewed; no content should be removed during migration.

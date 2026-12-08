@@ -1,0 +1,108 @@
+# HTML-to-PDF Benchmark
+
+Linux suite to compare WeasyPrint, Chromium and a candidate engine. The goal is to measure the cost of generating paginated PDFs and track the fidelity of a future Rust port.
+
+## Installation
+
+Requires Python 3.11+, Chromium, Poppler and WeasyPrint native libraries. Example for Debian 13:
+
+```bash
+sudo apt-get install python3-venv chromium poppler-utils fonts-dejavu-core \
+  libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pdfbench corpus
+```
+
+Chromium comes from the system. To compare machines or commits, pin its version, system libraries, fonts and transitive Python dependencies in the execution environment. Use `--chromium /path/to/binary` to select another installation.
+
+## Running
+
+```bash
+# Content, pagination, position and visual difference checks.
+python -m pdfbench verify --output runs/fidelity
+
+# Quick run on one core.
+python -m pdfbench run --tag quick --cpus 1 --workers 1 --jobs 10 --repeat 1
+
+# Full matrix, with individual documents and a mixed load.
+python -m pdfbench run --cpus 2 --workers 1 2 4 --jobs 20 --repeat 3 --mixed
+
+# Sustained mixed load. The per-phase timeout must accommodate the batch.
+python -m pdfbench run --tag quick --mixed-only --seconds 30 --workers 1 2 4 --timeout 180
+
+# Profile the Python path, outside performance measurement.
+python -m pdfbench profile --case table-240 --case table-1200 --jobs 3
+
+python -m unittest discover -s tests -v
+```
+
+`--case`, `--tag` and `--engine` can be repeated. Selection by name and by tag is cumulative between the two filters. Each command writes its results to a new directory under `runs/` by default. See `python -m pdfbench run --help` for available parameters.
+
+## Corpus
+
+| Case | Exercises |
+|---|---|
+| `invoice` | One-page invoice and 12 identifiable lines |
+| `table-240` | 240-row table and repeated headers |
+| `table-1200` | Long table with 1,200 rows and variable heights |
+| `contract` | Flowing text, sections, orphans and widows |
+| `page-breaks` | Explicit page breaks and six chapters |
+| `table-spans` | Cells with `rowspan` and `colspan`, plus unbreakable blocks |
+| `columns` | Multi-column text |
+| `svg` | Vector graphics in SVG |
+| `images` | Three embedded JPEGs with deterministic generation |
+| `typography` | Accents, fonts, weights and samples in Arabic, Greek and Cyrillic |
+| `labels` | 90 fixed-size labels distributed across pages |
+
+Pass `--corpus path` to include real templates. The directory must contain a `manifest.json` and the HTML files. Local resources can live alongside the HTML or in subdirectories. Use relative paths and UTF-8. Manifest example:
+
+```json
+{
+  "fixtures": [
+    {
+      "name": "proposal",
+      "description": "Commercial proposal",
+      "html": "proposal.html",
+      "min_pages": 1,
+      "max_pages": 3,
+      "required_text": ["Total amount"],
+      "ordered_ids": ["ROW000001", "ROW000002"],
+      "tags": ["proposal"],
+      "page_counter": false
+    }
+  ]
+}
+```
+
+`repeated_text` requires the snippet on every page. `page_counter` configures the `PAG n / total` footer check and defaults to enabled. The suite uses synthetic HTMLs as reliable inputs. To measure your product, include the most common real documents, the most expensive ones and the font set you ship in production.
+
+## Measurements
+
+- Each matrix cell spawns independent processes. Each Chromium process keeps the browser and one page open. Each WeasyPrint process reuses the font configuration. Each worker processes one PDF at a time.
+- The first PDF and warmup precede the synchronized load. The measured batch starts when workers are released and ends when the last worker finishes. `--jobs` and `--seconds` are minimums per worker. In the mixed load, each worker traverses the selected corpus at least once. Each repetition shuffles cell order reproducibly.
+- CPU is the difference in CPU time of the process tree during the batch. The report includes throughput, p50/p95/p99 and maximum latencies, average PDF size, warmed memory and sampled peaks of PSS and RSS. PSS pro-rates shared pages. RSS may count them more than once. Peaks faster than the sampling interval can be missed. For production sizing, also measure `memory.peak` in a dedicated cgroup.
+- Time to first PDF includes starting the worker and its engine. It is measured with the system environment already warm and may benefit from OS cache. Batch latency measures ongoing generation. A production queue may add wait time.
+- Chromium receives HTML from a locally intercepted route via Playwright. WeasyPrint receives the already-read HTML and uses the original location as the base for resources. Measurement includes the integration calls of each engine. During the load, PDFs stay in memory. Verification writes PDFs and runs outside the timer.
+- `results.json` contains per-repetition results, versions, affinity, visible quotas and HTML hashes. `results.csv` supports external analysis and `summary.md` summarizes medians. To estimate p99 with few samples, enlarge the batch. The `.prof` profile includes instrumentation overhead and is used to locate bottlenecks inside WeasyPrint.
+
+### Cost
+
+`USD/1,000 = 1,000 × (allocated vCPU × CPU rate/s + allocated GiB × RAM rate/s) ÷ PDFs/s`
+
+Default rates are illustrative. Use `--cpu-rate`, `--memory-rate`, `--vcpus` and `--memory-gib` to reflect the provider and instance size. To compare configurations with different allocated RAM, run each engine with its own parameters. First compare with equal allocations to isolate the effect of throughput. The projection covers active processing. Add idle, startup, queue and storage costs in an operational projection.
+
+## Fidelity
+
+`verify` saves each engine's PDF and generates `fidelity.json`. It checks text presence, ID ordering, repeated headers and page count against the manifest. Comparison uses WeasyPrint as the reference by default. The report shows per-page text equality, page size, coverage and p95 displacement of word coordinates, as well as the largest fraction of changed pixels on a page. Images are compared at 72 DPI by default. `--pixel-delta` sets the per-pixel color difference ignored.
+
+For Chromium, differences from the reference serve as diagnostics. To validate the port, use `--strict` with explicit tolerances for position and image. `--dpi 0` skips the raster step. The result also includes semantic errors, which cause the command to exit with a non-zero code.
+
+## Connecting a candidate
+
+The [worker protocol](worker-protocol.md) documents the format accepted by `--candidate` and the commands for testing against the WeasyPrint reference.
+
+## Initial results
+
+The [baseline](../../baseline/README.md) records the full run in the development environment, with measurement CSV and JSON files.

@@ -159,10 +159,10 @@ def write_report(output, records, context):
         key = row["case"], row["engine"], row["workers"]
         groups.setdefault(key, []).append(row)
     lines = [
-        "# Benchmark HTML para PDF", "",
-        "Vazão, latência, CPU e custo abaixo são medianas das repetições.",
-        "PSS é o maior pico amostrado entre as repetições.", "",
-        "| Documento | Motor | Workers | Repetições | PDF/s | p95 ms | CPU ms/PDF | Pico PSS MiB | US$/1.000 |",
+        "# HTML to PDF Benchmark", "",
+        "Throughput, latency, CPU and cost below are medians across repetitions.",
+        "PSS is the largest sampled peak across repetitions.", "",
+        "| Document | Engine | Workers | Repetitions | PDF/s | p95 ms | CPU ms/PDF | Peak PSS MiB | USD/1,000 |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for (case, engine, workers), rows in sorted(groups.items()):
@@ -258,7 +258,7 @@ def main():
         elif args.command == "profile":
             profile(args, fixtures, output)
     except (ValueError, RuntimeError, OSError, TimeoutError, subprocess.SubprocessError) as error:
-        parser.exit(1, f"Erro: {error}\n")
+        parser.exit(1, f"Error: {error}\n")
     return 0
 
 

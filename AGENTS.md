@@ -6,7 +6,7 @@ Use English for code, identifiers, comments, commit messages, agent instructions
 
 ## Goals and source of truth
 
-Build an HTML-to-PDF engine exposed as a library and worker, with demonstrated coverage, fidelity, security and performance. Read `README.md`, `docs/roadmap.md`, `docs/roadmap/`, `docs/architecture.md`, `docs/benchmark.md` and `docs/quality.md` before changing related contracts. Explicit user instructions take precedence. Do not assign deadlines or reduce scope on your own.
+Build an HTML-to-PDF engine exposed as a library and worker, with demonstrated coverage, fidelity, security and performance. Read `README.md`, `docs/en/roadmap.md`, `docs/en/roadmap/`, `docs/en/architecture.md`, `docs/en/benchmark.md` and `docs/en/quality.md` before changing related contracts. Explicit user instructions take precedence. Do not assign deadlines or reduce scope on your own.
 
 ## Implementation
 
@@ -17,7 +17,7 @@ Build an HTML-to-PDF engine exposed as a library and worker, with demonstrated c
 
 ## Verification and review
 
-- Run relevant tests and checks, and report commands and limitations. Use independent PDF readers and visual/semantic comparisons where applicable. Follow `docs/roadmap/validacao.md` for benchmarks; include failures in denominators and do not treat shared-runner performance as conclusive.
+- Run relevant tests and checks, and report commands and limitations. Use independent PDF readers and visual/semantic comparisons where applicable. Follow `docs/en/roadmap/validation.md` for benchmarks; include failures in denominators and do not treat shared-runner performance as conclusive.
 - Use adversarial review for significant architecture, security, compatibility, performance or acceptance changes. When agents are authorized, request independent evidence, cross-check findings against code, standards and tests, and resolve or record them. Never claim a review happened when it did not.
 - Check consistency among implementation, tests, documentation and milestones. Do not close milestones without all criteria and evidence. Consult current primary specifications as needed; pin versions and environments for conformance and performance testing.
 
@@ -25,4 +25,4 @@ Build an HTML-to-PDF engine exposed as a library and worker, with demonstrated c
 
 The user prefers Codex to orchestrate and implement and `agy` to review. Use `gemini-4-neon-medium` by default and `gemini-4-neon-high` for large-scale or high-impact reviews. Check model availability; never silently substitute another model. The user authorized `--dangerously-skip-permissions` for `agy` reviews; it grants broad access and is not a sandbox. Use an externally controlled environment with minimal credentials. A read-only prompt is not an enforcement boundary.
 
-In a local headless run, `agy` returned `SUCCESS` with an empty response and `denied_actions` after a command was denied. Check response content, denied actions, diagnostics and diff integrity, not just status or exit code. Retain logs and the reviewed diff hash. A fixed 50-character line limit avoided one overflow but caused premature wrapping; do not treat it as the M1 font metrics solution. See `docs/esteira-m1.md` for the experimental pipeline and its limitations.
+In a local headless run, `agy` returned `SUCCESS` with an empty response and `denied_actions` after a command was denied. Check response content, denied actions, diagnostics and diff integrity, not just status or exit code. Retain logs and the reviewed diff hash. A fixed 50-character line limit avoided one overflow but caused premature wrapping; do not treat it as the M1 font metrics solution. See `docs/en/m1-pipeline.md` for the experimental pipeline and its limitations.
