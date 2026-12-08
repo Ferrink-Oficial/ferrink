@@ -7,7 +7,8 @@ English is the canonical repository language. User-facing documentation must be 
 | Project introduction | [Complete](../README.md) | [Complete](pt-BR/README.md) | [Complete](es/README.md) |
 | Agent instructions and prompts | [English canonical](../AGENTS.md) | Not applicable | Not applicable |
 | [Worker protocol](en/worker-protocol.md) | Complete | [Complete](worker-protocol.md) | [Complete](es/worker-protocol.md) |
-| Architecture, benchmark, roadmap, quality, pipeline and usage | Pending | Existing pages | Pending |
+| [Current usage](en/usage.md) | Complete | [Complete](uso.md) | [Complete](es/usage.md) |
+| Architecture, benchmark, roadmap, quality and pipeline | Pending | Existing pages | Pending |
 | Milestone details, acceptance criteria and validation | Pending | Existing pages | Pending |
 | Baseline documentation | Pending | Existing page | Pending |
 
