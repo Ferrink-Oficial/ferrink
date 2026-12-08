@@ -1,10 +1,24 @@
 # Current engine usage
 
-The **engine** is the rendering motor; the **library** exposes it to Rust programs; the **worker** is a process using a framed input/output protocol. This guide describes the existing prototype, not planned [roadmap](roadmap.md) features.
+The **engine** is the rendering motor; the **library** exposes it to Rust programs; the **worker** is a process using a framed input/output protocol. This guide describes the implemented M1 native engine and its explicit limits, not planned [M2–M11 roadmap](roadmap.md) features.
 
 ## Rust library
 
-Within the workspace, `render-core` exposes `native::render_html` and `native::NativeRenderer`. With the local `render-core` dependency:
+Within the workspace, `render-core` exposes the M1 `Engine` facade (`RenderInput`, `InputEncoding`, `RenderOptions`, `PageOptions`, `CompatibilityMode`, `RenderLimits`, `DenyAllResolver`, `AuthorizedFileResolver`, `FontCatalog`, `coverage_matrix`) as well as the compatibility helpers `native::render_html` and `native::NativeRenderer`:
+
+```rust
+use render_core::{Engine, RenderInput, RenderOptions};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let engine = Engine::default();
+    let input = RenderInput::from_bytes("<p>Olá, mundo!</p>".as_bytes());
+    let output = engine.render(&input, &RenderOptions::default())?;
+    std::fs::write("output.pdf", output.pdf.as_bytes())?;
+    Ok(())
+}
+```
+
+The simple text compatibility helper also works for UTF-8 HTML strings:
 
 ```rust
 use render_core::native::render_html;
@@ -16,15 +30,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The crate is not published and its API is experimental. `NativeRenderer` also implements `Renderer` for a file path. The prototype does not implement CSS, attributes, tables, images or scripts; it rejects text outside Windows-1252. Whitespace and line wrapping are simplified and Helvetica is not embedded. It is unsuitable for production or the current corpus. `NativeRenderer` reads the supplied path directly: there is no sandbox or input, CPU or memory limit yet. Do not use untrusted paths or content without suitable external isolation.
+The crate is not published and its API is pre-1.0. `NativeRenderer` implements `Renderer` for an explicitly authorized file path and shares an immutable bundled `FontCatalog` across jobs with zero mutable cross-job state.
 
-### Native text measurement and limits
+### M1 capabilities and explicit limits
 
-The available line width is 511 pt on a 595 pt page with 42 pt margins and 10 pt Helvetica. Wrapping sums fixed standard Helvetica advances in 1/1000 em units, without kerning; oversized words are split by Windows-1252 byte. Consecutive ASCII whitespace collapses to a single space, leading and trailing spaces on lines are dropped, and blank line breaks are not preserved. Non-ASCII spaces are not break opportunities. The width table uses `WX` metrics from [Adobe Core 14 AFM Helvetica 002.000](https://github.com/foliojs/pdfkit/blob/master/lib/font/data/Helvetica.afm) mapped to WinAnsiEncoding; the [Adobe AFM specification](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5004.AFM_Spec.pdf) defines these units. The font is not embedded: PDF readers may substitute it with visual differences, and advances do not guarantee ink bounds.
+- **Pipeline:** 8 separated stages (`Input`, `Parsing`, `Normalization`, `Styles`, `Layout`, `Fragmentation`, `Drawing`, `Serialization`) producing inspectable IR snapshots (`PipelineArtifacts`) and typed errors (`RenderError` with `ErrorCode`, `PipelineStage`, `SourceLocation`, and `Diagnostic` list).
+- **Inputs & encodings:** `RenderInput::HtmlBytes` and `RenderInput::HtmlFile` with explicit or auto-detected encodings (`UTF-8`, `UTF-16LE`, `UTF-16BE`, `Windows-1252`, `ISO-8859-1`), BOM detection, and `<meta charset>` scanning. Invalid encodings, NUL bytes, and unsupported control characters fail with typed errors.
+- **Diagnostics & strict mode:** distinguishes `Supported`, `IgnoredByStandard` (unknown CSS properties and invalid CSS values ignored per CSS specification), `Unsupported` (valid web features outside M1 scope, including unapplied declarations whose selector matches zero elements), and `Error`. `CompatibilityMode::Strict` (the default) fails closed on any layout-affecting `Unsupported` or `Error` diagnostic.
+- **HTML & CSS subset (M1):** covers document/text elements (`html`, `head`, `meta`, `title`, `style`, `body`, `p`, `div`, `h1`–`h6`, `span`, `strong`, `b`, `em`, `i`, `code`, `pre`, `br`, `section`, `article`, `main`, `header`, `footer`), simple selectors (`*`, type, `.class`, `#id`, selector lists), inline `style`, specificity, inheritance, `font-family`, `font-size` (`pt`/`px`/`em`/`%`), `font-weight`, `font-style`, `line-height`, `white-space` (`normal`/`pre`/`pre-wrap`/`nowrap`), `text-align` (`left`/`center`/`right`), `color`, `margin*`, and `direction: ltr`. Query `render_core::coverage_matrix()` for the versioned M1 matrix.
+- **Fonts, shaping & PDF:** bundles 11 pinned open-license TrueType faces (`DejaVu Sans`, `DejaVu Serif`, `DejaVu Sans Mono`, `Liberation Sans`) recorded in [assets/fonts/MANIFEST.json](../../assets/fonts/MANIFEST.json). Shapes text with `harfrust` (kerning, OpenType ligatures, NFC/NFD combining clusters, per-character fallback), breaks lines with UAX #14 (`unicode-linebreak`), splits oversized words at cluster boundaries without losing or duplicating text, embeds every used TrueType font compressed with `/FlateDecode` (`Type0` / `CIDFontType2` / `/FontFile2`), and emits ISO 32000-2 `/ToUnicode` CMaps and deterministic `/Info` metadata using `RenderOptions::clock`.
+- **Security & limits:** external resources are denied by default (`DenyAllResolver`); `AuthorizedFileResolver` permits only explicitly whitelisted canonical file paths. Cooperative bounds (`RenderLimits`) cap input bytes (16 MiB), DOM nodes (200,000), DOM depth (256), CSS bytes (2 MiB), pages (1,000), shaped glyphs (2,000,000), PDF bytes (128 MiB), and secondary resources (4 MiB). OS-level sandboxing is still required when processing untrusted inputs.
+- **Outside M1 (later milestones):** CSS box model (`width`, `height`, `padding`, `border`, `background`, `display: flex/grid`, `box-sizing`) and tables belong to M2–M3; images and SVG belong to M4; full Unicode Bidirectional Algorithm (`rtl`/Arabic/Hebrew) belongs to M8. The current `pdfbench` corpus (`invoice`, `table-*`) is rejected in `Strict` mode until M2–M3.
 
-There is no font selection, shaping, kerning, bidi or general Unicode support. Characters outside Windows-1252 and unsupported control characters are rejected, and special characters may render or extract differently across readers. The PDF uses WinAnsiEncoding without a ToUnicode map: text extraction depends on the reader and is not guaranteed for all characters. M1 remains open.
+For the independent two-reader M1 validation gate, install `requirements.txt` (`pypdf==7.3.1`, `pypdfium2==5.15.2`, `Pillow==13.0.0`) in an isolated environment, build `pdf-worker`, and run:
 
-For a limited independent check, install `pypdf==7.3.1` and `reportlab==5.1.3` in an isolated environment, run `cargo build --locked --release -p pdf-worker`, and run `python tests/native_pdf_validation.py`. The check uses `pypdf` for structure and extraction and ReportLab to verify line widths; it is not the M1 visual or two-reader gate.
+```bash
+cargo build --locked --release -p pdf-worker
+python tests/native_pdf_validation.py
+```
+
+The gate validates structure, embedded fonts, `/ToUnicode`, text extraction, search, raster ink, zero margin overflow, negative reader failures on truncated/corrupted PDFs, strict-mode rejections, and persistent-session determinism across `pypdf` and Google PDFium (`pypdfium2`), plus Poppler `pdftotext` when installed.
 
 ## Persistent worker
 

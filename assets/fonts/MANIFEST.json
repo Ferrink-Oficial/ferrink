@@ -1,0 +1,136 @@
+{
+  "fonts": [
+    {
+      "file": "DejaVuSans.ttf",
+      "family": "DejaVu Sans",
+      "generic_family": "sans-serif",
+      "weight": 400,
+      "style": "normal",
+      "license": "Bitstream Vera / DejaVu (Public Domain + Bitstream Vera)",
+      "license_file": "LICENSE-DejaVu.txt",
+      "upstream_source": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+      "bytes": 759720,
+      "sha256": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280"
+    },
+    {
+      "file": "DejaVuSans-Bold.ttf",
+      "family": "DejaVu Sans",
+      "generic_family": "sans-serif",
+      "weight": 700,
+      "style": "normal",
+      "license": "Bitstream Vera / DejaVu (Public Domain + Bitstream Vera)",
+      "license_file": "LICENSE-DejaVu.txt",
+      "upstream_source": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+      "bytes": 708920,
+      "sha256": "5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895"
+    },
+    {
+      "file": "DejaVuSerif.ttf",
+      "family": "DejaVu Serif",
+      "generic_family": "serif",
+      "weight": 400,
+      "style": "normal",
+      "license": "Bitstream Vera / DejaVu (Public Domain + Bitstream Vera)",
+      "license_file": "LICENSE-DejaVu.txt",
+      "upstream_source": "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+      "bytes": 380660,
+      "sha256": "8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab"
+    },
+    {
+      "file": "DejaVuSerif-Bold.ttf",
+      "family": "DejaVu Serif",
+      "generic_family": "serif",
+      "weight": 700,
+      "style": "normal",
+      "license": "Bitstream Vera / DejaVu (Public Domain + Bitstream Vera)",
+      "license_file": "LICENSE-DejaVu.txt",
+      "upstream_source": "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+      "bytes": 356668,
+      "sha256": "847b33e13925f19ff87e4d934d6b3cf7cac35ce16424f6f670e40c2f377cf2df"
+    },
+    {
+      "file": "DejaVuSansMono.ttf",
+      "family": "DejaVu Sans Mono",
+      "generic_family": "monospace",
+      "weight": 400,
+      "style": "normal",
+      "license": "Bitstream Vera / DejaVu (Public Domain + Bitstream Vera)",
+      "license_file": "LICENSE-DejaVu.txt",
+      "upstream_source": "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+      "bytes": 343140,
+      "sha256": "c805f9436dbc268644c1d9584f01a601a653e028e08fd74b9b949f6cf8304d88"
+    },
+    {
+      "file": "DejaVuSansMono-Bold.ttf",
+      "family": "DejaVu Sans Mono",
+      "generic_family": "monospace",
+      "weight": 700,
+      "style": "normal",
+      "license": "Bitstream Vera / DejaVu (Public Domain + Bitstream Vera)",
+      "license_file": "LICENSE-DejaVu.txt",
+      "upstream_source": "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+      "bytes": 334268,
+      "sha256": "3a3c502eeff669a231549e80df9f7c49de109bafe303170409e905d0b31a38fe"
+    },
+    {
+      "file": "DejaVuSansMono-Oblique.ttf",
+      "family": "DejaVu Sans Mono",
+      "generic_family": "monospace",
+      "weight": 400,
+      "style": "oblique",
+      "license": "Bitstream Vera / DejaVu (Public Domain + Bitstream Vera)",
+      "license_file": "LICENSE-DejaVu.txt",
+      "upstream_source": "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Oblique.ttf",
+      "bytes": 253448,
+      "sha256": "3d7955616e69721f7edb8e1b7a580f8fbd7d737111c6b54266ddc1d9ef13202f"
+    },
+    {
+      "file": "LiberationSans-Regular.ttf",
+      "family": "Liberation Sans",
+      "generic_family": "sans-serif",
+      "weight": 400,
+      "style": "normal",
+      "license": "SIL Open Font License 1.1",
+      "license_file": "LICENSE-Liberation.txt",
+      "upstream_source": "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+      "bytes": 410820,
+      "sha256": "4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144"
+    },
+    {
+      "file": "LiberationSans-Bold.ttf",
+      "family": "Liberation Sans",
+      "generic_family": "sans-serif",
+      "weight": 700,
+      "style": "normal",
+      "license": "SIL Open Font License 1.1",
+      "license_file": "LICENSE-Liberation.txt",
+      "upstream_source": "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+      "bytes": 414568,
+      "sha256": "3973aa5054fb467dd5627245d3dc82e37bf16fe075756156a570455871351582"
+    },
+    {
+      "file": "LiberationSans-Italic.ttf",
+      "family": "Liberation Sans",
+      "generic_family": "sans-serif",
+      "weight": 400,
+      "style": "italic",
+      "license": "SIL Open Font License 1.1",
+      "license_file": "LICENSE-Liberation.txt",
+      "upstream_source": "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf",
+      "bytes": 415920,
+      "sha256": "830c5fa600505fb4c1a271b4271c53c44bae43f492b2a240d0e98a3a7a380121"
+    },
+    {
+      "file": "LiberationSans-BoldItalic.ttf",
+      "family": "Liberation Sans",
+      "generic_family": "sans-serif",
+      "weight": 700,
+      "style": "italic",
+      "license": "SIL Open Font License 1.1",
+      "license_file": "LICENSE-Liberation.txt",
+      "upstream_source": "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf",
+      "bytes": 409108,
+      "sha256": "c80fa7f2ffa0e01d4d8dcd6a6d1e43eda665222d1b4db597dde1174c456006cf"
+    }
+  ]
+}

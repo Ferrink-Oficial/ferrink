@@ -1,0 +1,89 @@
+//! Stage 6: Ordered drawing display list generation in PDF page coordinate space.
+
+use crate::fonts::FontId;
+use crate::fragment::PaginatedDocument;
+use crate::layout::ShapedGlyph;
+use crate::options::PageOptions;
+use crate::styles::{Color, TextAlign};
+
+/// A single drawing operation on a PDF page.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DrawOp {
+    TextRun {
+        x_pt: f32,
+        baseline_y_pt: f32,
+        font_id: FontId,
+        font_size_pt: f32,
+        color: Color,
+        glyphs: Vec<ShapedGlyph>,
+    },
+}
+
+/// Ordered drawing operations for a single page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageDisplayList {
+    pub width_pt: f32,
+    pub height_pt: f32,
+    pub ops: Vec<DrawOp>,
+}
+
+/// Stage 6 intermediate representation snapshot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DisplayList {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub creator: String,
+    pub lang: Option<String>,
+    pub pages: Vec<PageDisplayList>,
+}
+
+/// Converts a [`PaginatedDocument`] into a [`DisplayList`] in PDF bottom-left coordinates.
+pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions) -> DisplayList {
+    let mut pages = Vec::with_capacity(paginated.pages.len());
+
+    for page in &paginated.pages {
+        let mut ops = Vec::new();
+        for item in &page.lines {
+            let align_offset = match item.line.text_align {
+                TextAlign::Left => 0.0,
+                TextAlign::Center => {
+                    ((item.available_width_pt - item.line.width_pt) * 0.5).max(0.0)
+                }
+                TextAlign::Right => (item.available_width_pt - item.line.width_pt).max(0.0),
+            };
+            // Place baseline using line ascent plus vertical half-leading inside line_height.
+            let content_height = (item.line.ascent_pt - item.line.descent_pt).max(1.0);
+            let leading_top = ((item.line.line_height_pt - content_height) * 0.5).max(0.0);
+            let baseline_from_top = item.y_top_pt + leading_top + item.line.ascent_pt;
+            let baseline_y_pt = page.height_pt - baseline_from_top;
+
+            let mut cur_x = item.x_pt + align_offset;
+            for run in &item.line.runs {
+                if !run.glyphs.is_empty() {
+                    ops.push(DrawOp::TextRun {
+                        x_pt: cur_x,
+                        baseline_y_pt,
+                        font_id: run.font_id,
+                        font_size_pt: run.font_size_pt,
+                        color: run.color,
+                        glyphs: run.glyphs.clone(),
+                    });
+                }
+                cur_x += run.width_pt;
+            }
+        }
+        pages.push(PageDisplayList {
+            width_pt: page.width_pt,
+            height_pt: page.height_pt,
+            ops,
+        });
+    }
+
+    DisplayList {
+        title: page_opts.title.clone().or_else(|| paginated.title.clone()),
+        author: page_opts.author.clone(),
+        creator: page_opts.creator.clone(),
+        lang: paginated.lang.clone(),
+        pages,
+    }
+}

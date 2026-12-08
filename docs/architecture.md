@@ -6,9 +6,9 @@
 
 | Componente | Estado |
 |---|---|
-| Engine Rust | Protótipo experimental para HTML restrito e texto Windows-1252 em Helvetica. Sem CSS, tabelas ou fontes incorporadas. Rejeita os documentos do corpus atual. |
-| Biblioteca e worker | `render-core` expõe um contrato Rust interno. `pdf-worker` executa o protótipo ou delega a renderização, usando o protocolo local por caminhos. Ambos os crates estão configurados como não publicáveis. |
-| Qualidade e documentação | O benchmark Python, o corpus, a CI e os guias atuais estão no repositório. A verificação estrita com delegado mede a integração pelo transporte. A fidelidade nativa e o desempenho comparativo ainda precisam de evidência. |
+| Engine Rust | Pipeline M1 (`parse`, `normalize`, `styles`, `layout`, `fragment`, `draw`, `pdf`) com encodings explícitos, fontes TrueType fixadas e incorporadas, shaping com `harfrust`, mapas `/ToUnicode`, diagnósticos em modo estrito e limites. Rejeita tabelas, box layout completo, imagens e scripts de M2+ e bidi/RTL de M8, incluindo os documentos do corpus atual. |
+| Biblioteca e worker | `render-core` expõe `Engine`, `RenderInput`, `RenderOptions`, `RenderOutput`, `RenderError`, `ResourceResolver`, `FontCatalog`, `coverage_matrix` e a fachada `native::{NativeRenderer, render_html}`. `pdf-worker` executa o motor nativo M1 ou delega a renderização pelo protocolo local por caminhos. Ambos os crates estão configurados como não publicáveis. |
+| Qualidade e documentação | Benchmark Python, corpus, CI, gate nativo M1 com dois leitores independentes (`pypdf` + `pypdfium2`) e guias estão no repositório. A verificação estrita com delegado mede a integração pelo transporte. A fidelidade de M2+ e o desempenho comparativo ainda precisam de evidência. |
 | Integrações públicas | CLI de usuário, ABI C, bindings, SDKs HTTP, serviço e site versionado estão planejados. |
 
 Consulte o [guia de uso](uso.md), o [protocolo atual](worker-protocol.md), o [benchmark](benchmark.md) e os [gates configurados](quality.md) para reproduzir o que existe hoje.

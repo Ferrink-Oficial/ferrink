@@ -1,10 +1,24 @@
 # Uso actual del motor
 
-La **engine** es el motor de renderización; la **biblioteca** lo expone a programas Rust; el **worker** es un proceso con protocolo de entrada y salida enmarcado. Esta guía describe el prototipo existente, no las funciones planeadas en el [roadmap](roadmap.md).
+La **engine** es el motor de renderización; la **biblioteca** lo expone a programas Rust; el **worker** es un proceso con protocolo de entrada y salida enmarcado. Esta guía describe el motor nativo M1 implementado y sus límites explícitos, no las funciones planeadas para [M2–M11 en el roadmap](roadmap.md).
 
 ## Biblioteca Rust
 
-En el workspace, `render-core` expone `native::render_html` y `native::NativeRenderer`. Con la dependencia local `render-core`:
+En el workspace, `render-core` expone la fachada M1 `Engine` (`RenderInput`, `InputEncoding`, `RenderOptions`, `PageOptions`, `CompatibilityMode`, `RenderLimits`, `DenyAllResolver`, `AuthorizedFileResolver`, `FontCatalog`, `coverage_matrix`), además de los auxiliares de compatibilidad `native::render_html` y `native::NativeRenderer`:
+
+```rust
+use render_core::{Engine, RenderInput, RenderOptions};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let engine = Engine::default();
+    let input = RenderInput::from_bytes("<p>Olá, mundo!</p>".as_bytes());
+    let output = engine.render(&input, &RenderOptions::default())?;
+    std::fs::write("output.pdf", output.pdf.as_bytes())?;
+    Ok(())
+}
+```
+
+El auxiliar de compatibilidad para texto simple sigue funcionando para cadenas HTML UTF-8:
 
 ```rust
 use render_core::native::render_html;
@@ -16,15 +30,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-El crate no está publicado y su API es experimental. `NativeRenderer` también implementa `Renderer` para una ruta de archivo. El prototipo no implementa CSS, atributos, tablas, imágenes ni scripts; rechaza texto fuera de Windows-1252. El tratamiento de espacios y saltos es simplificado y Helvetica no está incrustada. No es adecuado para producción ni para el corpus actual. `NativeRenderer` lee directamente la ruta proporcionada: todavía no hay sandbox ni límites de entrada, CPU o memoria. No use rutas o contenido no confiables sin aislamiento externo adecuado.
+El crate no está publicado y su API es pre-1.0. `NativeRenderer` implementa `Renderer` para una ruta de archivo autorizada explícitamente y reutiliza un `FontCatalog` inmutable entre trabajos sin estado mutable compartido.
 
-### Medición y límites del texto nativo
+### Capacidades de M1 y límites explícitos
 
-El ancho disponible es de 511 pt en una página de 595 pt, con márgenes de 42 pt y Helvetica de 10 pt. El ajuste de línea suma avances fijos de Helvetica estándar en unidades de 1/1000 em, sin kerning; las palabras largas se dividen por byte Windows-1252. Los espacios ASCII consecutivos se reducen a uno, los espacios en los bordes de línea se descartan y los saltos vacíos no se conservan. Los espacios no ASCII no son oportunidades de corte. La tabla usa las métricas `WX` del [AFM Helvetica 002.000 de Adobe](https://github.com/foliojs/pdfkit/blob/master/lib/font/data/Helvetica.afm), mapeadas a WinAnsiEncoding; la [especificación AFM de Adobe](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5004.AFM_Spec.pdf) define estas unidades. La fuente no está incrustada: el lector PDF puede sustituirla con diferencias visuales, y los avances no garantizan los límites de tinta (ink bounds).
+- **Pipeline:** 8 etapas separadas (`Input`, `Parsing`, `Normalization`, `Styles`, `Layout`, `Fragmentation`, `Drawing`, `Serialization`) que producen snapshots de representación intermedia (`PipelineArtifacts`) y errores tipados (`RenderError` con `ErrorCode`, `PipelineStage`, `SourceLocation` y lista de `Diagnostic`).
+- **Entradas y codificaciones:** `RenderInput::HtmlBytes` y `RenderInput::HtmlFile` con codificaciones explícitas o detectadas automáticamente (`UTF-8`, `UTF-16LE`, `UTF-16BE`, `Windows-1252`, `ISO-8859-1`), detección de BOM y lectura de `<meta charset>`. Codificaciones inválidas, bytes NUL y caracteres de control no admitidos fallan con error tipado.
+- **Diagnósticos y modo estricto:** distingue `Supported`, `IgnoredByStandard` (propiedades CSS desconocidas y valores CSS inválidos ignorados según la especificación CSS), `Unsupported` (funciones web válidas fuera del alcance de M1, incluidas declaraciones no aplicadas cuyo selector no coincide con ningún elemento) y `Error`. `CompatibilityMode::Strict` (por defecto) falla de forma cerrada ante cualquier diagnóstico `Error` o `Unsupported` que afecte al diseño.
+- **Subconjunto HTML y CSS (M1):** cubre elementos documentales y de texto (`html`, `head`, `meta`, `title`, `style`, `body`, `p`, `div`, `h1`–`h6`, `span`, `strong`, `b`, `em`, `i`, `code`, `pre`, `br`, `section`, `article`, `main`, `header`, `footer`), selectores simples (`*`, tipo, `.class`, `#id`, listas), `style` inline, especificidad, herencia, `font-family`, `font-size` (`pt`/`px`/`em`/`%`), `font-weight`, `font-style`, `line-height`, `white-space` (`normal`/`pre`/`pre-wrap`/`nowrap`), `text-align` (`left`/`center`/`right`), `color`, `margin*` y `direction: ltr`. Consulte `render_core::coverage_matrix()` para la matriz versionada de M1.
+- **Fuentes, shaping y PDF:** incluye 11 fuentes TrueType fijadas de licencia abierta (`DejaVu Sans`, `DejaVu Serif`, `DejaVu Sans Mono`, `Liberation Sans`) registradas en [assets/fonts/MANIFEST.json](../../assets/fonts/MANIFEST.json). Aplica shaping con `harfrust` (kerning, ligaduras OpenType, clústeres NFC/NFD, fallback por carácter), saltos de línea UAX #14 (`unicode-linebreak`), división de palabras largas por límite de clúster sin perder ni duplicar texto, incrusta todas las fuentes usadas comprimidas con `/FlateDecode` (`Type0` / `CIDFontType2` / `/FontFile2`) y emite mapas `/ToUnicode` (ISO 32000-2) y metadatos `/Info` deterministas usando `RenderOptions::clock`.
+- **Seguridad y límites:** los recursos externos se deniegan por defecto (`DenyAllResolver`); `AuthorizedFileResolver` permite solo rutas canónicas autorizadas explícitamente. Límites cooperativos (`RenderLimits`) acotan bytes de entrada (16 MiB), nodos DOM (200 000), profundidad DOM (256), CSS (2 MiB), páginas (1 000), glifos (2 000 000), PDF (128 MiB) y recursos secundarios (4 MiB). Sigue siendo necesario aislamiento a nivel de sistema operativo para entradas no confiables.
+- **Fuera de M1 (hitos posteriores):** el modelo de caja CSS (`width`, `height`, `padding`, `border`, `background`, `display: flex/grid`, `box-sizing`) y tablas corresponden a M2–M3; imágenes y SVG a M4; el algoritmo bidireccional Unicode completo (`rtl`/árabe/hebreo) a M8. El corpus actual de `pdfbench` (`invoice`, `table-*`) se rechaza en modo `Strict` hasta M2–M3.
 
-No hay selección de fuentes, shaping, kerning, bidi ni soporte Unicode general. Los caracteres fuera de Windows-1252 y los caracteres de control no admitidos se rechazan, y los caracteres especiales pueden representarse o extraerse de forma distinta según el lector. El PDF usa WinAnsiEncoding sin mapa ToUnicode: la extracción depende del lector y no está garantizada para todos los caracteres. M1 sigue abierto.
+Para ejecutar el gate independiente de M1 con dos lectores, instale `requirements.txt` (`pypdf==7.3.1`, `pypdfium2==5.15.2`, `Pillow==13.0.0`) en un entorno aislado, compile `pdf-worker` y ejecute:
 
-Para una verificación independiente limitada, instale `pypdf==7.3.1` y `reportlab==5.1.3` en un entorno aislado, ejecute `cargo build --locked --release -p pdf-worker` y `python tests/native_pdf_validation.py`. La prueba usa `pypdf` para estructura y extracción, y ReportLab para comprobar los anchos; no sustituye al gate visual ni de dos lectores de M1.
+```bash
+cargo build --locked --release -p pdf-worker
+python tests/native_pdf_validation.py
+```
+
+El gate valida estructura, fuentes incrustadas, `/ToUnicode`, extracción y búsqueda de texto, rasterización sin desbordamiento de márgenes, rechazo de PDFs truncados/corruptos en ambos lectores, rechazos en modo estricto y determinismo en sesión persistente con `pypdf` y Google PDFium (`pypdfium2`), además de Poppler `pdftotext` cuando está instalado.
 
 ## Worker persistente
 

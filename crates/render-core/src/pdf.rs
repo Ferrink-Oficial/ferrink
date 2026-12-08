@@ -1,0 +1,508 @@
+//! Stage 7: Deterministic PDF 1.7 serialization with embedded TrueType fonts,
+//! `/FlateDecode` streams, `/ToUnicode` CMaps, metadata escaping, and exact xref offsets.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::io::Write as _;
+
+use flate2::Compression;
+use flate2::write::ZlibEncoder;
+
+use crate::Pdf;
+use crate::diagnostics::{ErrorCode, PipelineStage, RenderError};
+use crate::draw::{DisplayList, DrawOp};
+use crate::fonts::{FontCatalog, FontFaceData, FontId};
+use crate::options::{PdfTimestamp, RenderLimits};
+
+struct UsedFontInfo {
+    pdf_name: String,
+    used_gids: BTreeMap<u16, String>,
+}
+
+/// Serializes a [`DisplayList`] into a structurally valid, deterministic PDF 1.7 binary.
+pub fn serialize_pdf(
+    display_list: &DisplayList,
+    fonts: &FontCatalog,
+    clock: PdfTimestamp,
+    limits: &RenderLimits,
+) -> Result<Pdf, RenderError> {
+    let mut used_fonts: BTreeMap<FontId, UsedFontInfo> = BTreeMap::new();
+    for page in &display_list.pages {
+        for op in &page.ops {
+            let DrawOp::TextRun {
+                font_id, glyphs, ..
+            } = op;
+            let next_idx = used_fonts.len();
+            let entry = used_fonts.entry(*font_id).or_insert_with(|| UsedFontInfo {
+                pdf_name: format!("F{next_idx}"),
+                used_gids: BTreeMap::new(),
+            });
+            for g in glyphs {
+                entry
+                    .used_gids
+                    .entry(g.glyph_id)
+                    .or_insert_with(|| g.unicode.clone());
+            }
+        }
+    }
+
+    // Object numbering:
+    // 1: Catalog
+    // 2: Pages
+    // 3: Info
+    // 4..: Font objects (5 objects per used font)
+    // Next..: Page + Content stream pairs (2 objects per page)
+    let mut objects: Vec<Vec<u8>> = Vec::new();
+    // Placeholders for Catalog (1), Pages (2), Info (3)
+    objects.push(Vec::new());
+    objects.push(Vec::new());
+    objects.push(Vec::new());
+
+    let mut font_obj_ids: BTreeMap<FontId, (usize, String)> = BTreeMap::new();
+    for (font_id, info) in &used_fonts {
+        let face = fonts.get(*font_id).ok_or_else(|| {
+            RenderError::new(
+                ErrorCode::InvalidPdf,
+                PipelineStage::Serialization,
+                format!("referenced font id {} missing from catalog", font_id.0),
+                Vec::new(),
+            )
+        })?;
+        let type0_id = objects.len() + 1;
+        let cid_id = type0_id + 1;
+        let desc_id = type0_id + 2;
+        let stream_id = type0_id + 3;
+        let tounicode_id = type0_id + 4;
+
+        let ps_name = sanitize_pdf_name(&face.postscript_name);
+        let tounicode_stream = build_tounicode_stream(&info.used_gids);
+        let w_array = build_widths_array(face, &info.used_gids);
+        let compressed_font = deflate_bytes(&face.bytes)?;
+
+        objects.push(
+            format!(
+                "<< /Type /Font /Subtype /Type0 /BaseFont /{ps_name} /Encoding /Identity-H /DescendantFonts [{cid_id} 0 R] /ToUnicode {tounicode_id} 0 R >>"
+            )
+            .into_bytes(),
+        );
+        objects.push(
+            format!(
+                "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{ps_name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {desc_id} 0 R /CIDToGIDMap /Identity /DW 1000 /W [{w_array}] >>"
+            )
+            .into_bytes(),
+        );
+        objects.push(
+            format!(
+                "<< /Type /FontDescriptor /FontName /{ps_name} /Flags 32 /FontBBox [{} {} {} {}] /ItalicAngle {} /Ascent {} /Descent {} /CapHeight {} /StemV {} /FontFile2 {stream_id} 0 R >>",
+                face.bbox[0],
+                face.bbox[1],
+                face.bbox[2],
+                face.bbox[3],
+                face.italic_angle,
+                face.ascender,
+                face.descender,
+                face.cap_height,
+                face.stem_v,
+            )
+            .into_bytes(),
+        );
+        objects.push(build_stream_object(
+            &compressed_font,
+            &[
+                ("/Filter", "/FlateDecode".to_string()),
+                ("/Length1", face.bytes.len().to_string()),
+            ],
+        ));
+        objects.push(build_stream_object(&tounicode_stream, &[]));
+
+        font_obj_ids.insert(*font_id, (type0_id, info.pdf_name.clone()));
+    }
+
+    let mut page_obj_ids = Vec::with_capacity(display_list.pages.len());
+    for page in &display_list.pages {
+        let page_id = objects.len() + 1;
+        let content_id = page_id + 1;
+        page_obj_ids.push(page_id);
+
+        let mut page_fonts = BTreeSet::new();
+        for op in &page.ops {
+            let DrawOp::TextRun { font_id, .. } = op;
+            page_fonts.insert(*font_id);
+        }
+        let mut font_res = String::new();
+        for fid in page_fonts {
+            if let Some((obj_id, pdf_name)) = font_obj_ids.get(&fid) {
+                let _ = write!(font_res, "/{pdf_name} {obj_id} 0 R ");
+            }
+        }
+
+        let page_dict = format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_res}>> >> /Contents {content_id} 0 R >>",
+            fmt_f32(page.width_pt),
+            fmt_f32(page.height_pt),
+        );
+        objects.push(page_dict.into_bytes());
+
+        let raw_content = build_page_content(page, fonts, &font_obj_ids);
+        let compressed_content = deflate_bytes(&raw_content)?;
+        objects.push(build_stream_object(
+            &compressed_content,
+            &[("/Filter", "/FlateDecode".to_string())],
+        ));
+    }
+
+    // Populate Catalog (obj 1), Pages (obj 2), Info (obj 3)
+    let lang_entry = display_list
+        .lang
+        .as_deref()
+        .map(|l| format!(" /Lang {}", format_pdf_text_string(l)))
+        .unwrap_or_default();
+    objects[0] = format!("<< /Type /Catalog /Pages 2 0 R{lang_entry} >>").into_bytes();
+
+    let kids = page_obj_ids
+        .iter()
+        .map(|id| format!("{id} 0 R"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    objects[1] = format!(
+        "<< /Type /Pages /Count {} /Kids [{kids}] >>",
+        page_obj_ids.len()
+    )
+    .into_bytes();
+
+    let date_str = clock.format_pdf_date();
+    let mut info_dict = format!(
+        "<< /Producer {} /Creator {} /CreationDate ({date_str}) /ModDate ({date_str})",
+        format_pdf_text_string("pdf-render/render-core"),
+        format_pdf_text_string(&display_list.creator),
+    );
+    if let Some(title) = &display_list.title {
+        let _ = write!(info_dict, " /Title {}", format_pdf_text_string(title));
+    }
+    if let Some(author) = &display_list.author {
+        let _ = write!(info_dict, " /Author {}", format_pdf_text_string(author));
+    }
+    info_dict.push_str(" >>");
+    objects[2] = info_dict.into_bytes();
+
+    // Serialize PDF bytes
+    let mut pdf = b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n".to_vec();
+    let mut offsets = Vec::with_capacity(objects.len());
+    for (idx, obj) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend_from_slice(format!("{} 0 obj\n", idx + 1).as_bytes());
+        pdf.extend_from_slice(obj);
+        pdf.extend_from_slice(b"\nendobj\n");
+        if pdf.len() > limits.max_pdf_bytes {
+            return Err(RenderError::new(
+                ErrorCode::LimitExceeded,
+                PipelineStage::Serialization,
+                format!(
+                    "serialized PDF exceeds max_pdf_bytes ({})",
+                    limits.max_pdf_bytes
+                ),
+                Vec::new(),
+            ));
+        }
+    }
+
+    let doc_id_hex = deterministic_doc_id(&pdf);
+    let xref_offset = pdf.len();
+    pdf.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+    );
+    for offset in offsets {
+        pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R /Info 3 0 R /ID [<{doc_id_hex}> <{doc_id_hex}>] >>\nstartxref\n{xref_offset}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+
+    if pdf.len() > limits.max_pdf_bytes {
+        return Err(RenderError::new(
+            ErrorCode::LimitExceeded,
+            PipelineStage::Serialization,
+            format!(
+                "serialized PDF ({} bytes) exceeds max_pdf_bytes ({})",
+                pdf.len(),
+                limits.max_pdf_bytes
+            ),
+            Vec::new(),
+        ));
+    }
+
+    Pdf::from_bytes(pdf).map_err(|e| {
+        RenderError::new(
+            ErrorCode::InvalidPdf,
+            PipelineStage::Serialization,
+            e.to_string(),
+            Vec::new(),
+        )
+    })
+}
+
+fn build_page_content(
+    page: &crate::draw::PageDisplayList,
+    fonts: &FontCatalog,
+    font_obj_ids: &BTreeMap<FontId, (usize, String)>,
+) -> Vec<u8> {
+    let mut out = String::new();
+    let mut current_color: Option<(f32, f32, f32)> = None;
+
+    for op in &page.ops {
+        let DrawOp::TextRun {
+            x_pt,
+            baseline_y_pt,
+            font_id,
+            font_size_pt,
+            color,
+            glyphs,
+        } = op;
+        if glyphs.is_empty() {
+            continue;
+        }
+        let Some((_, pdf_font_name)) = font_obj_ids.get(font_id) else {
+            continue;
+        };
+        let face = fonts.get(*font_id);
+        let units_per_em = face.map(|f| f.units_per_em).unwrap_or(1000);
+
+        let rgb = (color.r, color.g, color.b);
+        if current_color != Some(rgb) {
+            let _ = writeln!(
+                out,
+                "{} {} {} rg",
+                fmt_f32(color.r),
+                fmt_f32(color.g),
+                fmt_f32(color.b)
+            );
+            current_color = Some(rgb);
+        }
+
+        let _ = writeln!(
+            out,
+            "BT /{pdf_font_name} {} Tf 1 0 0 1 {} {} Tm",
+            fmt_f32(*font_size_pt),
+            fmt_f32(*x_pt),
+            fmt_f32(*baseline_y_pt),
+        );
+
+        let has_y_offsets = glyphs.iter().any(|g| g.y_offset_pt.abs() > 1e-3);
+        if !has_y_offsets {
+            let mut tj = String::from("[");
+            for g in glyphs {
+                let nominal_pt = face
+                    .map(|f| {
+                        f.glyph_hor_advance(g.glyph_id) * *font_size_pt / f32::from(units_per_em)
+                    })
+                    .unwrap_or(g.x_advance_pt);
+                let pre_1000 = (-g.x_offset_pt / *font_size_pt * 1000.0).round() as i32;
+                if pre_1000 != 0 {
+                    let _ = write!(tj, "{pre_1000} ");
+                }
+                let _ = write!(tj, "<{:04X}>", g.glyph_id);
+                let post_1000 = ((nominal_pt + g.x_offset_pt - g.x_advance_pt) / *font_size_pt
+                    * 1000.0)
+                    .round() as i32;
+                if post_1000 != 0 {
+                    let _ = write!(tj, " {post_1000}");
+                }
+            }
+            tj.push_str("] TJ\n");
+            out.push_str(&tj);
+        } else {
+            // Keep the text matrix on the shared line baseline and use PDF Text Rise (`Ts`)
+            // plus `TJ` horizontal adjustments so Poppler, pypdf, and PDFium extract text
+            // in exact logical order without fake line breaks.
+            let mut current_rise = 0.0f32;
+            let mut tj = String::from("[");
+            for g in glyphs {
+                let nominal_pt = face
+                    .map(|f| {
+                        f.glyph_hor_advance(g.glyph_id) * *font_size_pt / f32::from(units_per_em)
+                    })
+                    .unwrap_or(g.x_advance_pt);
+                if (g.y_offset_pt - current_rise).abs() > 1e-3 {
+                    if tj.len() > 1 {
+                        tj.push_str("] TJ\n");
+                        out.push_str(&tj);
+                        tj.clear();
+                        tj.push('[');
+                    }
+                    let _ = writeln!(out, "{} Ts", fmt_f32(g.y_offset_pt));
+                    current_rise = g.y_offset_pt;
+                }
+                let pre_1000 = (-g.x_offset_pt / *font_size_pt * 1000.0).round() as i32;
+                if pre_1000 != 0 {
+                    let _ = write!(tj, "{pre_1000} ");
+                }
+                let _ = write!(tj, "<{:04X}>", g.glyph_id);
+                let post_1000 = ((nominal_pt + g.x_offset_pt - g.x_advance_pt) / *font_size_pt
+                    * 1000.0)
+                    .round() as i32;
+                if post_1000 != 0 {
+                    let _ = write!(tj, " {post_1000}");
+                }
+            }
+            if tj.len() > 1 {
+                tj.push_str("] TJ\n");
+                out.push_str(&tj);
+            }
+            if current_rise.abs() > 1e-3 {
+                out.push_str("0 Ts\n");
+            }
+        }
+        out.push_str("ET\n");
+    }
+
+    out.into_bytes()
+}
+
+fn build_widths_array(face: &FontFaceData, used_gids: &BTreeMap<u16, String>) -> String {
+    let scale = 1000.0 / f32::from(face.units_per_em);
+    let mut parts = Vec::new();
+    for &gid in used_gids.keys() {
+        let adv = face.glyph_hor_advance(gid);
+        let w = (adv * scale).round() as i32;
+        parts.push(format!("{gid} [{w}]"));
+    }
+    parts.join(" ")
+}
+
+fn build_tounicode_stream(used_gids: &BTreeMap<u16, String>) -> Vec<u8> {
+    let entries: Vec<(u16, String)> = used_gids
+        .iter()
+        .filter(|(_, text)| !text.is_empty())
+        .map(|(&gid, text)| (gid, encode_utf16be_hex(text)))
+        .collect();
+
+    let mut cmap = String::from(
+        "/CIDInit /ProcSet findresource begin\n\
+         12 dict begin\n\
+         begincmap\n\
+         /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+         /CMapName /Adobe-Identity-UCS def\n\
+         /CMapType 2 def\n\
+         1 begincodespacerange\n\
+         <0000> <FFFF>\n\
+         endcodespacerange\n",
+    );
+
+    for chunk in entries.chunks(100) {
+        let _ = writeln!(cmap, "{} beginbfchar", chunk.len());
+        for (gid, hex) in chunk {
+            let _ = writeln!(cmap, "<{gid:04X}> <{hex}>");
+        }
+        cmap.push_str("endbfchar\n");
+    }
+
+    cmap.push_str(
+        "endcmap\n\
+         CMapName currentdict /CMap defineresource pop\n\
+         end\n\
+         end\n",
+    );
+    cmap.into_bytes()
+}
+
+fn encode_utf16be_hex(text: &str) -> String {
+    let mut hex = String::new();
+    for unit in text.encode_utf16() {
+        let _ = write!(hex, "{unit:04X}");
+    }
+    hex
+}
+
+fn format_pdf_text_string(text: &str) -> String {
+    if text.bytes().all(|b| (0x20..=0x7E).contains(&b)) {
+        let mut out = String::with_capacity(text.len() + 2);
+        out.push('(');
+        for ch in text.chars() {
+            if matches!(ch, '(' | ')' | '\\') {
+                out.push('\\');
+            }
+            out.push(ch);
+        }
+        out.push(')');
+        out
+    } else {
+        let mut hex = String::from("<FEFF");
+        for unit in text.encode_utf16() {
+            let _ = write!(hex, "{unit:04X}");
+        }
+        hex.push('>');
+        hex
+    }
+}
+
+fn sanitize_pdf_name(name: &str) -> String {
+    let mut out = String::new();
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '+' | '_' | '.') {
+            out.push(ch);
+        }
+    }
+    if out.is_empty() {
+        "EmbeddedFont".to_string()
+    } else {
+        out
+    }
+}
+
+fn build_stream_object(data: &[u8], extra_entries: &[(&str, String)]) -> Vec<u8> {
+    let mut dict = format!("<< /Length {}", data.len());
+    for (k, v) in extra_entries {
+        let _ = write!(dict, " {k} {v}");
+    }
+    dict.push_str(" >>\nstream\n");
+    let mut out = dict.into_bytes();
+    out.extend_from_slice(data);
+    out.extend_from_slice(b"\nendstream");
+    out
+}
+
+fn deflate_bytes(data: &[u8]) -> Result<Vec<u8>, RenderError> {
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(data).map_err(|e| {
+        RenderError::new(
+            ErrorCode::InvalidPdf,
+            PipelineStage::Serialization,
+            format!("compression error: {e}"),
+            Vec::new(),
+        )
+    })?;
+    encoder.finish().map_err(|e| {
+        RenderError::new(
+            ErrorCode::InvalidPdf,
+            PipelineStage::Serialization,
+            format!("compression finish error: {e}"),
+            Vec::new(),
+        )
+    })
+}
+
+fn deterministic_doc_id(bytes: &[u8]) -> String {
+    let mut h1: u64 = 0xcbf29ce484222325;
+    let mut h2: u64 = 0xaf63bd4c8601b7df;
+    for &b in bytes {
+        h1 ^= u64::from(b);
+        h1 = h1.wrapping_mul(0x100000001b3);
+        h2 ^= u64::from(b).wrapping_add(0x9e);
+        h2 = h2.wrapping_mul(0x100000001b3);
+    }
+    format!("{h1:016x}{h2:016x}")
+}
+
+fn fmt_f32(v: f32) -> String {
+    let s = format!("{v:.3}");
+    let trimmed = s.trim_end_matches('0').trim_end_matches('.');
+    if trimmed == "-0" || trimmed.is_empty() {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
