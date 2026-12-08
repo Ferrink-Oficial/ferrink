@@ -1,0 +1,388 @@
+//! Input representation, page geometry, limits, deterministic clock, and resource security.
+
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crate::diagnostics::CompatibilityMode;
+
+/// Explicit or automatic character encoding for HTML inputs.
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq)]
+pub enum InputEncoding {
+    /// Detect BOM, `<meta charset>`, or validate strict UTF-8.
+    #[default]
+    Auto,
+    Utf8,
+    Utf16Le,
+    Utf16Be,
+    Windows1252,
+    Iso88591,
+}
+
+/// Caller-supplied HTML document input.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum RenderInput {
+    HtmlBytes {
+        bytes: Vec<u8>,
+        encoding: Option<InputEncoding>,
+        base_uri: Option<String>,
+    },
+    /// File explicitly authorized by the caller.
+    HtmlFile {
+        path: PathBuf,
+        encoding: Option<InputEncoding>,
+    },
+}
+
+impl RenderInput {
+    pub fn from_bytes(bytes: impl Into<Vec<u8>>) -> Self {
+        Self::HtmlBytes {
+            bytes: bytes.into(),
+            encoding: None,
+            base_uri: None,
+        }
+    }
+
+    pub fn from_file(path: impl Into<PathBuf>) -> Self {
+        Self::HtmlFile {
+            path: path.into(),
+            encoding: None,
+        }
+    }
+
+    pub fn with_encoding(mut self, enc: InputEncoding) -> Self {
+        match &mut self {
+            Self::HtmlBytes { encoding, .. } | Self::HtmlFile { encoding, .. } => {
+                *encoding = Some(enc);
+            }
+        }
+        self
+    }
+
+    pub fn with_base_uri(mut self, uri: impl Into<String>) -> Self {
+        if let Self::HtmlBytes { base_uri, .. } = &mut self {
+            *base_uri = Some(uri.into());
+        }
+        self
+    }
+}
+
+/// Physical page dimensions in PostScript points (1 pt = 1/72 in).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PageSize {
+    pub width_pt: f32,
+    pub height_pt: f32,
+}
+
+impl PageSize {
+    pub const A4: Self = Self {
+        width_pt: 595.0,
+        height_pt: 842.0,
+    };
+
+    pub const LETTER: Self = Self {
+        width_pt: 612.0,
+        height_pt: 792.0,
+    };
+
+    pub const fn custom(width_pt: f32, height_pt: f32) -> Self {
+        Self {
+            width_pt,
+            height_pt,
+        }
+    }
+}
+
+impl Default for PageSize {
+    fn default() -> Self {
+        Self::A4
+    }
+}
+
+/// Page margins in points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Margins {
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub left: f32,
+}
+
+impl Margins {
+    pub const fn uniform(pt: f32) -> Self {
+        Self {
+            top: pt,
+            right: pt,
+            bottom: pt,
+            left: pt,
+        }
+    }
+}
+
+impl Default for Margins {
+    fn default() -> Self {
+        Self::uniform(42.0)
+    }
+}
+
+/// Page configuration and initial document metadata.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageOptions {
+    pub size: PageSize,
+    pub margins: Margins,
+    pub default_font_family: Vec<String>,
+    pub default_font_size_pt: f32,
+    pub default_line_height: Option<f32>,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub creator: String,
+}
+
+impl Default for PageOptions {
+    fn default() -> Self {
+        Self {
+            size: PageSize::A4,
+            margins: Margins::default(),
+            default_font_family: vec!["sans-serif".to_string()],
+            default_font_size_pt: 10.0,
+            default_line_height: Some(1.4),
+            title: None,
+            author: None,
+            creator: "pdf-render/render-core (M1)".to_string(),
+        }
+    }
+}
+
+/// Deterministic UTC timestamp used for PDF `/CreationDate` and `/ModDate`.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct PdfTimestamp {
+    pub year: u16,
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+}
+
+impl PdfTimestamp {
+    pub const FIXED_DEFAULT: Self = Self {
+        year: 2026,
+        month: 1,
+        day: 1,
+        hour: 0,
+        minute: 0,
+        second: 0,
+    };
+
+    pub fn format_pdf_date(self) -> String {
+        format!(
+            "D:{:04}{:02}{:02}{:02}{:02}{:02}Z",
+            self.year, self.month, self.day, self.hour, self.minute, self.second
+        )
+    }
+}
+
+impl Default for PdfTimestamp {
+    fn default() -> Self {
+        Self::FIXED_DEFAULT
+    }
+}
+
+/// Explicit cooperative resource and complexity limits for every render call.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct RenderLimits {
+    pub max_input_bytes: usize,
+    pub max_dom_nodes: usize,
+    pub max_dom_depth: usize,
+    pub max_css_bytes: usize,
+    pub max_pages: usize,
+    pub max_glyphs: usize,
+    pub max_pdf_bytes: usize,
+    pub max_resource_bytes: usize,
+}
+
+impl Default for RenderLimits {
+    fn default() -> Self {
+        Self {
+            max_input_bytes: 16 * 1024 * 1024,
+            max_dom_nodes: 200_000,
+            max_dom_depth: 256,
+            max_css_bytes: 2 * 1024 * 1024,
+            max_pages: 1_000,
+            max_glyphs: 2_000_000,
+            max_pdf_bytes: 128 * 1024 * 1024,
+            max_resource_bytes: 4 * 1024 * 1024,
+        }
+    }
+}
+
+/// Resource resolution error returned by a [`ResourceResolver`].
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum ResourceError {
+    Denied(String),
+    NotFound(String),
+    LimitExceeded(String),
+    Io(String),
+}
+
+impl fmt::Display for ResourceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Denied(msg) => write!(f, "resource denied: {msg}"),
+            Self::NotFound(msg) => write!(f, "resource not found: {msg}"),
+            Self::LimitExceeded(msg) => write!(f, "resource limit exceeded: {msg}"),
+            Self::Io(msg) => write!(f, "resource I/O error: {msg}"),
+        }
+    }
+}
+
+impl Error for ResourceError {}
+
+/// Controlled resolver for secondary resources referenced by HTML/CSS.
+pub trait ResourceResolver: Send + Sync {
+    fn resolve(&self, uri: &str, max_bytes: usize) -> Result<Vec<u8>, ResourceError>;
+}
+
+/// Default resolver that denies every external resource without accessing disk or network.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct DenyAllResolver;
+
+impl ResourceResolver for DenyAllResolver {
+    fn resolve(&self, uri: &str, _max_bytes: usize) -> Result<Vec<u8>, ResourceError> {
+        Err(ResourceError::Denied(format!(
+            "external resource access is denied by default: {uri}"
+        )))
+    }
+}
+
+/// Resolver that permits only caller-authorized canonical file paths.
+#[derive(Debug, Default, Clone)]
+pub struct AuthorizedFileResolver {
+    allowed_files: Vec<PathBuf>,
+    base_dir: Option<PathBuf>,
+}
+
+impl AuthorizedFileResolver {
+    pub fn new(base_dir: Option<PathBuf>, allowed_files: Vec<PathBuf>) -> Self {
+        let canonical_base = base_dir.and_then(|p| fs::canonicalize(p).ok());
+        let canonical_files = allowed_files
+            .into_iter()
+            .filter_map(|p| fs::canonicalize(p).ok())
+            .collect();
+        Self {
+            allowed_files: canonical_files,
+            base_dir: canonical_base,
+        }
+    }
+}
+
+impl ResourceResolver for AuthorizedFileResolver {
+    fn resolve(&self, uri: &str, max_bytes: usize) -> Result<Vec<u8>, ResourceError> {
+        let lower = uri.trim().to_ascii_lowercase();
+        if lower.starts_with("http://")
+            || lower.starts_with("https://")
+            || lower.starts_with("data:")
+            || lower.starts_with("ftp://")
+        {
+            return Err(ResourceError::Denied(format!(
+                "network or inline scheme not authorized: {uri}"
+            )));
+        }
+        let rel = uri.strip_prefix("file://").unwrap_or(uri);
+        let candidate = Path::new(rel);
+        let joined = if candidate.is_absolute() {
+            candidate.to_path_buf()
+        } else if let Some(base) = &self.base_dir {
+            base.join(candidate)
+        } else {
+            return Err(ResourceError::Denied(format!(
+                "relative path without authorized base directory: {uri}"
+            )));
+        };
+        let canonical = fs::canonicalize(&joined)
+            .map_err(|e| ResourceError::NotFound(format!("{uri}: {e}")))?;
+        if !self
+            .allowed_files
+            .iter()
+            .any(|allowed| allowed == &canonical)
+        {
+            return Err(ResourceError::Denied(format!(
+                "path is not in caller allowlist: {uri}"
+            )));
+        }
+        let meta =
+            fs::metadata(&canonical).map_err(|e| ResourceError::Io(format!("{uri}: {e}")))?;
+        if meta.len() as usize > max_bytes {
+            return Err(ResourceError::LimitExceeded(format!(
+                "{uri} exceeds {max_bytes} bytes"
+            )));
+        }
+        fs::read(&canonical).map_err(|e| ResourceError::Io(format!("{uri}: {e}")))
+    }
+}
+
+/// Deterministic in-memory resolver for tests and sandboxed callers.
+#[derive(Debug, Default, Clone)]
+pub struct MemoryResolver {
+    entries: BTreeMap<String, Vec<u8>>,
+}
+
+impl MemoryResolver {
+    pub fn new(entries: BTreeMap<String, Vec<u8>>) -> Self {
+        Self { entries }
+    }
+}
+
+impl ResourceResolver for MemoryResolver {
+    fn resolve(&self, uri: &str, max_bytes: usize) -> Result<Vec<u8>, ResourceError> {
+        let bytes = self
+            .entries
+            .get(uri)
+            .ok_or_else(|| ResourceError::NotFound(format!("missing resource: {uri}")))?;
+        if bytes.len() > max_bytes {
+            return Err(ResourceError::LimitExceeded(format!(
+                "{uri} exceeds {max_bytes} bytes"
+            )));
+        }
+        Ok(bytes.clone())
+    }
+}
+
+/// Options governing a single render invocation.
+#[derive(Clone)]
+pub struct RenderOptions {
+    pub page: PageOptions,
+    pub mode: CompatibilityMode,
+    pub limits: RenderLimits,
+    pub clock: PdfTimestamp,
+    pub locale: String,
+    pub resolver: Arc<dyn ResourceResolver>,
+}
+
+impl Default for RenderOptions {
+    fn default() -> Self {
+        Self {
+            page: PageOptions::default(),
+            mode: CompatibilityMode::Strict,
+            limits: RenderLimits::default(),
+            clock: PdfTimestamp::FIXED_DEFAULT,
+            locale: "en-US".to_string(),
+            resolver: Arc::new(DenyAllResolver),
+        }
+    }
+}
+
+impl fmt::Debug for RenderOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RenderOptions")
+            .field("page", &self.page)
+            .field("mode", &self.mode)
+            .field("limits", &self.limits)
+            .field("clock", &self.clock)
+            .field("locale", &self.locale)
+            .finish_non_exhaustive()
+    }
+}

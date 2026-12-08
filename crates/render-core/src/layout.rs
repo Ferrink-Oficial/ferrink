@@ -1,0 +1,940 @@
+//! Stage 4: Whitespace normalization, NFC/NFD cluster handling, multi-font glyph fallback,
+//! OpenType shaping (`rustybuzz`), and UAX #14 line breaking.
+
+use std::collections::BTreeSet;
+
+use unicode_linebreak::{BreakOpportunity, linebreaks};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+use crate::diagnostics::{
+    CompatibilityMode, Diagnostic, DiagnosticKind, ErrorCode, PipelineStage, RenderError,
+};
+use crate::fonts::{FontCatalog, FontId};
+use crate::options::{PageOptions, RenderLimits};
+use crate::styles::{Color, ComputedStyle, StyledDocument, StyledNode, WhiteSpace};
+
+/// A single shaped glyph in Stage 4 IR.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapedGlyph {
+    pub glyph_id: u16,
+    pub x_advance_pt: f32,
+    pub y_advance_pt: f32,
+    pub x_offset_pt: f32,
+    pub y_offset_pt: f32,
+    /// Canonical Unicode sequence represented by this glyph (used for `/ToUnicode`).
+    pub unicode: String,
+}
+
+/// A contiguous shaped run sharing one font, size, color, and style.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapedRun {
+    pub font_id: FontId,
+    pub font_size_pt: f32,
+    pub color: Color,
+    pub width_pt: f32,
+    pub glyphs: Vec<ShapedGlyph>,
+    pub text: String,
+}
+
+/// A single laid-out line within a block.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayoutLine {
+    pub runs: Vec<ShapedRun>,
+    pub width_pt: f32,
+    pub line_height_pt: f32,
+    pub ascent_pt: f32,
+    pub descent_pt: f32,
+    pub text_align: crate::styles::TextAlign,
+}
+
+/// A laid-out vertical block of lines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayoutBlock {
+    pub margin_top_pt: f32,
+    pub margin_bottom_pt: f32,
+    pub margin_left_pt: f32,
+    pub available_width_pt: f32,
+    pub lines: Vec<LayoutLine>,
+}
+
+/// Stage 4 intermediate representation snapshot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayoutDocument {
+    pub title: Option<String>,
+    pub lang: Option<String>,
+    pub page_width_pt: f32,
+    pub page_height_pt: f32,
+    pub content_left_pt: f32,
+    pub content_right_pt: f32,
+    pub content_top_pt: f32,
+    pub content_bottom_pt: f32,
+    pub blocks: Vec<LayoutBlock>,
+    pub total_glyphs: usize,
+}
+
+#[derive(Debug, Clone)]
+struct InlinePiece {
+    text: String,
+    style: ComputedStyle,
+    is_hard_break: bool,
+}
+
+#[derive(Debug, Clone)]
+struct RawBlock {
+    style: ComputedStyle,
+    extra_left_margin_pt: f32,
+    extra_right_margin_pt: f32,
+    inlines: Vec<InlinePiece>,
+}
+
+#[derive(Debug, Clone)]
+struct ResolvedUnit {
+    text: String,
+    font_id: FontId,
+    style: ComputedStyle,
+}
+
+/// Lays out a [`StyledDocument`] using pinned font metrics and OpenType shaping.
+pub fn layout_document(
+    styled: &StyledDocument,
+    page: &PageOptions,
+    fonts: &FontCatalog,
+    mode: CompatibilityMode,
+    limits: &RenderLimits,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<LayoutDocument, RenderError> {
+    let mut raw_blocks = Vec::new();
+    let default_style = ComputedStyle::root_default(page);
+    collect_blocks(&styled.nodes, &default_style, 0.0, 0.0, &mut raw_blocks);
+
+    let base_avail_width = (page.size.width_pt - page.margins.left - page.margins.right).max(1.0);
+    let mut layout_blocks = Vec::new();
+    let mut total_glyphs = 0usize;
+
+    for raw in raw_blocks {
+        let total_left = raw.extra_left_margin_pt + raw.style.margin_left_pt;
+        let total_right = raw.extra_right_margin_pt + raw.style.margin_right_pt;
+        let avail_width = (base_avail_width - total_left - total_right).max(1.0);
+        let lines = layout_block_inlines(
+            &raw.inlines,
+            &raw.style,
+            avail_width,
+            fonts,
+            mode,
+            limits,
+            &mut total_glyphs,
+            diagnostics,
+        )?;
+        if !lines.is_empty() {
+            layout_blocks.push(LayoutBlock {
+                margin_top_pt: raw.style.margin_top_pt,
+                margin_bottom_pt: raw.style.margin_bottom_pt,
+                margin_left_pt: total_left,
+                available_width_pt: avail_width,
+                lines,
+            });
+        }
+    }
+
+    Ok(LayoutDocument {
+        title: styled.title.clone(),
+        lang: styled.lang.clone(),
+        page_width_pt: page.size.width_pt,
+        page_height_pt: page.size.height_pt,
+        content_left_pt: page.margins.left,
+        content_right_pt: page.margins.right,
+        content_top_pt: page.margins.top,
+        content_bottom_pt: page.margins.bottom,
+        blocks: layout_blocks,
+        total_glyphs,
+    })
+}
+
+fn collect_blocks(
+    nodes: &[StyledNode],
+    current_style: &ComputedStyle,
+    extra_left: f32,
+    extra_right: f32,
+    out: &mut Vec<RawBlock>,
+) {
+    let mut pending_inlines: Vec<InlinePiece> = Vec::new();
+
+    let flush_pending =
+        |pending: &mut Vec<InlinePiece>, out: &mut Vec<RawBlock>, style: &ComputedStyle| {
+            if !pending.is_empty() {
+                out.push(RawBlock {
+                    style: style.clone(),
+                    extra_left_margin_pt: extra_left,
+                    extra_right_margin_pt: extra_right,
+                    inlines: std::mem::take(pending),
+                });
+            }
+        };
+
+    for node in nodes {
+        match node {
+            StyledNode::Text(t) => {
+                pending_inlines.push(InlinePiece {
+                    text: t.clone(),
+                    style: current_style.clone(),
+                    is_hard_break: false,
+                });
+            }
+            StyledNode::LineBreak => {
+                pending_inlines.push(InlinePiece {
+                    text: "\n".to_string(),
+                    style: current_style.clone(),
+                    is_hard_break: true,
+                });
+            }
+            StyledNode::Element {
+                style, children, ..
+            } => {
+                if style.is_block {
+                    flush_pending(&mut pending_inlines, out, current_style);
+                    let mut inner_inlines = Vec::new();
+                    collect_inline_or_nested(
+                        children,
+                        style,
+                        extra_left,
+                        extra_right,
+                        &mut inner_inlines,
+                        out,
+                    );
+                    if !inner_inlines.is_empty() {
+                        out.push(RawBlock {
+                            style: style.clone(),
+                            extra_left_margin_pt: extra_left,
+                            extra_right_margin_pt: extra_right,
+                            inlines: inner_inlines,
+                        });
+                    }
+                } else {
+                    collect_inline_into(children, style, &mut pending_inlines);
+                }
+            }
+        }
+    }
+
+    flush_pending(&mut pending_inlines, out, current_style);
+}
+
+fn collect_inline_or_nested(
+    nodes: &[StyledNode],
+    block_style: &ComputedStyle,
+    parent_extra_left: f32,
+    parent_extra_right: f32,
+    inlines: &mut Vec<InlinePiece>,
+    out_blocks: &mut Vec<RawBlock>,
+) {
+    let child_extra_left = parent_extra_left + block_style.margin_left_pt;
+    let child_extra_right = parent_extra_right + block_style.margin_right_pt;
+
+    for node in nodes {
+        match node {
+            StyledNode::Text(t) => inlines.push(InlinePiece {
+                text: t.clone(),
+                style: block_style.clone(),
+                is_hard_break: false,
+            }),
+            StyledNode::LineBreak => inlines.push(InlinePiece {
+                text: "\n".to_string(),
+                style: block_style.clone(),
+                is_hard_break: true,
+            }),
+            StyledNode::Element {
+                style, children, ..
+            } => {
+                if style.is_block {
+                    if !inlines.is_empty() {
+                        out_blocks.push(RawBlock {
+                            style: block_style.clone(),
+                            extra_left_margin_pt: parent_extra_left,
+                            extra_right_margin_pt: parent_extra_right,
+                            inlines: std::mem::take(inlines),
+                        });
+                    }
+                    let mut child_inlines = Vec::new();
+                    collect_inline_or_nested(
+                        children,
+                        style,
+                        child_extra_left,
+                        child_extra_right,
+                        &mut child_inlines,
+                        out_blocks,
+                    );
+                    if !child_inlines.is_empty() {
+                        out_blocks.push(RawBlock {
+                            style: style.clone(),
+                            extra_left_margin_pt: child_extra_left,
+                            extra_right_margin_pt: child_extra_right,
+                            inlines: child_inlines,
+                        });
+                    }
+                } else {
+                    collect_inline_into(children, style, inlines);
+                }
+            }
+        }
+    }
+}
+
+fn collect_inline_into(
+    nodes: &[StyledNode],
+    style: &ComputedStyle,
+    inlines: &mut Vec<InlinePiece>,
+) {
+    for node in nodes {
+        match node {
+            StyledNode::Text(t) => inlines.push(InlinePiece {
+                text: t.clone(),
+                style: style.clone(),
+                is_hard_break: false,
+            }),
+            StyledNode::LineBreak => inlines.push(InlinePiece {
+                text: "\n".to_string(),
+                style: style.clone(),
+                is_hard_break: true,
+            }),
+            StyledNode::Element {
+                style: child_style,
+                children,
+                ..
+            } => collect_inline_into(children, child_style, inlines),
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn layout_block_inlines(
+    inlines: &[InlinePiece],
+    block_style: &ComputedStyle,
+    avail_width: f32,
+    fonts: &FontCatalog,
+    mode: CompatibilityMode,
+    limits: &RenderLimits,
+    total_glyphs: &mut usize,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<Vec<LayoutLine>, RenderError> {
+    let hard_lines = normalize_inline_whitespace(inlines);
+    let mut lines_out = Vec::new();
+
+    for hard_line in hard_lines {
+        if hard_line.is_empty() {
+            // Preserve explicit empty line from <br> or <pre> newline.
+            if let Some(font_id) = fonts.select_font(
+                &block_style.font_family,
+                block_style.font_weight,
+                block_style.font_style,
+            ) && let Some(face) = fonts.get(font_id)
+            {
+                let ascent = f32::from(face.ascender) * block_style.font_size_pt / 1000.0;
+                let descent = f32::from(face.descender) * block_style.font_size_pt / 1000.0;
+                lines_out.push(LayoutLine {
+                    runs: Vec::new(),
+                    width_pt: 0.0,
+                    line_height_pt: block_style.line_height.resolve_pt(block_style.font_size_pt),
+                    ascent_pt: ascent,
+                    descent_pt: descent,
+                    text_align: block_style.text_align,
+                });
+            }
+            continue;
+        }
+
+        let resolved = resolve_units_and_fonts(&hard_line, fonts, mode, diagnostics)?;
+        if resolved.is_empty() {
+            continue;
+        }
+
+        let wrapped = wrap_resolved_units(
+            &resolved,
+            avail_width,
+            block_style.white_space,
+            fonts,
+            limits,
+            total_glyphs,
+            diagnostics,
+        )?;
+        lines_out.extend(wrapped);
+    }
+
+    Ok(lines_out)
+}
+
+fn normalize_inline_whitespace(inlines: &[InlinePiece]) -> Vec<Vec<InlinePiece>> {
+    let mut hard_lines: Vec<Vec<InlinePiece>> = vec![Vec::new()];
+    let mut prev_was_space = true; // trims leading spaces in normal/nowrap
+
+    for piece in inlines {
+        if piece.is_hard_break {
+            if matches!(
+                piece.style.white_space,
+                WhiteSpace::Normal | WhiteSpace::NoWrap
+            ) {
+                trim_trailing_ascii_space(hard_lines.last_mut().unwrap());
+            }
+            hard_lines.push(Vec::new());
+            prev_was_space = true;
+            continue;
+        }
+
+        match piece.style.white_space {
+            WhiteSpace::Normal | WhiteSpace::NoWrap => {
+                let mut buf = String::new();
+                for ch in piece.text.chars() {
+                    if is_collapsible_ws(ch) {
+                        if !prev_was_space {
+                            buf.push(' ');
+                            prev_was_space = true;
+                        }
+                    } else {
+                        buf.push(ch);
+                        prev_was_space = false;
+                    }
+                }
+                if !buf.is_empty() {
+                    hard_lines.last_mut().unwrap().push(InlinePiece {
+                        text: buf,
+                        style: piece.style.clone(),
+                        is_hard_break: false,
+                    });
+                }
+            }
+            WhiteSpace::Pre | WhiteSpace::PreWrap => {
+                let mut cur = String::new();
+                for ch in piece.text.chars() {
+                    if ch == '\r' {
+                        continue;
+                    }
+                    if ch == '\n' {
+                        if !cur.is_empty() {
+                            hard_lines.last_mut().unwrap().push(InlinePiece {
+                                text: std::mem::take(&mut cur),
+                                style: piece.style.clone(),
+                                is_hard_break: false,
+                            });
+                        }
+                        hard_lines.push(Vec::new());
+                    } else if ch == '\t' {
+                        cur.push_str("    ");
+                    } else {
+                        cur.push(ch);
+                    }
+                }
+                if !cur.is_empty() {
+                    hard_lines.last_mut().unwrap().push(InlinePiece {
+                        text: cur,
+                        style: piece.style.clone(),
+                        is_hard_break: false,
+                    });
+                }
+                prev_was_space = false;
+            }
+        }
+    }
+
+    if let Some(last) = hard_lines.last_mut()
+        && inlines
+            .last()
+            .is_some_and(|p| matches!(p.style.white_space, WhiteSpace::Normal | WhiteSpace::NoWrap))
+    {
+        trim_trailing_ascii_space(last);
+    }
+
+    // Drop completely empty wrapper lines when the block only had collapsible whitespace.
+    if hard_lines.len() == 1 && hard_lines[0].is_empty() {
+        return Vec::new();
+    }
+    hard_lines
+}
+
+fn trim_trailing_ascii_space(pieces: &mut Vec<InlinePiece>) {
+    while let Some(last) = pieces.last_mut() {
+        while last.text.ends_with(' ') {
+            last.text.pop();
+        }
+        if last.text.is_empty() {
+            pieces.pop();
+        } else {
+            break;
+        }
+    }
+}
+
+fn is_collapsible_ws(ch: char) -> bool {
+    matches!(ch, ' ' | '\t' | '\n' | '\r' | '\u{000c}')
+}
+
+fn resolve_units_and_fonts(
+    pieces: &[InlinePiece],
+    fonts: &FontCatalog,
+    mode: CompatibilityMode,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<Vec<ResolvedUnit>, RenderError> {
+    let mut units = Vec::new();
+    let mut missing_reported = BTreeSet::new();
+
+    for piece in pieces {
+        let chain = fonts.fallback_chain(
+            &piece.style.font_family,
+            piece.style.font_weight,
+            piece.style.font_style,
+        );
+        if chain.is_empty() {
+            return Err(RenderError::new(
+                ErrorCode::MissingGlyph,
+                PipelineStage::Layout,
+                "font catalog is empty; cannot shape text",
+                diagnostics.clone(),
+            ));
+        }
+
+        let clusters = split_grapheme_clusters(&piece.text);
+        for cluster in clusters {
+            let nfc_cluster: String = cluster.nfc().collect();
+            let chosen = select_cluster_font(&nfc_cluster, &cluster, fonts, &chain);
+            let (chosen_text, font_id) = match chosen {
+                Some((text, id)) => (text, id),
+                None => {
+                    for ch in nfc_cluster.chars() {
+                        if fonts.find_glyph_font(ch, &chain).is_none()
+                            && missing_reported.insert(ch as u32)
+                        {
+                            diagnostics.push(
+                                Diagnostic::new(
+                                    DiagnosticKind::Error,
+                                    "missing-glyph",
+                                    PipelineStage::Layout,
+                                    "font-glyph-coverage",
+                                    format!(
+                                        "no font in catalog contains a glyph for U+{:04X} ('{}')",
+                                        ch as u32,
+                                        ch.escape_default()
+                                    ),
+                                )
+                                .with_affects_layout(true),
+                            );
+                        }
+                    }
+                    if mode == CompatibilityMode::Strict {
+                        return Err(RenderError::new(
+                            ErrorCode::MissingGlyph,
+                            PipelineStage::Layout,
+                            format!(
+                                "missing glyph for cluster '{}' in pinned font catalog",
+                                nfc_cluster.escape_default()
+                            ),
+                            diagnostics.clone(),
+                        ));
+                    }
+                    (nfc_cluster, chain[0])
+                }
+            };
+
+            units.push(ResolvedUnit {
+                text: chosen_text,
+                font_id,
+                style: piece.style.clone(),
+            });
+        }
+    }
+
+    Ok(units)
+}
+
+fn split_grapheme_clusters(text: &str) -> Vec<String> {
+    let mut clusters = Vec::new();
+    let mut current = String::new();
+    for ch in text.chars() {
+        if is_combining_mark(ch) && !current.is_empty() {
+            current.push(ch);
+        } else {
+            if !current.is_empty() {
+                clusters.push(std::mem::take(&mut current));
+            }
+            current.push(ch);
+        }
+    }
+    if !current.is_empty() {
+        clusters.push(current);
+    }
+    clusters
+}
+
+fn select_cluster_font(
+    nfc: &str,
+    original: &str,
+    fonts: &FontCatalog,
+    chain: &[FontId],
+) -> Option<(String, FontId)> {
+    // 1. Prefer a font that supports every codepoint of the NFC cluster.
+    for &id in chain {
+        if let Some(face) = fonts.get(id)
+            && nfc.chars().all(|c| face.has_glyph(c))
+        {
+            return Some((nfc.to_string(), id));
+        }
+    }
+    // 2. Otherwise try the original (e.g. NFD) sequence if a font supports all its parts.
+    if original != nfc {
+        for &id in chain {
+            if let Some(face) = fonts.get(id)
+                && original.chars().all(|c| face.has_glyph(c))
+            {
+                return Some((original.to_string(), id));
+            }
+        }
+    }
+    None
+}
+
+fn wrap_resolved_units(
+    units: &[ResolvedUnit],
+    avail_width: f32,
+    white_space: WhiteSpace,
+    fonts: &FontCatalog,
+    limits: &RenderLimits,
+    total_glyphs: &mut usize,
+    diagnostics: &[Diagnostic],
+) -> Result<Vec<LayoutLine>, RenderError> {
+    if units.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let full_text: String = units.iter().map(|u| u.text.as_str()).collect();
+    let mut unit_end_bytes = Vec::with_capacity(units.len());
+    let mut acc = 0usize;
+    for u in units {
+        acc += u.text.len();
+        unit_end_bytes.push(acc);
+    }
+
+    let allow_soft_wrap = !matches!(white_space, WhiteSpace::NoWrap | WhiteSpace::Pre);
+    let preserve_trailing_ws = matches!(white_space, WhiteSpace::Pre | WhiteSpace::PreWrap);
+
+    let break_unit_indices: Vec<usize> = if allow_soft_wrap {
+        let mut indices = Vec::new();
+        for (byte_pos, opp) in linebreaks(&full_text) {
+            if byte_pos == 0 {
+                continue;
+            }
+            if matches!(opp, BreakOpportunity::Allowed | BreakOpportunity::Mandatory) {
+                let idx = unit_end_bytes.partition_point(|&end| end < byte_pos);
+                let boundary_idx = (idx + 1).min(units.len());
+                if indices.last().copied() != Some(boundary_idx) {
+                    indices.push(boundary_idx);
+                }
+            }
+        }
+        if indices.last().copied() != Some(units.len()) {
+            indices.push(units.len());
+        }
+        indices
+    } else {
+        vec![units.len()]
+    };
+
+    let mut lines = Vec::new();
+    let mut line_start = 0usize;
+    let mut prev_end = 0usize;
+
+    for next_end in break_unit_indices {
+        if next_end <= prev_end {
+            continue;
+        }
+        if !allow_soft_wrap {
+            let line = build_shaped_line(&units[line_start..next_end], fonts);
+            *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+            check_glyph_limit(*total_glyphs, limits, diagnostics)?;
+            lines.push(line);
+            line_start = next_end;
+            prev_end = next_end;
+            continue;
+        }
+
+        let candidate_slice = trim_slice_end(&units[line_start..next_end], preserve_trailing_ws);
+        let candidate_width = measure_units_width(candidate_slice, fonts);
+
+        if line_start == prev_end {
+            if candidate_width <= avail_width + 1e-4 {
+                prev_end = next_end;
+            } else {
+                // Single oversized word/chunk: split at cluster (unit) boundaries.
+                let mut pos = line_start;
+                while pos < next_end {
+                    let mut fit_end = pos + 1;
+                    while fit_end < next_end {
+                        let w = measure_units_width(&units[pos..fit_end + 1], fonts);
+                        if w <= avail_width + 1e-4 {
+                            fit_end += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    let slice = trim_slice_end(&units[pos..fit_end], preserve_trailing_ws);
+                    let line = build_shaped_line(slice, fonts);
+                    *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+                    check_glyph_limit(*total_glyphs, limits, diagnostics)?;
+                    lines.push(line);
+                    pos = fit_end;
+                    if !preserve_trailing_ws {
+                        while pos < next_end && units[pos].text == " " {
+                            pos += 1;
+                        }
+                    }
+                }
+                line_start = next_end;
+                prev_end = next_end;
+            }
+        } else if candidate_width <= avail_width + 1e-4 {
+            prev_end = next_end;
+        } else {
+            // Emit units[line_start..prev_end]
+            let emit_slice = trim_slice_end(&units[line_start..prev_end], preserve_trailing_ws);
+            let line = build_shaped_line(emit_slice, fonts);
+            *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+            check_glyph_limit(*total_glyphs, limits, diagnostics)?;
+            lines.push(line);
+
+            line_start = prev_end;
+            if !preserve_trailing_ws {
+                while line_start < next_end && units[line_start].text == " " {
+                    line_start += 1;
+                }
+            }
+            if line_start >= next_end {
+                prev_end = next_end;
+                line_start = next_end;
+                continue;
+            }
+
+            // Check if the new single chunk [line_start..next_end] itself overflows.
+            let single_slice = trim_slice_end(&units[line_start..next_end], preserve_trailing_ws);
+            if measure_units_width(single_slice, fonts) > avail_width + 1e-4 {
+                let mut pos = line_start;
+                while pos < next_end {
+                    let mut fit_end = pos + 1;
+                    while fit_end < next_end {
+                        let w = measure_units_width(&units[pos..fit_end + 1], fonts);
+                        if w <= avail_width + 1e-4 {
+                            fit_end += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    let slice = trim_slice_end(&units[pos..fit_end], preserve_trailing_ws);
+                    let line = build_shaped_line(slice, fonts);
+                    *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+                    check_glyph_limit(*total_glyphs, limits, diagnostics)?;
+                    lines.push(line);
+                    pos = fit_end;
+                    if !preserve_trailing_ws {
+                        while pos < next_end && units[pos].text == " " {
+                            pos += 1;
+                        }
+                    }
+                }
+                line_start = next_end;
+                prev_end = next_end;
+            } else {
+                prev_end = next_end;
+            }
+        }
+    }
+
+    if line_start < units.len() {
+        let slice = trim_slice_end(&units[line_start..], preserve_trailing_ws);
+        if !slice.is_empty() {
+            let line = build_shaped_line(slice, fonts);
+            *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+            check_glyph_limit(*total_glyphs, limits, diagnostics)?;
+            lines.push(line);
+        }
+    }
+
+    Ok(lines)
+}
+
+fn check_glyph_limit(
+    total_glyphs: usize,
+    limits: &RenderLimits,
+    diagnostics: &[Diagnostic],
+) -> Result<(), RenderError> {
+    if total_glyphs > limits.max_glyphs {
+        return Err(RenderError::new(
+            ErrorCode::LimitExceeded,
+            PipelineStage::Layout,
+            format!(
+                "shaped glyph count ({total_glyphs}) exceeds max_glyphs ({})",
+                limits.max_glyphs
+            ),
+            diagnostics.to_vec(),
+        ));
+    }
+    Ok(())
+}
+
+fn trim_slice_end(units: &[ResolvedUnit], preserve_ws: bool) -> &[ResolvedUnit] {
+    if preserve_ws {
+        return units;
+    }
+    let mut end = units.len();
+    while end > 0 && units[end - 1].text == " " {
+        end -= 1;
+    }
+    &units[..end]
+}
+
+fn measure_units_width(units: &[ResolvedUnit], fonts: &FontCatalog) -> f32 {
+    group_runs(units)
+        .into_iter()
+        .map(|(font_id, style, text)| shape_run(font_id, &style, text, fonts).width_pt)
+        .sum()
+}
+
+fn build_shaped_line(units: &[ResolvedUnit], fonts: &FontCatalog) -> LayoutLine {
+    let grouped = group_runs(units);
+    let mut runs = Vec::with_capacity(grouped.len());
+    let mut width_pt = 0.0f32;
+    let mut line_height_pt = 0.0f32;
+    let mut ascent_pt = 0.0f32;
+    let mut descent_pt = 0.0f32;
+    let mut text_align = crate::styles::TextAlign::Left;
+
+    for (font_id, style, text) in grouped {
+        text_align = style.text_align;
+        let lh = style.line_height.resolve_pt(style.font_size_pt);
+        line_height_pt = line_height_pt.max(lh);
+        if let Some(face) = fonts.get(font_id) {
+            let asc = f32::from(face.ascender) * style.font_size_pt / 1000.0;
+            let desc = f32::from(face.descender) * style.font_size_pt / 1000.0;
+            ascent_pt = ascent_pt.max(asc);
+            descent_pt = descent_pt.min(desc);
+        }
+        let run = shape_run(font_id, &style, text, fonts);
+        width_pt += run.width_pt;
+        runs.push(run);
+    }
+
+    if line_height_pt == 0.0 {
+        line_height_pt = 14.0;
+    }
+
+    LayoutLine {
+        runs,
+        width_pt,
+        line_height_pt,
+        ascent_pt,
+        descent_pt,
+        text_align,
+    }
+}
+
+fn group_runs(units: &[ResolvedUnit]) -> Vec<(FontId, ComputedStyle, String)> {
+    let mut runs: Vec<(FontId, ComputedStyle, String)> = Vec::new();
+    for u in units {
+        if let Some(last) = runs.last_mut()
+            && last.0 == u.font_id
+            && (last.1.font_size_pt - u.style.font_size_pt).abs() < 1e-4
+            && last.1.color == u.style.color
+            && last.1.line_height == u.style.line_height
+        {
+            last.2.push_str(&u.text);
+        } else {
+            runs.push((u.font_id, u.style.clone(), u.text.clone()));
+        }
+    }
+    runs
+}
+
+fn shape_run(
+    font_id: FontId,
+    style: &ComputedStyle,
+    text: String,
+    fonts: &FontCatalog,
+) -> ShapedRun {
+    let Some(face_data) = fonts.get(font_id) else {
+        return ShapedRun {
+            font_id,
+            font_size_pt: style.font_size_pt,
+            color: style.color,
+            width_pt: 0.0,
+            glyphs: Vec::new(),
+            text,
+        };
+    };
+    let Some(rb_face) = face_data.rustybuzz_face() else {
+        return ShapedRun {
+            font_id,
+            font_size_pt: style.font_size_pt,
+            color: style.color,
+            width_pt: 0.0,
+            glyphs: Vec::new(),
+            text,
+        };
+    };
+
+    let mut buffer = rustybuzz::UnicodeBuffer::new();
+    buffer.push_str(&text);
+    buffer.set_direction(rustybuzz::Direction::LeftToRight);
+    let glyph_buffer = rustybuzz::shape(&rb_face, &[], buffer);
+    let infos = glyph_buffer.glyph_infos();
+    let positions = glyph_buffer.glyph_positions();
+    let scale = style.font_size_pt / f32::from(face_data.units_per_em);
+
+    let mut glyphs = Vec::with_capacity(infos.len());
+    let mut width_pt = 0.0f32;
+    let mut i = 0usize;
+    while i < infos.len() {
+        let cluster_start = infos[i].cluster as usize;
+        let mut group_end = i + 1;
+        while group_end < infos.len() && infos[group_end].cluster as usize == cluster_start {
+            group_end += 1;
+        }
+        let cluster_end = if group_end < infos.len() {
+            (infos[group_end].cluster as usize).min(text.len())
+        } else {
+            text.len()
+        };
+        let cluster_str = text.get(cluster_start..cluster_end).unwrap_or("");
+        let glyph_count = group_end - i;
+        let cluster_chars: Vec<char> = cluster_str.chars().collect();
+
+        for offset in 0..glyph_count {
+            let idx = i + offset;
+            let x_adv = positions[idx].x_advance as f32 * scale;
+            let y_adv = positions[idx].y_advance as f32 * scale;
+            let x_off = positions[idx].x_offset as f32 * scale;
+            let y_off = positions[idx].y_offset as f32 * scale;
+            width_pt += x_adv;
+
+            let unicode = if glyph_count == cluster_chars.len() {
+                cluster_chars[offset].to_string()
+            } else if offset == 0 {
+                cluster_str.to_string()
+            } else {
+                String::new()
+            };
+
+            glyphs.push(ShapedGlyph {
+                glyph_id: infos[idx].glyph_id as u16,
+                x_advance_pt: x_adv,
+                y_advance_pt: y_adv,
+                x_offset_pt: x_off,
+                y_offset_pt: y_off,
+                unicode,
+            });
+        }
+        i = group_end;
+    }
+
+    ShapedRun {
+        font_id,
+        font_size_pt: style.font_size_pt,
+        color: style.color,
+        width_pt,
+        glyphs,
+        text,
+    }
+}

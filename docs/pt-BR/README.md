@@ -2,7 +2,7 @@
 
 Base de desenvolvimento para um motor Rust de HTML para PDF, com WeasyPrint e Chromium como referências. O benchmark mede fidelidade, latência, vazão, CPU, memória e custo estimado.
 
-**Estado atual:** há um renderizador nativo experimental para texto simples, sem CSS ou tabelas, além da infraestrutura de benchmark e integração. Ele ainda não renderiza os documentos do corpus. As medições existentes comparam os motores de referência e não demonstram vantagem de desempenho do motor Rust.
+**Estado atual:** o renderizador nativo concluiu a base de M1 com pipeline modular de 8 etapas, encodings explícitos, fontes TrueType incorporadas (`DejaVu` e `Liberation Sans` em `assets/fonts`), shaping OpenType (`rustybuzz`), quebra de linha UAX #14, mapas `/ToUnicode`, diagnósticos em modo estrito, limites explícitos e negação de recursos externos por padrão. Recursos de M2+ (box model completo, tabelas, imagens, scripts) e bidi/árabe de M8 ainda não estão implementados, portanto o motor nativo rejeita os documentos atuais do corpus (`invoice`, `table-*`) em modo estrito. As medições existentes comparam os motores de referência e não demonstram vantagem de desempenho do motor Rust.
 
 Consulte a [esteira experimental para M1](../esteira-m1.md) para execução e revisão de tarefas.
 
@@ -43,6 +43,6 @@ python -m pdfbench verify --engine candidate --strict --tag quick \
 
 O teste envia os documentos pelo executável Rust e usa WeasyPrint para renderizar. Ele valida a integração e a fidelidade em trânsito. A evolução do layout nativo está descrita na [arquitetura](../architecture.md).
 
-O caminho experimental `pdf-worker --native` usa o mesmo protocolo, mas aceita apenas HTML sem atributos, com `html`, `head`, `title`, `body`, `div`, `p` e `br`. Renderiza texto Windows-1252 em Helvetica, em páginas A4, com quebra de linha por avanços de Helvetica. Rejeita CSS, tabelas, imagens, scripts, atributos e caracteres fora dessa codificação. Ainda não oferece fidelidade de navegador, incorporação de fontes nem suporte ao corpus; não é adequado para produção. Consulte o [protocolo](../worker-protocol.md) para executar o worker.
+O caminho `pdf-worker --native` usa o mesmo protocolo e executa o pipeline nativo M1 com fontes TrueType incorporadas, UTF-8/UTF-16/Windows-1252/ISO-8859-1, subconjunto tipográfico de CSS (incluindo seletores simples, cores, margens, `white-space` e `text-align`), shaping e `/ToUnicode`, validado por dois leitores independentes (`pypdf` e `pypdfium2`). Ele ainda rejeita tabelas, imagens, scripts, propriedades de layout de M2+ e textos RTL/bidi de M8 em modo estrito, e ainda não suporta o corpus atual; não é adequado para produção. Consulte o [protocolo](../worker-protocol.md) e o [guia de uso](../uso.md).
 
 Os workflows de [PR e push](../../.github/workflows/checks.yml) e de [corpus completo](../../.github/workflows/benchmark.yml) implementam os gates locais de integração. O [plano de qualidade e publicação](../quality.md) define os critérios para promover um motor quando houver uma versão nativa.
