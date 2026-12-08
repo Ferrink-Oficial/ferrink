@@ -6,3 +6,8 @@ corpus/
 /target/
 *:Zone.Identifier
 /.automation-runs/
+/website/node_modules/
+/website/.docusaurus/
+/website/build/
+/website/docs/
+/website/i18n/*/docusaurus-plugin-content-docs/current/

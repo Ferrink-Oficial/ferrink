@@ -27,10 +27,10 @@ Each change to public behavior updates affected reference pages, guides, example
 
 | Milestone | Deliverables and evidence |
 |---|---|
-| [M1–M3](../../roadmap/m1-m3.md) | Build the native path for text, layout, invoices, and long tables. Cover positive, negative, boundary, and pagination regression cases. Verify structure, text, and raster output with independent readers. |
+| [M1–M3](../roadmap/m1-m3.md) | Build the native path for text, layout, invoices, and long tables. Cover positive, negative, boundary, and pagination regression cases. Verify structure, text, and raster output with independent readers. |
 | [M4–M5](../../roadmap/m4-m7.md) | Expand document support and benchmark candidates with demonstrated fidelity. Keep failures in the denominator and use dedicated infrastructure for the cost and latency gate. |
 | [M6](../../roadmap/m4-m7.md#m6--resiliência-e-produção) | Apply limits from M1. Validate isolation, blocked resources, protocol, operations, job state, and recovery under failure. |
-| [M7–M9](../../roadmap.md#marcos-e-especificações-detalhadas) | Validate PDF profiles, web platform features, and advanced publishing against their matrices. Cover print readiness in M8 and interactions with fragmentation and PDF semantics. |
+| [M7–M9](../roadmap.md#milestones-and-detailed-specifications) | Validate PDF profiles, web platform features, and advanced publishing against their matrices. Cover print readiness in M8 and interactions with fragmentation and PDF semantics. |
 | [M10](../../roadmap/m8-m10.md#m10--escala-distribuída-e-evolução) | Verify portability, ABI, bindings, SDKs, and upgrades. Run shared fixtures after installation in clean environments and cover errors, concurrency, and ownership. Exercise open-loop load, duplicates, lost leases, cancellation races, and recovery. |
 | [M11](../../roadmap/m11-documentacao.md) | Deliver documentation alongside each interface. M10 closes after M11. |
 
