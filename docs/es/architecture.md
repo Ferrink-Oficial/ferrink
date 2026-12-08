@@ -20,4 +20,4 @@ El worker guarda el PDF con escritura condicional en una clave por cliente y tra
 
 Para HTML/CSS homologado, el servicio puede promover Rust después de los gates de costo y fidelidad. WeasyPrint cubre las plantillas aprobadas para CSS paginado. Chromium atiende plantillas que requieren JavaScript o impresión de navegador. El modelo de ejecución puede escalar a cero en Container Apps usando identidad administrada para acceder a Blob Storage y a la cola.
 
-[Protocolo del worker](worker-protocol.md) · [Calidad y publicación](../quality.md) (portugués)
+[Protocolo del worker](worker-protocol.md) · [Calidad y publicación](quality.md)

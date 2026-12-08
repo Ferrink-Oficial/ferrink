@@ -20,4 +20,4 @@ The worker saves PDFs with conditional writes under a key for each customer and 
 
 For approved HTML/CSS, the service can promote Rust after cost and fidelity gates. WeasyPrint covers approved paged-CSS templates. Chromium handles templates requiring JavaScript or browser printing. The execution model can scale to zero on Container Apps using managed identity for Blob Storage and queue access.
 
-[Worker protocol](worker-protocol.md) · [Quality and release](../quality.md) (Portuguese)
+[Worker protocol](worker-protocol.md) · [Quality and release](quality.md)

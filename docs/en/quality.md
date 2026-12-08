@@ -1,0 +1,19 @@
+# Quality and release
+
+## Configured gates
+
+| Workflow | Runs | Gate and output |
+|---|---|---|
+| [Checks](../../.github/workflows/checks.yml) | PR and push to `main` | Formatting, Clippy, Rust/Python tests, dependency policy and strict differential test through the Rust binary with WeasyPrint as delegate. The fidelity report is saved as an artifact. |
+| [Benchmark corpus](../../.github/workflows/benchmark.yml) | Scheduled or manual | Semantic verification of the full corpus in WeasyPrint and Chromium and strict comparison through the Rust worker. Publishes mixed-load metrics and visual differences. |
+
+The strict PR test compares the reference output to the output transferred through the worker. Timings on shared runners are diagnostic. Use a dedicated runner with fixed CPU, memory, fonts and versions to assess time and cost regressions.
+
+## Native engine promotion gates
+
+- **Fidelity.** Approve each template version. Check text, pagination, headers, order and geometry. Apply visual difference limits chosen for that template. Verify that unsupported features produce diagnostics. When PDF/A or PDF/UA is part of the contract, include validators for the required profile.
+- **Resilience.** Fuzz invalid HTML/CSS/assets and test duplicates, timeouts, process termination and failure after writing. For Azure integration, verify conditional writes and managed identity without access beyond the worker's resources.
+- **Performance.** Compare with the lowest-cost compatible engine. Run short, long, mixed and burst workloads. Measure end-to-end p95, container peak memory, first runs, failures and fallback. The initial target is a 20% reduction in cost per thousand valid PDFs without worsening p95. Recalibrate using real templates and traffic.
+- **Release.** Publish images by digest with an SBOM. Exercise the candidate in shadow mode, release by template version and canary, and retain the last approved engine for rollback. Azure CD activation depends on the target subscription, identities, registry and environment.
+
+Current automation creates validation artifacts. Image publication and traffic switching enter the pipeline once an approved native worker and target infrastructure exist.

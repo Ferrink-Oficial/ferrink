@@ -1,0 +1,19 @@
+# Calidad y publicación
+
+## Gates configurados
+
+| Workflow | Se ejecuta | Gate y resultado |
+|---|---|---|
+| [Checks](../../.github/workflows/checks.yml) | PR y push a `main` | Formato, Clippy, pruebas Rust/Python, política de dependencias y prueba diferencial estricta mediante el binario Rust con WeasyPrint como delegado. El informe de fidelidad se guarda como artefacto. |
+| [Benchmark corpus](../../.github/workflows/benchmark.yml) | Programado o manual | Verificación semántica de todo el corpus en WeasyPrint y Chromium y comparación estricta mediante el worker Rust. Publica métricas de carga mixta y diferencias visuales. |
+
+La prueba estricta del PR compara la salida de referencia con la salida transferida por el worker. Los tiempos en runners compartidos son diagnósticos. Use un runner dedicado con CPU, memoria, fuentes y versiones fijas para evaluar regresiones de tiempo y costo.
+
+## Gates para promover el motor nativo
+
+- **Fidelidad.** Homologar cada versión de plantilla. Verificar texto, paginación, encabezados, orden y geometría. Aplicar límites de diferencias visuales elegidos para esa plantilla. Comprobar que las funciones no admitidas generan diagnósticos. Si PDF/A o PDF/UA forma parte del contrato, incluir validadores del perfil requerido.
+- **Resiliencia.** Aplicar fuzzing a HTML/CSS/recursos inválidos y probar duplicados, timeout, terminación del proceso y fallo después de la escritura. Para Azure, verificar escritura condicional e identidad administrada sin acceso adicional a los recursos del worker.
+- **Rendimiento.** Comparar con el motor compatible de menor costo. Ejecutar cargas cortas, largas, mixtas y en ráfagas. Medir p95 de extremo a extremo, memoria máxima del contenedor, primeras ejecuciones, fallos y fallback. El objetivo inicial es reducir 20 % el costo por mil PDF válidos sin empeorar el p95. Recalibrar con plantillas y tráfico reales.
+- **Release.** Publicar imágenes por digest con SBOM. Probar el candidato en modo sombra, liberar por versión de plantilla y canario, y mantener el último motor homologado para rollback. Activar CD para Azure depende de la suscripción, identidades, registro y entorno de destino.
+
+Las automatizaciones actuales generan artefactos de validación. La publicación de imágenes y el cambio de tráfico se incorporan al pipeline cuando exista un worker nativo homologado y una infraestructura de destino.
