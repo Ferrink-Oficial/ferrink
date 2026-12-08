@@ -1,5 +1,5 @@
 //! Stage 4: Whitespace normalization, NFC/NFD cluster handling, multi-font glyph fallback,
-//! OpenType shaping (`rustybuzz`), and UAX #14 line breaking.
+//! OpenType shaping (`harfrust`), and UAX #14 line breaking.
 
 use std::collections::BTreeSet;
 
@@ -864,7 +864,13 @@ fn shape_run(
             text,
         };
     };
-    let Some(rb_face) = face_data.rustybuzz_face() else {
+
+    let shaper = harfrust::ShaperFont::new(face_data.skrifa_font());
+    let mut buffer = harfrust::Buffer::new();
+    buffer.push_str(&text);
+    buffer.set_direction(harfrust::Direction::LeftToRight);
+    buffer.guess_segment_properties();
+    if harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::default()).is_err() {
         return ShapedRun {
             font_id,
             font_size_pt: style.font_size_pt,
@@ -873,14 +879,10 @@ fn shape_run(
             glyphs: Vec::new(),
             text,
         };
-    };
+    }
 
-    let mut buffer = rustybuzz::UnicodeBuffer::new();
-    buffer.push_str(&text);
-    buffer.set_direction(rustybuzz::Direction::LeftToRight);
-    let glyph_buffer = rustybuzz::shape(&rb_face, &[], buffer);
-    let infos = glyph_buffer.glyph_infos();
-    let positions = glyph_buffer.glyph_positions();
+    let infos = buffer.glyph_infos();
+    let positions = buffer.glyph_positions();
     let scale = style.font_size_pt / f32::from(face_data.units_per_em);
 
     let mut glyphs = Vec::with_capacity(infos.len());

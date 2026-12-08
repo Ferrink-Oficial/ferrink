@@ -269,7 +269,6 @@ fn build_page_content(
             continue;
         };
         let face = fonts.get(*font_id);
-        let ttf = face.and_then(FontFaceData::ttf_face);
         let units_per_em = face.map(|f| f.units_per_em).unwrap_or(1000);
 
         let rgb = (color.r, color.g, color.b);
@@ -292,43 +291,70 @@ fn build_page_content(
             fmt_f32(*baseline_y_pt),
         );
 
-        let mut has_offsets = glyphs
-            .iter()
-            .any(|g| g.x_offset_pt.abs() > 1e-3 || g.y_offset_pt.abs() > 1e-3);
-        if !has_offsets {
+        let has_y_offsets = glyphs.iter().any(|g| g.y_offset_pt.abs() > 1e-3);
+        if !has_y_offsets {
             let mut tj = String::from("[");
             for g in glyphs {
-                let _ = write!(tj, "<{:04X}>", g.glyph_id);
-                let nominal_pt = ttf
-                    .as_ref()
-                    .and_then(|f| f.glyph_hor_advance(ttf_parser::GlyphId(g.glyph_id)))
-                    .map(|adv| f32::from(adv) * *font_size_pt / f32::from(units_per_em))
+                let nominal_pt = face
+                    .map(|f| {
+                        f.glyph_hor_advance(g.glyph_id) * *font_size_pt / f32::from(units_per_em)
+                    })
                     .unwrap_or(g.x_advance_pt);
-                let delta_1000 =
-                    ((nominal_pt - g.x_advance_pt) / *font_size_pt * 1000.0).round() as i32;
-                if delta_1000 != 0 {
-                    let _ = write!(tj, " {delta_1000}");
+                let pre_1000 = (-g.x_offset_pt / *font_size_pt * 1000.0).round() as i32;
+                if pre_1000 != 0 {
+                    let _ = write!(tj, "{pre_1000} ");
+                }
+                let _ = write!(tj, "<{:04X}>", g.glyph_id);
+                let post_1000 = ((nominal_pt + g.x_offset_pt - g.x_advance_pt) / *font_size_pt
+                    * 1000.0)
+                    .round() as i32;
+                if post_1000 != 0 {
+                    let _ = write!(tj, " {post_1000}");
                 }
             }
             tj.push_str("] TJ\n");
             out.push_str(&tj);
         } else {
-            let mut pen_x = *x_pt;
-            let pen_y = *baseline_y_pt;
-            for (idx, g) in glyphs.iter().enumerate() {
-                if idx > 0 || g.x_offset_pt.abs() > 1e-3 || g.y_offset_pt.abs() > 1e-3 {
-                    let _ = writeln!(
-                        out,
-                        "1 0 0 1 {} {} Tm",
-                        fmt_f32(pen_x + g.x_offset_pt),
-                        fmt_f32(pen_y + g.y_offset_pt)
-                    );
+            // Keep the text matrix on the shared line baseline and use PDF Text Rise (`Ts`)
+            // plus `TJ` horizontal adjustments so Poppler, pypdf, and PDFium extract text
+            // in exact logical order without fake line breaks.
+            let mut current_rise = 0.0f32;
+            let mut tj = String::from("[");
+            for g in glyphs {
+                let nominal_pt = face
+                    .map(|f| {
+                        f.glyph_hor_advance(g.glyph_id) * *font_size_pt / f32::from(units_per_em)
+                    })
+                    .unwrap_or(g.x_advance_pt);
+                if (g.y_offset_pt - current_rise).abs() > 1e-3 {
+                    if tj.len() > 1 {
+                        tj.push_str("] TJ\n");
+                        out.push_str(&tj);
+                        tj.clear();
+                        tj.push('[');
+                    }
+                    let _ = writeln!(out, "{} Ts", fmt_f32(g.y_offset_pt));
+                    current_rise = g.y_offset_pt;
                 }
-                let _ = writeln!(out, "<{:04X}> Tj", g.glyph_id);
-                pen_x += g.x_advance_pt;
+                let pre_1000 = (-g.x_offset_pt / *font_size_pt * 1000.0).round() as i32;
+                if pre_1000 != 0 {
+                    let _ = write!(tj, "{pre_1000} ");
+                }
+                let _ = write!(tj, "<{:04X}>", g.glyph_id);
+                let post_1000 = ((nominal_pt + g.x_offset_pt - g.x_advance_pt) / *font_size_pt
+                    * 1000.0)
+                    .round() as i32;
+                if post_1000 != 0 {
+                    let _ = write!(tj, " {post_1000}");
+                }
             }
-            has_offsets = false;
-            let _ = has_offsets;
+            if tj.len() > 1 {
+                tj.push_str("] TJ\n");
+                out.push_str(&tj);
+            }
+            if current_rise.abs() > 1e-3 {
+                out.push_str("0 Ts\n");
+            }
         }
         out.push_str("ET\n");
     }
@@ -337,16 +363,11 @@ fn build_page_content(
 }
 
 fn build_widths_array(face: &FontFaceData, used_gids: &BTreeMap<u16, String>) -> String {
-    let Some(ttf) = face.ttf_face() else {
-        return String::new();
-    };
     let scale = 1000.0 / f32::from(face.units_per_em);
     let mut parts = Vec::new();
     for &gid in used_gids.keys() {
-        let adv = ttf
-            .glyph_hor_advance(ttf_parser::GlyphId(gid))
-            .unwrap_or(face.units_per_em);
-        let w = (f32::from(adv) * scale).round() as i32;
+        let adv = face.glyph_hor_advance(gid);
+        let w = (adv * scale).round() as i32;
         parts.push(format!("{gid} [{w}]"));
     }
     parts.join(" ")

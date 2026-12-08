@@ -6,7 +6,7 @@
 
 | Componente | Estado |
 |---|---|
-| Engine Rust | Pipeline M1 (`parse`, `normalize`, `styles`, `layout`, `fragment`, `draw`, `pdf`) con codificaciones explícitas, fuentes TrueType fijadas e incrustadas, shaping con `rustybuzz`, mapas `/ToUnicode`, diagnósticos en modo estricto y límites. Rechaza tablas, box layout completo, imágenes y scripts de M2+ y bidi/RTL de M8, incluidos los documentos del corpus actual. |
+| Engine Rust | Pipeline M1 (`parse`, `normalize`, `styles`, `layout`, `fragment`, `draw`, `pdf`) con codificaciones explícitas, fuentes TrueType fijadas e incrustadas, shaping con `harfrust`, mapas `/ToUnicode`, diagnósticos en modo estricto y límites. Rechaza tablas, box layout completo, imágenes y scripts de M2+ y bidi/RTL de M8, incluidos los documentos del corpus actual. |
 | Biblioteca y worker | `render-core` expone `Engine`, `RenderInput`, `RenderOptions`, `RenderOutput`, `RenderError`, `ResourceResolver`, `FontCatalog`, `coverage_matrix` y la fachada `native::{NativeRenderer, render_html}`. `pdf-worker` ejecuta el motor nativo M1 o delega la renderización mediante el protocolo local por rutas. Ambos crates tienen la publicación deshabilitada. |
 | Calidad y documentación | Benchmark Python, corpus, CI, gate nativo M1 con dos lectores independientes (`pypdf` + `pypdfium2`) y guías están en el repositorio. La verificación estricta con delegado mide la integración por transporte. La fidelidad de M2+ y el desempeño comparativo aún necesitan evidencia. |
 | Integraciones públicas | CLI de usuario, ABI C, bindings, SDKs HTTP, servicio y sitio web versionado están planificados. |

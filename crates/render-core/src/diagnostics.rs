@@ -334,7 +334,7 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
             feature: "shaping-kerning-ligatures-linebreak",
             status: CoverageStatus::Supported,
             milestone: "M1",
-            notes: "rustybuzz OpenType shaping, UAX #14 line breaking, NFC/NFD combining, multi-font glyph fallback",
+            notes: "harfrust OpenType shaping, UAX #14 line breaking, NFC/NFD combining, multi-font glyph fallback",
         },
         CoverageEntry {
             category: "text",

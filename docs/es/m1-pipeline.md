@@ -34,4 +34,4 @@ El backlog inicial está en [tasks/m1/backlog.md](../../automation/tasks/m1/back
 python3 -m unittest discover -s tests -p test_automation.py -v
 ```
 
-Las pruebas simulan los ejecutores con repositorios Git y worktrees temporales; cubren éxito pendiente de revisión, revisión vacía, permisos denegados y cambios no autorizados por el revisor. No sustituyen una ejecución real completa con cuentas autenticadas. La CI ejecuta estas pruebas en la suite Python. Los gates del motor deben ampliarse a validación estructural/visual independiente, Unicode y fuentes incrustadas, según [M1](../roadmap/m1-m3.md#m1--fundamentos-e-texto) (portugués).
+Las pruebas simulan los ejecutores con repositorios Git y worktrees temporales; cubren éxito pendiente de revisión, revisión vacía, permisos denegados y cambios no autorizados por el revisor. No sustituyen una ejecución real completa con cuentas autenticadas. La CI ejecuta estas pruebas en la suite Python. Los gates del motor deben ampliarse a validación estructural/visual independiente, Unicode y fuentes incrustadas, según [M1](roadmap/m1-m3.md#m1--fundamentos-y-texto).

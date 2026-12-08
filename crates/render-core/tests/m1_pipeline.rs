@@ -291,17 +291,11 @@ fn typography_metrics_kerning_ligatures_combining_and_fallback() {
         )
         .unwrap();
     let run = &av_out.artifacts.layout.blocks[0].lines[0].runs[0];
-    let face = engine.fonts().get(run.font_id).unwrap().ttf_face().unwrap();
+    let face = engine.fonts().get(run.font_id).unwrap();
     let unkerned_sum: f32 = run
         .glyphs
         .iter()
-        .map(|g| {
-            f32::from(
-                face.glyph_hor_advance(ttf_parser::GlyphId(g.glyph_id))
-                    .unwrap(),
-            ) * 20.0
-                / f32::from(face.units_per_em())
-        })
+        .map(|g| face.glyph_hor_advance(g.glyph_id) * 20.0 / f32::from(face.units_per_em))
         .sum();
     assert!(
         run.width_pt < unkerned_sum - 0.5,

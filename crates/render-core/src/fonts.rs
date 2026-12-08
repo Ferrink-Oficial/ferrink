@@ -1,8 +1,10 @@
 //! Immutable pinned font catalog, family/weight/style selection, and glyph lookup.
 
+use std::fmt;
 use std::sync::Arc;
 
-use ttf_parser::Face;
+use skrifa::Font;
+use skrifa::raw::types::NameId;
 
 /// CSS font weight (100..=900).
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -33,7 +35,7 @@ pub enum FontStyle {
 pub struct FontId(pub usize);
 
 /// Metadata and raw TrueType bytes for a pinned font face.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct FontFaceData {
     pub id: FontId,
     pub family: String,
@@ -51,21 +53,37 @@ pub struct FontFaceData {
     pub cap_height: i16,
     pub stem_v: i16,
     pub bytes: Arc<Vec<u8>>,
+    font: Font,
+}
+
+impl fmt::Debug for FontFaceData {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FontFaceData")
+            .field("id", &self.id)
+            .field("family", &self.family)
+            .field("weight", &self.weight)
+            .field("style", &self.style)
+            .field("postscript_name", &self.postscript_name)
+            .finish_non_exhaustive()
+    }
 }
 
 impl FontFaceData {
-    pub fn ttf_face(&self) -> Option<Face<'_>> {
-        Face::parse(&self.bytes, 0).ok()
-    }
-
-    pub fn rustybuzz_face(&self) -> Option<rustybuzz::Face<'_>> {
-        rustybuzz::Face::from_slice(&self.bytes, 0)
+    pub fn skrifa_font(&self) -> &Font {
+        &self.font
     }
 
     pub fn has_glyph(&self, ch: char) -> bool {
-        self.ttf_face()
-            .and_then(|face| face.glyph_index(ch))
-            .is_some_and(|gid| gid.0 != 0)
+        self.font
+            .charmap()
+            .map_unicode(ch)
+            .is_some_and(|gid| gid.to_u32() != 0)
+    }
+
+    pub fn glyph_hor_advance(&self, gid: u16) -> f32 {
+        self.font
+            .glyph_metrics()
+            .h_advance(skrifa::GlyphId::from(gid))
     }
 }
 
@@ -359,32 +377,45 @@ fn build_face_data(
     style: FontStyle,
     license: String,
 ) -> Result<FontFaceData, String> {
-    let face = Face::parse(&bytes, 0).map_err(|e| format!("invalid font bytes: {e}"))?;
-    let units_per_em = face.units_per_em();
+    let bytes_arc = Arc::new(bytes);
+    let blob_src: Arc<dyn AsRef<[u8]> + Send + Sync> = bytes_arc.clone();
+    let font = Font::new(blob_src, 0).ok_or_else(|| "invalid font bytes".to_string())?;
+    let metrics = font.metrics();
+    let units_per_em = metrics.units_per_em;
     if units_per_em == 0 {
         return Err("font units_per_em is 0".to_string());
     }
     let scale = 1000.0 / f32::from(units_per_em);
-    let bbox_rect = face.global_bounding_box();
     let bbox = [
-        (f32::from(bbox_rect.x_min) * scale).round() as i16,
-        (f32::from(bbox_rect.y_min) * scale).round() as i16,
-        (f32::from(bbox_rect.x_max) * scale).round() as i16,
-        (f32::from(bbox_rect.y_max) * scale).round() as i16,
+        (metrics.bounds.x_min.to_f32() * scale).round() as i16,
+        (metrics.bounds.y_min.to_f32() * scale).round() as i16,
+        (metrics.bounds.x_max.to_f32() * scale).round() as i16,
+        (metrics.bounds.y_max.to_f32() * scale).round() as i16,
     ];
-    let ascender = (f32::from(face.ascender()) * scale).round() as i16;
-    let descender = (f32::from(face.descender()) * scale).round() as i16;
-    let line_gap = (f32::from(face.line_gap()) * scale).round() as i16;
-    let cap_height = face
-        .capital_height()
-        .map(|h| (f32::from(h) * scale).round() as i16)
+    let h_line = font.metrics().h_line();
+    let ascender = h_line
+        .map(|l| (l.ascender.to_f32() * scale).round() as i16)
+        .unwrap_or(800);
+    let descender = h_line
+        .map(|l| (l.descender.to_f32() * scale).round() as i16)
+        .unwrap_or(-200);
+    let line_gap = h_line
+        .map(|l| (l.line_gap.to_f32() * scale).round() as i16)
+        .unwrap_or(0);
+    let cap_height = metrics
+        .cap_height
+        .map(|h| (h.to_f32() * scale).round() as i16)
         .unwrap_or(ascender);
-    let italic_angle = face.italic_angle().round() as i32;
-    let postscript_name = face
+    let italic_angle = font
+        .style_metrics()
+        .italic_angle
+        .map(|a| a.to_f32().round() as i32)
+        .unwrap_or(0);
+    let postscript_name = font
         .names()
-        .into_iter()
-        .find(|n| n.name_id == ttf_parser::name_id::POST_SCRIPT_NAME)
-        .and_then(|n| n.to_string())
+        .get(NameId::POSTSCRIPT_NAME)
+        .and_then(|n| n.english_or_first())
+        .map(|s| s.name().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| family.replace(' ', "-"));
     let stem_v = if weight.0 >= 700 { 140 } else { 80 };
@@ -404,6 +435,7 @@ fn build_face_data(
         italic_angle,
         cap_height,
         stem_v,
-        bytes: Arc::new(bytes),
+        bytes: bytes_arc,
+        font,
     })
 }

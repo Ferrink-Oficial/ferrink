@@ -2,7 +2,7 @@
 
 Base de desenvolvimento para um motor Rust de HTML para PDF, com WeasyPrint e Chromium como referências. O benchmark mede fidelidade, latência, vazão, CPU, memória e custo estimado.
 
-**Estado atual:** o renderizador nativo concluiu a base de M1 com pipeline modular de 8 etapas, encodings explícitos, fontes TrueType incorporadas (`DejaVu` e `Liberation Sans` em `assets/fonts`), shaping OpenType (`rustybuzz`), quebra de linha UAX #14, mapas `/ToUnicode`, diagnósticos em modo estrito, limites explícitos e negação de recursos externos por padrão. Recursos de M2+ (box model completo, tabelas, imagens, scripts) e bidi/árabe de M8 ainda não estão implementados, portanto o motor nativo rejeita os documentos atuais do corpus (`invoice`, `table-*`) em modo estrito. As medições existentes comparam os motores de referência e não demonstram vantagem de desempenho do motor Rust.
+**Estado atual:** o renderizador nativo concluiu a base de M1 com pipeline modular de 8 etapas, encodings explícitos, fontes TrueType incorporadas (`DejaVu` e `Liberation Sans` em `assets/fonts`), shaping OpenType (`harfrust`), quebra de linha UAX #14, mapas `/ToUnicode`, diagnósticos em modo estrito, limites explícitos e negação de recursos externos por padrão. Recursos de M2+ (box model completo, tabelas, imagens, scripts) e bidi/árabe de M8 ainda não estão implementados, portanto o motor nativo rejeita os documentos atuais do corpus (`invoice`, `table-*`) em modo estrito. As medições existentes comparam os motores de referência e não demonstram vantagem de desempenho do motor Rust.
 
 Consulte a [esteira experimental para M1](../esteira-m1.md) para execução e revisão de tarefas.
 

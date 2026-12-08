@@ -163,7 +163,9 @@ def validate_with_both_readers(
         poppler_out = subprocess.check_output(["pdftotext", str(pdf_tmp), "-"], text=True, encoding="utf-8")
         poppler_norm = normalize_text(poppler_out)
         for needle in required_substrings or []:
-            assert normalize_text(needle) in poppler_norm, f"{name}: poppler missing {needle!r}"
+            assert normalize_text(needle) in poppler_norm, (
+                f"{name}: poppler missing {needle!r} in {poppler_norm!r}"
+            )
         poppler_checked = True
 
     return {
