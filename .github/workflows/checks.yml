@@ -37,6 +37,7 @@ jobs:
       - name: Python unit tests and strict Rust protocol round trip
         run: |
           python -m unittest discover -s tests -v
+          python tests/native_pdf_validation.py
           python -m pdfbench corpus
           python -m pdfbench verify --engine candidate \
             --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker' \

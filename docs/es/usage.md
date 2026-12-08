@@ -16,7 +16,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-El crate no está publicado y su API es experimental. `NativeRenderer` también implementa `Renderer` para una ruta de archivo. El prototipo no implementa CSS, atributos, tablas, imágenes ni scripts; rechaza texto fuera de Windows-1252. El tratamiento de espacios y saltos es simplificado, Helvetica no está incrustada y los anchos son aproximados. No es adecuado para producción ni para el corpus actual. `NativeRenderer` lee directamente la ruta proporcionada: todavía no hay sandbox ni límites de entrada, CPU o memoria. No use rutas o contenido no confiables sin aislamiento externo adecuado.
+El crate no está publicado y su API es experimental. `NativeRenderer` también implementa `Renderer` para una ruta de archivo. El prototipo no implementa CSS, atributos, tablas, imágenes ni scripts; rechaza texto fuera de Windows-1252. El tratamiento de espacios y saltos es simplificado y Helvetica no está incrustada. No es adecuado para producción ni para el corpus actual. `NativeRenderer` lee directamente la ruta proporcionada: todavía no hay sandbox ni límites de entrada, CPU o memoria. No use rutas o contenido no confiables sin aislamiento externo adecuado.
+
+### Medición y límites del texto nativo
+
+El ancho disponible es de 511 pt en una página de 595 pt, con márgenes de 42 pt y Helvetica de 10 pt. El ajuste de línea suma avances fijos de Helvetica estándar en unidades de 1/1000 em, sin kerning; las palabras largas se dividen por byte Windows-1252. Los espacios ASCII consecutivos se reducen a uno, los espacios en los bordes de línea se descartan y los saltos vacíos no se conservan. Los espacios no ASCII no son oportunidades de corte. La tabla usa las métricas `WX` del [AFM Helvetica 002.000 de Adobe](https://github.com/foliojs/pdfkit/blob/master/lib/font/data/Helvetica.afm), mapeadas a WinAnsiEncoding; la [especificación AFM de Adobe](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5004.AFM_Spec.pdf) define estas unidades. La fuente no está incrustada: el lector PDF puede sustituirla con diferencias visuales, y los avances no garantizan los límites de tinta (ink bounds).
+
+No hay selección de fuentes, shaping, kerning, bidi ni soporte Unicode general. Los caracteres fuera de Windows-1252 y los caracteres de control no admitidos se rechazan, y los caracteres especiales pueden representarse o extraerse de forma distinta según el lector. El PDF usa WinAnsiEncoding sin mapa ToUnicode: la extracción depende del lector y no está garantizada para todos los caracteres. M1 sigue abierto.
+
+Para una verificación independiente limitada, instale `pypdf==7.3.1` y `reportlab==5.1.3` en un entorno aislado, ejecute `cargo build --locked --release -p pdf-worker` y `python tests/native_pdf_validation.py`. La prueba usa `pypdf` para estructura y extracción, y ReportLab para comprobar los anchos; no sustituye al gate visual ni de dos lectores de M1.
 
 ## Worker persistente
 
