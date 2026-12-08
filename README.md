@@ -4,6 +4,8 @@ Base de desenvolvimento para um motor Rust de HTML para PDF, com WeasyPrint e Ch
 
 **Estado atual:** há um renderizador nativo experimental para texto simples, sem CSS ou tabelas, além da infraestrutura de benchmark e integração. Ele ainda não renderiza os documentos do corpus. As medições existentes comparam os motores de referência e não demonstram vantagem de desempenho do motor Rust.
 
+Consulte a [esteira experimental para M1](docs/esteira-m1.md) para execução e revisão de tarefas.
+
 Consulte o [guia de uso atual](docs/uso.md) e o [roadmap](docs/roadmap.md) para marcos, critérios de conclusão e referências.
 
 ## Primeiro marco
