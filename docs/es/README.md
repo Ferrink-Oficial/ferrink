@@ -27,7 +27,7 @@ python -m pdfbench verify --tag quick
 
 El worker nativo usa un protocolo con marcos y no escribe directamente un archivo PDF. Consulte la [guía de uso](usage.md) y el [protocolo del worker](worker-protocol.md). `--delegate` usa un renderizador externo; no es renderización nativa.
 
-El [roadmap](../roadmap.md) define los hitos y sus evidencias. El [pipeline experimental de M1](m1-pipeline.md) ejecuta un ciclo aislado de implementación y revisión; todavía no aprueba ni integra cambios automáticamente. Las [instrucciones para agentes](../../AGENTS.md) están en inglés.
+El [roadmap](roadmap.md) define los hitos y sus evidencias. El [pipeline experimental de M1](m1-pipeline.md) ejecuta un ciclo aislado de implementación y revisión; todavía no aprueba ni integra cambios automáticamente. Las [instrucciones para agentes](../../AGENTS.md) están en inglés.
 
 ## Idiomas de la documentación
 
