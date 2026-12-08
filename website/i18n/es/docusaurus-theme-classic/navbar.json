@@ -1,0 +1,11 @@
+{
+  "title": {
+    "message": "PDF Render"
+  },
+  "item.label.Documentation": {
+    "message": "Documentación"
+  },
+  "item.label.GitHub": {
+    "message": "GitHub"
+  }
+}

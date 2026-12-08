@@ -1,0 +1,17 @@
+{
+  "version.label": {
+    "message": "Desenvolvimento"
+  },
+  "sidebar.docsSidebar.category.Getting started": {
+    "message": "Primeiros passos"
+  },
+  "sidebar.docsSidebar.category.Architecture": {
+    "message": "Arquitetura"
+  },
+  "sidebar.docsSidebar.category.Roadmap": {
+    "message": "Roadmap"
+  },
+  "sidebar.docsSidebar.category.Quality and benchmark": {
+    "message": "Qualidade e benchmark"
+  }
+}

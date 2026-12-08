@@ -34,4 +34,4 @@ The initial backlog is at [tasks/m1/backlog.md](../../automation/tasks/m1/backlo
 python3 -m unittest discover -s tests -p test_automation.py -v
 ```
 
-Tests simulate executors with temporary Git repositories and worktrees; they cover success awaiting review, empty review, denied permissions and unauthorized reviewer changes. They do not replace a complete real run with authenticated accounts. CI runs these tests in the Python suite. Engine gates must expand to independent structural/visual validation, Unicode and embedded fonts, as specified in [M1](../roadmap/m1-m3.md#m1--fundamentos-e-texto) (Portuguese).
+Tests simulate executors with temporary Git repositories and worktrees; they cover success awaiting review, empty review, denied permissions and unauthorized reviewer changes. They do not replace a complete real run with authenticated accounts. CI runs these tests in the Python suite. Engine gates must expand to independent structural/visual validation, Unicode and embedded fonts, as specified in [M1](roadmap/m1-m3.md#m1--foundations-and-text) (Portuguese).
