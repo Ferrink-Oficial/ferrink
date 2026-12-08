@@ -9,6 +9,7 @@ English is the canonical repository language. User-facing documentation must be 
 | [Worker protocol](en/worker-protocol.md) | Complete | [Complete](worker-protocol.md) | [Complete](es/worker-protocol.md) |
 | [Current usage](en/usage.md) | Complete | [Complete](uso.md) | [Complete](es/usage.md) |
 | [Architecture](en/architecture.md) | Complete | [Complete](architecture.md) | [Complete](es/architecture.md) |
+| [Architecture decisions (ADR 001–005)](en/architecture/001-monorepo.md) | Complete | [Complete](pt-BR/architecture/001-monorepo.md) | [Complete](es/architecture/001-monorepo.md) |
 | [Quality and release](en/quality.md) | Complete | [Complete](quality.md) | [Complete](es/quality.md) |
 | [M1 pipeline](en/m1-pipeline.md) | Complete | [Complete](esteira-m1.md) | [Complete](es/m1-pipeline.md) |
 | Benchmark and roadmap | Pending | Existing pages | Pending |
