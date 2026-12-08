@@ -6,9 +6,24 @@ use crate::layout::ShapedGlyph;
 use crate::options::PageOptions;
 use crate::styles::{Color, TextAlign};
 
-/// A single drawing operation on a PDF page.
+/// A single drawing operation on a PDF page (in PDF bottom-left coordinates).
 #[derive(Debug, Clone, PartialEq)]
 pub enum DrawOp {
+    FillRect {
+        x_pt: f32,
+        y_pt: f32,
+        width_pt: f32,
+        height_pt: f32,
+        color: Color,
+    },
+    StrokeLine {
+        x1_pt: f32,
+        y1_pt: f32,
+        x2_pt: f32,
+        y2_pt: f32,
+        width_pt: f32,
+        color: Color,
+    },
     TextRun {
         x_pt: f32,
         baseline_y_pt: f32,
@@ -43,6 +58,33 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
 
     for page in &paginated.pages {
         let mut ops = Vec::new();
+
+        // Paint order per CSS 2.1 Appendix E: backgrounds, then borders, then text.
+        for fill in &page.fills {
+            if fill.width_pt > 0.0 && fill.height_pt > 0.0 {
+                ops.push(DrawOp::FillRect {
+                    x_pt: fill.x_pt,
+                    y_pt: page.height_pt - fill.y_top_pt - fill.height_pt,
+                    width_pt: fill.width_pt,
+                    height_pt: fill.height_pt,
+                    color: fill.color,
+                });
+            }
+        }
+
+        for stroke in &page.strokes {
+            if stroke.width_pt > 0.0 {
+                ops.push(DrawOp::StrokeLine {
+                    x1_pt: stroke.x1_pt,
+                    y1_pt: page.height_pt - stroke.y1_top_pt,
+                    x2_pt: stroke.x2_pt,
+                    y2_pt: page.height_pt - stroke.y2_top_pt,
+                    width_pt: stroke.width_pt,
+                    color: stroke.color,
+                });
+            }
+        }
+
         for item in &page.lines {
             let align_offset = match item.line.text_align {
                 TextAlign::Left => 0.0,
@@ -72,6 +114,7 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
                 cur_x += run.width_pt;
             }
         }
+
         pages.push(PageDisplayList {
             width_pt: page.width_pt,
             height_pt: page.height_pt,

@@ -31,7 +31,11 @@ pub use options::{
     ResourceResolver,
 };
 pub use parse::ParsedDom;
-pub use styles::{Color, ComputedStyle, LineHeight, StyledDocument, TextAlign, WhiteSpace};
+pub use styles::{
+    BorderCollapse, BorderSide, BorderStyle, BoxSizing, BreakValue, Color, ComputedStyle,
+    Dimension, Display, LengthOrPercent, LineHeight, PageMarginBoxStyle, PageMarginContentPart,
+    PageStyle, StyledDocument, TableLayout, TextAlign, VerticalAlign, WhiteSpace,
+};
 
 /// A rendering engine can keep immutable fonts and other reusable assets
 /// loaded between documents.
@@ -163,7 +167,13 @@ impl Engine {
         )?;
 
         stages_executed.push(PipelineStage::Fragmentation);
-        let paginated = fragment::paginate_document(&layout, &options.limits, &diagnostics)?;
+        let paginated = fragment::paginate_document(
+            &layout,
+            &self.fonts,
+            options.mode,
+            &options.limits,
+            &mut diagnostics,
+        )?;
 
         stages_executed.push(PipelineStage::Drawing);
         let display_list = draw::build_display_list(&paginated, &options.page);

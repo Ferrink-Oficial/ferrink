@@ -46,20 +46,11 @@ pub struct NormalizedDocument {
 const SUPPORTED_HTML_TAGS: &[&str] = &[
     "html", "head", "meta", "title", "style", "body", "p", "div", "h1", "h2", "h3", "h4", "h5",
     "h6", "span", "strong", "b", "em", "i", "code", "pre", "br", "section", "article", "main",
-    "header", "footer",
+    "header", "footer", "table", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "th", "td",
 ];
 
 const KNOWN_UNIMPLEMENTED_HTML_TAGS: &[&str] = &[
-    "table",
     "caption",
-    "colgroup",
-    "col",
-    "thead",
-    "tbody",
-    "tfoot",
-    "tr",
-    "th",
-    "td",
     "img",
     "picture",
     "source",
@@ -275,6 +266,18 @@ fn normalize_children(
                     continue;
                 }
 
+                if tag == "col" {
+                    if in_body {
+                        out_nodes.push(NormalizedNode::Element(build_element(
+                            tag,
+                            attrs,
+                            node.line,
+                            Vec::new(),
+                        )));
+                    }
+                    continue;
+                }
+
                 let mut elem_children = Vec::new();
                 normalize_children(
                     &node.children,
@@ -313,6 +316,24 @@ fn check_attributes(
             "id" | "class" | "style" | "lang" => {}
             "charset" if tag == "meta" => {}
             "http-equiv" | "content" | "name" if tag == "meta" => {}
+            "colspan" | "rowspan" if matches!(tag, "th" | "td") => {
+                if attr.value.trim() != "1" {
+                    diagnostics.push(
+                        Diagnostic::new(
+                            DiagnosticKind::Unsupported,
+                            "unsupported-table-span",
+                            PipelineStage::Normalization,
+                            format!("<{tag} {}>", attr.name),
+                            format!(
+                                "table attribute {}=\"{}\" requires M3/M4 table span support",
+                                attr.name, attr.value
+                            ),
+                        )
+                        .with_location(Some(loc.clone()))
+                        .with_affects_layout(true),
+                    );
+                }
+            }
             "dir" => {
                 if !attr.value.trim().eq_ignore_ascii_case("ltr") {
                     diagnostics.push(

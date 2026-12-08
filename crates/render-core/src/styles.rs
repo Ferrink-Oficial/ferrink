@@ -1,5 +1,5 @@
 //! Stage 3: Safe CSS parsing, standard-ignored vs. unimplemented diagnostics,
-//! cascade specificity, inheritance, and computed styles.
+//! cascade specificity, inheritance, box model, tables, `@page`, and computed styles.
 
 use crate::diagnostics::{
     CompatibilityMode, Diagnostic, DiagnosticKind, ErrorCode, PipelineStage, RenderError,
@@ -7,7 +7,9 @@ use crate::diagnostics::{
 };
 use crate::fonts::{FontStyle, FontWeight};
 use crate::normalize::{NormalizedDocument, NormalizedElement, NormalizedNode};
-use crate::options::{PageOptions, RenderLimits, ResourceError, ResourceResolver};
+use crate::options::{
+    Margins, PageOptions, PageSize, RenderLimits, ResourceError, ResourceResolver,
+};
 
 /// Computed text whitespace behavior.
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
@@ -28,8 +30,206 @@ pub enum TextAlign {
     Right,
 }
 
-/// Computed RGB color in `0.0..=1.0`.
+/// Computed CSS `display` value.
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
+pub enum Display {
+    Block,
+    #[default]
+    Inline,
+    None,
+    Table,
+    TableHeaderGroup,
+    TableRowGroup,
+    TableFooterGroup,
+    TableRow,
+    TableCell,
+    TableColumn,
+    TableColumnGroup,
+}
+
+impl Display {
+    pub fn is_block_like(self) -> bool {
+        matches!(
+            self,
+            Self::Block
+                | Self::Table
+                | Self::TableHeaderGroup
+                | Self::TableRowGroup
+                | Self::TableFooterGroup
+                | Self::TableRow
+                | Self::TableCell
+        )
+    }
+}
+
+/// Computed CSS `box-sizing` value.
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
+pub enum BoxSizing {
+    #[default]
+    ContentBox,
+    BorderBox,
+}
+
+/// Computed CSS width/height dimension.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum Dimension {
+    #[default]
+    Auto,
+    Pt(f32),
+    Percent(f32),
+}
+
+impl Dimension {
+    pub fn resolve(self, containing_pt: f32) -> Option<f32> {
+        match self {
+            Self::Auto => None,
+            Self::Pt(pt) => Some(pt.max(0.0)),
+            Self::Percent(pct) => Some((containing_pt * pct / 100.0).max(0.0)),
+        }
+    }
+}
+
+/// Computed CSS length or percentage (for padding/margin).
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LengthOrPercent {
+    Pt(f32),
+    Percent(f32),
+}
+
+impl Default for LengthOrPercent {
+    fn default() -> Self {
+        Self::Pt(0.0)
+    }
+}
+
+impl LengthOrPercent {
+    pub fn resolve(self, containing_width_pt: f32) -> f32 {
+        match self {
+            Self::Pt(pt) => pt.max(0.0),
+            Self::Percent(pct) => (containing_width_pt * pct / 100.0).max(0.0),
+        }
+    }
+
+    pub fn as_pt_or_zero(self) -> f32 {
+        match self {
+            Self::Pt(pt) => pt.max(0.0),
+            Self::Percent(_) => 0.0,
+        }
+    }
+}
+
+/// Computed CSS `border-*-style` value.
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
+pub enum BorderStyle {
+    #[default]
+    None,
+    Hidden,
+    Solid,
+}
+
+/// Computed CSS border for one box edge.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BorderSide {
+    pub width_pt: f32,
+    pub style: BorderStyle,
+    /// `None` means `currentColor` (computed `color` of the element).
+    pub color: Option<Color>,
+}
+
+impl Default for BorderSide {
+    fn default() -> Self {
+        Self {
+            // CSS initial `border-width` is `medium` (3px = 2.25pt), unused while style is `none`.
+            width_pt: 2.25,
+            style: BorderStyle::None,
+            color: None,
+        }
+    }
+}
+
+impl BorderSide {
+    pub const NONE: Self = Self {
+        width_pt: 2.25,
+        style: BorderStyle::None,
+        color: None,
+    };
+
+    pub fn effective_width_pt(self) -> f32 {
+        match self.style {
+            BorderStyle::None | BorderStyle::Hidden => 0.0,
+            BorderStyle::Solid => self.width_pt.max(0.0),
+        }
+    }
+
+    pub fn effective_color(self, fallback_color: Color) -> Color {
+        self.color.unwrap_or(fallback_color)
+    }
+}
+
+/// Computed CSS `border-collapse` value (inherited).
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
+pub enum BorderCollapse {
+    #[default]
+    Separate,
+    Collapse,
+}
+
+/// Computed CSS `table-layout` value.
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
+pub enum TableLayout {
+    #[default]
+    Auto,
+    Fixed,
+}
+
+/// Computed CSS `vertical-align` value.
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
+pub enum VerticalAlign {
+    #[default]
+    Baseline,
+    Top,
+    Middle,
+    Bottom,
+}
+
+/// Computed CSS `break-after` / `break-inside` value.
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
+pub enum BreakValue {
+    #[default]
+    Auto,
+    Avoid,
+}
+
+/// Content item inside a `@page` margin box (`@bottom-center`, etc.).
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum PageMarginContentPart {
+    Text(String),
+    CounterPage,
+    CounterPages,
+}
+
+/// Computed style and content for one `@page` margin box.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageMarginBoxStyle {
+    pub content: Vec<PageMarginContentPart>,
+    pub style: ComputedStyle,
+}
+
+/// Resolved `@page` rule properties and margin boxes.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PageStyle {
+    pub size: Option<PageSize>,
+    pub margins: Option<Margins>,
+    pub top_left: Option<PageMarginBoxStyle>,
+    pub top_center: Option<PageMarginBoxStyle>,
+    pub top_right: Option<PageMarginBoxStyle>,
+    pub bottom_left: Option<PageMarginBoxStyle>,
+    pub bottom_center: Option<PageMarginBoxStyle>,
+    pub bottom_right: Option<PageMarginBoxStyle>,
+}
+
+/// Computed RGB color in `0.0..=1.0`.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Color {
     pub r: f32,
     pub g: f32,
@@ -41,6 +241,11 @@ impl Color {
         r: 0.0,
         g: 0.0,
         b: 0.0,
+    };
+    pub const WHITE: Self = Self {
+        r: 1.0,
+        g: 1.0,
+        b: 1.0,
     };
 }
 
@@ -73,10 +278,32 @@ pub struct ComputedStyle {
     pub white_space: WhiteSpace,
     pub text_align: TextAlign,
     pub color: Color,
+    pub display: Display,
+    pub box_sizing: BoxSizing,
+    pub width: Dimension,
+    pub height: Dimension,
     pub margin_top_pt: f32,
     pub margin_right_pt: f32,
     pub margin_bottom_pt: f32,
     pub margin_left_pt: f32,
+    pub margin_top: LengthOrPercent,
+    pub margin_right: LengthOrPercent,
+    pub margin_bottom: LengthOrPercent,
+    pub margin_left: LengthOrPercent,
+    pub padding_top: LengthOrPercent,
+    pub padding_right: LengthOrPercent,
+    pub padding_bottom: LengthOrPercent,
+    pub padding_left: LengthOrPercent,
+    pub background_color: Option<Color>,
+    pub border_top: BorderSide,
+    pub border_right: BorderSide,
+    pub border_bottom: BorderSide,
+    pub border_left: BorderSide,
+    pub border_collapse: BorderCollapse,
+    pub table_layout: TableLayout,
+    pub vertical_align: VerticalAlign,
+    pub break_after: BreakValue,
+    pub break_inside: BreakValue,
     pub is_block: bool,
 }
 
@@ -94,15 +321,37 @@ impl ComputedStyle {
             white_space: WhiteSpace::Normal,
             text_align: TextAlign::Left,
             color: Color::BLACK,
+            display: Display::Block,
+            box_sizing: BoxSizing::ContentBox,
+            width: Dimension::Auto,
+            height: Dimension::Auto,
             margin_top_pt: 0.0,
             margin_right_pt: 0.0,
             margin_bottom_pt: 0.0,
             margin_left_pt: 0.0,
+            margin_top: LengthOrPercent::Pt(0.0),
+            margin_right: LengthOrPercent::Pt(0.0),
+            margin_bottom: LengthOrPercent::Pt(0.0),
+            margin_left: LengthOrPercent::Pt(0.0),
+            padding_top: LengthOrPercent::Pt(0.0),
+            padding_right: LengthOrPercent::Pt(0.0),
+            padding_bottom: LengthOrPercent::Pt(0.0),
+            padding_left: LengthOrPercent::Pt(0.0),
+            background_color: None,
+            border_top: BorderSide::NONE,
+            border_right: BorderSide::NONE,
+            border_bottom: BorderSide::NONE,
+            border_left: BorderSide::NONE,
+            border_collapse: BorderCollapse::Separate,
+            table_layout: TableLayout::Auto,
+            vertical_align: VerticalAlign::Baseline,
+            break_after: BreakValue::Auto,
+            break_inside: BreakValue::Auto,
             is_block: true,
         }
     }
 
-    fn inherit_from(parent: &Self, is_block: bool) -> Self {
+    fn inherit_from(parent: &Self, display: Display) -> Self {
         Self {
             font_family: parent.font_family.clone(),
             font_size_pt: parent.font_size_pt,
@@ -112,17 +361,40 @@ impl ComputedStyle {
             white_space: parent.white_space,
             text_align: parent.text_align,
             color: parent.color,
+            display,
+            box_sizing: BoxSizing::ContentBox,
+            width: Dimension::Auto,
+            height: Dimension::Auto,
             margin_top_pt: 0.0,
             margin_right_pt: 0.0,
             margin_bottom_pt: 0.0,
             margin_left_pt: 0.0,
-            is_block,
+            margin_top: LengthOrPercent::Pt(0.0),
+            margin_right: LengthOrPercent::Pt(0.0),
+            margin_bottom: LengthOrPercent::Pt(0.0),
+            margin_left: LengthOrPercent::Pt(0.0),
+            padding_top: LengthOrPercent::Pt(0.0),
+            padding_right: LengthOrPercent::Pt(0.0),
+            padding_bottom: LengthOrPercent::Pt(0.0),
+            padding_left: LengthOrPercent::Pt(0.0),
+            background_color: None,
+            border_top: BorderSide::NONE,
+            border_right: BorderSide::NONE,
+            border_bottom: BorderSide::NONE,
+            border_left: BorderSide::NONE,
+            border_collapse: parent.border_collapse,
+            table_layout: TableLayout::Auto,
+            vertical_align: VerticalAlign::Baseline,
+            break_after: BreakValue::Auto,
+            break_inside: BreakValue::Auto,
+            is_block: display.is_block_like(),
         }
     }
 }
 
 /// Styled DOM node in Stage 3 IR.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum StyledNode {
     Element {
         tag: String,
@@ -138,14 +410,14 @@ pub enum StyledNode {
 pub struct StyledDocument {
     pub title: Option<String>,
     pub lang: Option<String>,
+    pub page_style: PageStyle,
     pub nodes: Vec<StyledNode>,
 }
 
-/// Known standard CSS properties not yet implemented in M1.
+/// Known standard CSS properties not yet implemented in M2.
 /// Any declaration using one of these (even on a non-matching selector) emits
 /// `DiagnosticKind::Unsupported` instead of `IgnoredByStandard`.
 const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
-    "display",
     "position",
     "top",
     "right",
@@ -153,35 +425,16 @@ const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
     "left",
     "float",
     "clear",
-    "width",
     "min-width",
     "max-width",
-    "height",
     "min-height",
     "max-height",
-    "padding",
-    "padding-top",
-    "padding-right",
-    "padding-bottom",
-    "padding-left",
-    "border",
-    "border-top",
-    "border-right",
-    "border-bottom",
-    "border-left",
-    "border-width",
-    "border-style",
-    "border-color",
-    "border-collapse",
     "border-spacing",
     "border-radius",
-    "background",
-    "background-color",
     "background-image",
     "background-position",
     "background-repeat",
     "background-size",
-    "box-sizing",
     "box-shadow",
     "flex",
     "flex-direction",
@@ -199,8 +452,6 @@ const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
     "opacity",
     "transform",
     "visibility",
-    "table-layout",
-    "vertical-align",
     "text-decoration",
     "text-transform",
     "text-indent",
@@ -212,8 +463,6 @@ const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
     "list-style",
     "list-style-type",
     "break-before",
-    "break-after",
-    "break-inside",
     "page-break-before",
     "page-break-after",
     "page-break-inside",
@@ -225,7 +474,6 @@ const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
     "content",
     "counter-reset",
     "counter-increment",
-    "font",
     "font-variant",
 ];
 
@@ -272,6 +520,56 @@ impl SimpleSelector {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+enum FontSizeValue {
+    Pt(f32),
+    Em(f32),
+    Percent(f32),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum LengthSpec {
+    Pt(f32),
+    Em(f32),
+    Percent(f32),
+}
+
+impl LengthSpec {
+    fn resolve_margin(self, font_size_pt: f32) -> LengthOrPercent {
+        match self {
+            Self::Pt(pt) => LengthOrPercent::Pt(pt),
+            Self::Em(em) => LengthOrPercent::Pt((em * font_size_pt).max(0.0)),
+            Self::Percent(pct) => LengthOrPercent::Percent(pct),
+        }
+    }
+
+    fn resolve_padding(self, font_size_pt: f32) -> LengthOrPercent {
+        self.resolve_margin(font_size_pt)
+    }
+
+    fn resolve_dimension(self, font_size_pt: f32) -> Dimension {
+        match self {
+            Self::Pt(pt) => Dimension::Pt(pt),
+            Self::Em(em) => Dimension::Pt((em * font_size_pt).max(0.0)),
+            Self::Percent(pct) => Dimension::Percent(pct),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum DimensionSpec {
+    Auto,
+    Length(LengthSpec),
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BorderSpec {
+    width_pt: Option<f32>,
+    style: Option<BorderStyle>,
+    /// `Some(None)` = `currentColor`; `Some(Some(c))` = explicit color; `None` = unspecified.
+    color: Option<Option<Color>>,
+}
+
 #[derive(Debug, Clone)]
 enum CssPropertyValue {
     FontFamily(Vec<String>),
@@ -279,22 +577,57 @@ enum CssPropertyValue {
     FontWeight(FontWeight),
     FontStyle(FontStyle),
     LineHeight(LineHeight),
+    FontShorthand {
+        style: FontStyle,
+        weight: FontWeight,
+        size: FontSizeValue,
+        line_height: LineHeight,
+        family: Vec<String>,
+    },
     WhiteSpace(WhiteSpace),
     TextAlign(TextAlign),
     Color(Color),
-    MarginTop(f32),
-    MarginRight(f32),
-    MarginBottom(f32),
-    MarginLeft(f32),
-    MarginAll([f32; 4]),
+    Display(Display),
+    BoxSizing(BoxSizing),
+    Width(DimensionSpec),
+    Height(DimensionSpec),
+    MarginTop(LengthSpec),
+    MarginRight(LengthSpec),
+    MarginBottom(LengthSpec),
+    MarginLeft(LengthSpec),
+    MarginAll([LengthSpec; 4]),
+    PaddingTop(LengthSpec),
+    PaddingRight(LengthSpec),
+    PaddingBottom(LengthSpec),
+    PaddingLeft(LengthSpec),
+    PaddingAll([LengthSpec; 4]),
+    BackgroundColor(Option<Color>),
+    BorderAll(BorderSpec),
+    BorderTop(BorderSpec),
+    BorderRight(BorderSpec),
+    BorderBottom(BorderSpec),
+    BorderLeft(BorderSpec),
+    BorderWidth([f32; 4]),
+    BorderStyleAll([BorderStyle; 4]),
+    BorderColorAll([Option<Color>; 4]),
+    BorderTopWidth(f32),
+    BorderRightWidth(f32),
+    BorderBottomWidth(f32),
+    BorderLeftWidth(f32),
+    BorderTopStyle(BorderStyle),
+    BorderRightStyle(BorderStyle),
+    BorderBottomStyle(BorderStyle),
+    BorderLeftStyle(BorderStyle),
+    BorderTopColor(Option<Color>),
+    BorderRightColor(Option<Color>),
+    BorderBottomColor(Option<Color>),
+    BorderLeftColor(Option<Color>),
+    BorderCollapse(BorderCollapse),
+    TableLayout(TableLayout),
+    VerticalAlign(VerticalAlign),
+    BreakAfter(BreakValue),
+    BreakInside(BreakValue),
     DirectionLtr,
-}
-
-#[derive(Debug, Clone, Copy)]
-enum FontSizeValue {
-    Pt(f32),
-    Em(f32),
-    Percent(f32),
 }
 
 #[derive(Debug, Clone)]
@@ -304,7 +637,7 @@ struct ParsedDeclaration {
 }
 
 /// Parses CSS stylesheets and inline styles, diagnoses every declaration, computes
-/// inherited styles, and enforces `CompatibilityMode::Strict`.
+/// inherited styles, resolves `@page`, and enforces `CompatibilityMode::Strict`.
 pub fn resolve_styles(
     doc: &NormalizedDocument,
     page: &PageOptions,
@@ -315,16 +648,19 @@ pub fn resolve_styles(
 ) -> Result<StyledDocument, RenderError> {
     let mut rules = Vec::new();
     let mut order = 0usize;
+    let mut page_style = PageStyle::default();
 
     for sheet in &doc.stylesheets {
         parse_stylesheet(
             &sheet.css,
             sheet.start_line,
             doc.source_label.as_deref(),
+            page,
             limits,
             resolver,
             &mut order,
             &mut rules,
+            &mut page_style,
             diagnostics,
         )?;
     }
@@ -365,6 +701,7 @@ pub fn resolve_styles(
     Ok(StyledDocument {
         title: doc.title.clone(),
         lang: doc.lang.clone(),
+        page_style,
         nodes: styled_nodes,
     })
 }
@@ -382,12 +719,12 @@ fn style_node(
         NormalizedNode::Text(t) => Ok(StyledNode::Text(t.clone())),
         NormalizedNode::LineBreak => Ok(StyledNode::LineBreak),
         NormalizedNode::Element(elem) => {
-            let is_block = is_block_tag(&elem.tag);
-            let mut computed = ComputedStyle::inherit_from(parent_style, is_block);
+            let default_display = default_display_for_tag(&elem.tag);
+            let mut computed = ComputedStyle::inherit_from(parent_style, default_display);
             apply_ua_defaults(&elem.tag, parent_style.font_size_pt, &mut computed);
 
-            type CascadeKey = (bool, (usize, usize, usize), usize);
-            let mut matched: Vec<(CascadeKey, &ParsedDeclaration)> = Vec::new();
+            type CascadeKey = (bool, u8, (usize, usize, usize), usize);
+            let mut cascade: Vec<(CascadeKey, ParsedDeclaration)> = Vec::new();
             for rule in rules {
                 let best_spec = rule
                     .selectors
@@ -397,13 +734,12 @@ fn style_node(
                     .max();
                 if let Some(spec) = best_spec {
                     for decl in &rule.declarations {
-                        matched.push(((decl.important, spec, rule.order), decl));
+                        // Normal author stylesheet (origin=0) < normal inline (origin=1)
+                        // < !important stylesheet (important=true, origin=0)
+                        // < !important inline (important=true, origin=1)
+                        cascade.push(((decl.important, 0, spec, rule.order), decl.clone()));
                     }
                 }
-            }
-            matched.sort_by_key(|(key, _)| *key);
-            for (_, decl) in matched {
-                apply_declaration(&decl.value, parent_style.font_size_pt, &mut computed);
             }
 
             if let Some(inline_css) = &elem.inline_style {
@@ -416,19 +752,38 @@ fn style_node(
                     resolver,
                     diagnostics,
                 )?;
-                let mut normal = Vec::new();
-                let mut important = Vec::new();
-                for d in inline_decls {
-                    if d.important {
-                        important.push(d);
-                    } else {
-                        normal.push(d);
-                    }
-                }
-                for d in normal.into_iter().chain(important) {
-                    apply_declaration(&d.value, parent_style.font_size_pt, &mut computed);
+                for (idx, decl) in inline_decls.into_iter().enumerate() {
+                    cascade.push(((decl.important, 1, (0, 0, 0), idx), decl));
                 }
             }
+
+            cascade.sort_by_key(|(key, _)| *key);
+
+            // Resolve font-size first so `em` units on margins/padding/width/UA defaults
+            // resolve against this element's computed font-size per CSS Values & Units.
+            let mut font_size_override = false;
+            for (_, decl) in &cascade {
+                match &decl.value {
+                    CssPropertyValue::FontSize(fs) => {
+                        computed.font_size_pt = resolve_font_size(*fs, parent_style.font_size_pt);
+                        font_size_override = true;
+                    }
+                    CssPropertyValue::FontShorthand { size, .. } => {
+                        computed.font_size_pt = resolve_font_size(*size, parent_style.font_size_pt);
+                        font_size_override = true;
+                    }
+                    _ => {}
+                }
+            }
+
+            if font_size_override {
+                apply_ua_font_dependent_margins(&elem.tag, &mut computed);
+            }
+
+            for (_, decl) in &cascade {
+                apply_declaration(&decl.value, parent_style.font_size_pt, &mut computed);
+            }
+            computed.is_block = computed.display.is_block_like();
 
             let mut children = Vec::with_capacity(elem.children.len());
             for child in &elem.children {
@@ -452,25 +807,20 @@ fn style_node(
     }
 }
 
-fn is_block_tag(tag: &str) -> bool {
-    matches!(
-        tag,
-        "body"
-            | "p"
-            | "div"
-            | "h1"
-            | "h2"
-            | "h3"
-            | "h4"
-            | "h5"
-            | "h6"
-            | "pre"
-            | "section"
-            | "article"
-            | "main"
-            | "header"
-            | "footer"
-    )
+fn default_display_for_tag(tag: &str) -> Display {
+    match tag {
+        "body" | "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" | "section"
+        | "article" | "main" | "header" | "footer" => Display::Block,
+        "table" => Display::Table,
+        "thead" => Display::TableHeaderGroup,
+        "tbody" => Display::TableRowGroup,
+        "tfoot" => Display::TableFooterGroup,
+        "tr" => Display::TableRow,
+        "th" | "td" => Display::TableCell,
+        "colgroup" => Display::TableColumnGroup,
+        "col" => Display::TableColumn,
+        _ => Display::Inline,
+    }
 }
 
 fn apply_ua_defaults(tag: &str, parent_font_size: f32, style: &mut ComputedStyle) {
@@ -478,25 +828,21 @@ fn apply_ua_defaults(tag: &str, parent_font_size: f32, style: &mut ComputedStyle
         "h1" => {
             style.font_size_pt = parent_font_size * 2.0;
             style.font_weight = FontWeight::BOLD;
-            style.margin_top_pt = 12.0;
-            style.margin_bottom_pt = 8.0;
+            apply_ua_font_dependent_margins(tag, style);
         }
         "h2" => {
             style.font_size_pt = parent_font_size * 1.5;
             style.font_weight = FontWeight::BOLD;
-            style.margin_top_pt = 10.0;
-            style.margin_bottom_pt = 6.0;
+            apply_ua_font_dependent_margins(tag, style);
         }
         "h3" => {
             style.font_size_pt = parent_font_size * 1.17;
             style.font_weight = FontWeight::BOLD;
-            style.margin_top_pt = 8.0;
-            style.margin_bottom_pt = 5.0;
+            apply_ua_font_dependent_margins(tag, style);
         }
         "h4" => {
             style.font_weight = FontWeight::BOLD;
-            style.margin_top_pt = 6.0;
-            style.margin_bottom_pt = 4.0;
+            set_uniform_vertical_margin(style, 6.0, 4.0);
         }
         "h5" => {
             style.font_size_pt = parent_font_size * 0.83;
@@ -507,8 +853,7 @@ fn apply_ua_defaults(tag: &str, parent_font_size: f32, style: &mut ComputedStyle
             style.font_weight = FontWeight::BOLD;
         }
         "p" => {
-            style.margin_top_pt = 0.0;
-            style.margin_bottom_pt = 8.0;
+            apply_ua_font_dependent_margins(tag, style);
         }
         "strong" | "b" => {
             style.font_weight = FontWeight::BOLD;
@@ -522,41 +867,203 @@ fn apply_ua_defaults(tag: &str, parent_font_size: f32, style: &mut ComputedStyle
         "pre" => {
             style.font_family = vec!["monospace".to_string()];
             style.white_space = WhiteSpace::Pre;
-            style.margin_top_pt = 6.0;
-            style.margin_bottom_pt = 6.0;
+            set_uniform_vertical_margin(style, 6.0, 6.0);
+        }
+        "th" => {
+            style.font_weight = FontWeight::BOLD;
+            style.text_align = TextAlign::Center;
+            style.vertical_align = VerticalAlign::Middle;
+        }
+        "td" => {
+            style.vertical_align = VerticalAlign::Middle;
         }
         _ => {}
     }
 }
 
+fn apply_ua_font_dependent_margins(tag: &str, style: &mut ComputedStyle) {
+    match tag {
+        "h1" => {
+            let m = style.font_size_pt * 0.67;
+            set_uniform_vertical_margin(style, m, m);
+        }
+        "h2" => {
+            let m = style.font_size_pt * 0.83;
+            set_uniform_vertical_margin(style, m, m);
+        }
+        "h3" => {
+            let m = style.font_size_pt * 1.0;
+            set_uniform_vertical_margin(style, m, m);
+        }
+        "p" => {
+            let m = style.font_size_pt * 1.0;
+            set_uniform_vertical_margin(style, m, m);
+        }
+        _ => {}
+    }
+}
+
+fn set_uniform_vertical_margin(style: &mut ComputedStyle, top: f32, bottom: f32) {
+    style.margin_top_pt = top;
+    style.margin_bottom_pt = bottom;
+    style.margin_top = LengthOrPercent::Pt(top);
+    style.margin_bottom = LengthOrPercent::Pt(bottom);
+}
+
+fn resolve_font_size(fs: FontSizeValue, parent_font_size: f32) -> f32 {
+    match fs {
+        FontSizeValue::Pt(pt) => pt,
+        FontSizeValue::Em(em) => (parent_font_size * em).max(1.0),
+        FontSizeValue::Percent(pct) => (parent_font_size * pct / 100.0).max(1.0),
+    }
+}
+
 fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mut ComputedStyle) {
+    let elem_font_size = style.font_size_pt;
     match value {
         CssPropertyValue::FontFamily(fams) => style.font_family = fams.clone(),
         CssPropertyValue::FontSize(fs) => {
-            style.font_size_pt = match *fs {
-                FontSizeValue::Pt(pt) => pt,
-                FontSizeValue::Em(em) => (parent_font_size * em).max(1.0),
-                FontSizeValue::Percent(pct) => (parent_font_size * pct / 100.0).max(1.0),
-            };
+            style.font_size_pt = resolve_font_size(*fs, parent_font_size);
         }
         CssPropertyValue::FontWeight(w) => style.font_weight = *w,
         CssPropertyValue::FontStyle(s) => style.font_style = *s,
         CssPropertyValue::LineHeight(lh) => style.line_height = *lh,
+        CssPropertyValue::FontShorthand {
+            style: fs,
+            weight,
+            size,
+            line_height,
+            family,
+        } => {
+            style.font_style = *fs;
+            style.font_weight = *weight;
+            style.font_size_pt = resolve_font_size(*size, parent_font_size);
+            style.line_height = *line_height;
+            style.font_family = family.clone();
+        }
         CssPropertyValue::WhiteSpace(ws) => style.white_space = *ws,
         CssPropertyValue::TextAlign(ta) => style.text_align = *ta,
         CssPropertyValue::Color(c) => style.color = *c,
-        CssPropertyValue::MarginTop(m) => style.margin_top_pt = *m,
-        CssPropertyValue::MarginRight(m) => style.margin_right_pt = *m,
-        CssPropertyValue::MarginBottom(m) => style.margin_bottom_pt = *m,
-        CssPropertyValue::MarginLeft(m) => style.margin_left_pt = *m,
-        CssPropertyValue::MarginAll([t, r, b, l]) => {
-            style.margin_top_pt = *t;
-            style.margin_right_pt = *r;
-            style.margin_bottom_pt = *b;
-            style.margin_left_pt = *l;
+        CssPropertyValue::Display(d) => {
+            style.display = *d;
+            style.is_block = d.is_block_like();
         }
+        CssPropertyValue::BoxSizing(bs) => style.box_sizing = *bs,
+        CssPropertyValue::Width(dim) => {
+            style.width = match *dim {
+                DimensionSpec::Auto => Dimension::Auto,
+                DimensionSpec::Length(ls) => ls.resolve_dimension(elem_font_size),
+            };
+        }
+        CssPropertyValue::Height(dim) => {
+            style.height = match *dim {
+                DimensionSpec::Auto => Dimension::Auto,
+                DimensionSpec::Length(ls) => ls.resolve_dimension(elem_font_size),
+            };
+        }
+        CssPropertyValue::MarginTop(m) => {
+            let resolved = m.resolve_margin(elem_font_size);
+            style.margin_top = resolved;
+            style.margin_top_pt = resolved.as_pt_or_zero();
+        }
+        CssPropertyValue::MarginRight(m) => {
+            let resolved = m.resolve_margin(elem_font_size);
+            style.margin_right = resolved;
+            style.margin_right_pt = resolved.as_pt_or_zero();
+        }
+        CssPropertyValue::MarginBottom(m) => {
+            let resolved = m.resolve_margin(elem_font_size);
+            style.margin_bottom = resolved;
+            style.margin_bottom_pt = resolved.as_pt_or_zero();
+        }
+        CssPropertyValue::MarginLeft(m) => {
+            let resolved = m.resolve_margin(elem_font_size);
+            style.margin_left = resolved;
+            style.margin_left_pt = resolved.as_pt_or_zero();
+        }
+        CssPropertyValue::MarginAll([t, r, b, l]) => {
+            let rt = t.resolve_margin(elem_font_size);
+            let rr = r.resolve_margin(elem_font_size);
+            let rb = b.resolve_margin(elem_font_size);
+            let rl = l.resolve_margin(elem_font_size);
+            style.margin_top = rt;
+            style.margin_right = rr;
+            style.margin_bottom = rb;
+            style.margin_left = rl;
+            style.margin_top_pt = rt.as_pt_or_zero();
+            style.margin_right_pt = rr.as_pt_or_zero();
+            style.margin_bottom_pt = rb.as_pt_or_zero();
+            style.margin_left_pt = rl.as_pt_or_zero();
+        }
+        CssPropertyValue::PaddingTop(p) => style.padding_top = p.resolve_padding(elem_font_size),
+        CssPropertyValue::PaddingRight(p) => {
+            style.padding_right = p.resolve_padding(elem_font_size);
+        }
+        CssPropertyValue::PaddingBottom(p) => {
+            style.padding_bottom = p.resolve_padding(elem_font_size);
+        }
+        CssPropertyValue::PaddingLeft(p) => style.padding_left = p.resolve_padding(elem_font_size),
+        CssPropertyValue::PaddingAll([t, r, b, l]) => {
+            style.padding_top = t.resolve_padding(elem_font_size);
+            style.padding_right = r.resolve_padding(elem_font_size);
+            style.padding_bottom = b.resolve_padding(elem_font_size);
+            style.padding_left = l.resolve_padding(elem_font_size);
+        }
+        CssPropertyValue::BackgroundColor(bg) => style.background_color = *bg,
+        CssPropertyValue::BorderAll(spec) => {
+            apply_border_spec(&mut style.border_top, *spec);
+            apply_border_spec(&mut style.border_right, *spec);
+            apply_border_spec(&mut style.border_bottom, *spec);
+            apply_border_spec(&mut style.border_left, *spec);
+        }
+        CssPropertyValue::BorderTop(spec) => apply_border_spec(&mut style.border_top, *spec),
+        CssPropertyValue::BorderRight(spec) => apply_border_spec(&mut style.border_right, *spec),
+        CssPropertyValue::BorderBottom(spec) => apply_border_spec(&mut style.border_bottom, *spec),
+        CssPropertyValue::BorderLeft(spec) => apply_border_spec(&mut style.border_left, *spec),
+        CssPropertyValue::BorderWidth([t, r, b, l]) => {
+            style.border_top.width_pt = *t;
+            style.border_right.width_pt = *r;
+            style.border_bottom.width_pt = *b;
+            style.border_left.width_pt = *l;
+        }
+        CssPropertyValue::BorderStyleAll([t, r, b, l]) => {
+            style.border_top.style = *t;
+            style.border_right.style = *r;
+            style.border_bottom.style = *b;
+            style.border_left.style = *l;
+        }
+        CssPropertyValue::BorderColorAll([t, r, b, l]) => {
+            style.border_top.color = *t;
+            style.border_right.color = *r;
+            style.border_bottom.color = *b;
+            style.border_left.color = *l;
+        }
+        CssPropertyValue::BorderTopWidth(w) => style.border_top.width_pt = *w,
+        CssPropertyValue::BorderRightWidth(w) => style.border_right.width_pt = *w,
+        CssPropertyValue::BorderBottomWidth(w) => style.border_bottom.width_pt = *w,
+        CssPropertyValue::BorderLeftWidth(w) => style.border_left.width_pt = *w,
+        CssPropertyValue::BorderTopStyle(s) => style.border_top.style = *s,
+        CssPropertyValue::BorderRightStyle(s) => style.border_right.style = *s,
+        CssPropertyValue::BorderBottomStyle(s) => style.border_bottom.style = *s,
+        CssPropertyValue::BorderLeftStyle(s) => style.border_left.style = *s,
+        CssPropertyValue::BorderTopColor(c) => style.border_top.color = *c,
+        CssPropertyValue::BorderRightColor(c) => style.border_right.color = *c,
+        CssPropertyValue::BorderBottomColor(c) => style.border_bottom.color = *c,
+        CssPropertyValue::BorderLeftColor(c) => style.border_left.color = *c,
+        CssPropertyValue::BorderCollapse(bc) => style.border_collapse = *bc,
+        CssPropertyValue::TableLayout(tl) => style.table_layout = *tl,
+        CssPropertyValue::VerticalAlign(va) => style.vertical_align = *va,
+        CssPropertyValue::BreakAfter(b) => style.break_after = *b,
+        CssPropertyValue::BreakInside(b) => style.break_inside = *b,
         CssPropertyValue::DirectionLtr => {}
     }
+}
+
+fn apply_border_spec(side: &mut BorderSide, spec: BorderSpec) {
+    // Border shorthand resets omitted subproperties to their CSS initial values (`medium`, `none`, `currentColor`).
+    side.width_pt = spec.width_pt.unwrap_or(2.25);
+    side.style = spec.style.unwrap_or(BorderStyle::None);
+    side.color = spec.color.unwrap_or(None);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -564,10 +1071,12 @@ fn parse_stylesheet(
     css: &str,
     base_line: usize,
     source_label: Option<&str>,
+    page_opts: &PageOptions,
     limits: &RenderLimits,
     resolver: &dyn ResourceResolver,
     order: &mut usize,
     out_rules: &mut Vec<CssRule>,
+    page_style: &mut PageStyle,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<(), RenderError> {
     let cleaned = strip_css_comments(css);
@@ -607,7 +1116,8 @@ fn parse_stylesheet(
             }
             let stmt = cleaned[start..i].trim();
             let loc = make_location(at_line, at_col, source_label);
-            if stmt.to_ascii_lowercase().starts_with("@import")
+            let lower_stmt = stmt.to_ascii_lowercase();
+            if lower_stmt.starts_with("@import")
                 && let Some(uri) = extract_url_or_string(stmt)
                 && let Err(ResourceError::Denied(msg)) =
                     resolver.resolve(&uri, limits.max_resource_bytes)
@@ -634,13 +1144,27 @@ fn parse_stylesheet(
                 .split(|c: char| c.is_ascii_whitespace() || c == '{' || c == ';')
                 .next()
                 .unwrap_or("@rule");
+            if at_name.eq_ignore_ascii_case("@page") {
+                parse_page_at_rule(
+                    stmt,
+                    at_line,
+                    at_col,
+                    source_label,
+                    page_opts,
+                    limits,
+                    resolver,
+                    page_style,
+                    diagnostics,
+                )?;
+                continue;
+            }
             diagnostics.push(
                 Diagnostic::new(
                     DiagnosticKind::Unsupported,
                     "unsupported-css-at-rule",
                     PipelineStage::Styles,
                     at_name,
-                    format!("CSS at-rule {at_name} is not supported in M1"),
+                    format!("CSS at-rule {at_name} is not supported in M2"),
                 )
                 .with_location(Some(loc))
                 .with_affects_layout(true),
@@ -725,6 +1249,423 @@ fn parse_stylesheet(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
+fn parse_page_at_rule(
+    stmt: &str,
+    base_line: usize,
+    base_col: usize,
+    source_label: Option<&str>,
+    page_opts: &PageOptions,
+    limits: &RenderLimits,
+    resolver: &dyn ResourceResolver,
+    page_style: &mut PageStyle,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<(), RenderError> {
+    let loc = make_location(base_line, base_col, source_label);
+    let Some(open_brace) = stmt.find('{') else {
+        diagnostics.push(
+            Diagnostic::new(
+                DiagnosticKind::IgnoredByStandard,
+                "css-syntax-ignored",
+                PipelineStage::Styles,
+                "@page",
+                "malformed @page rule without block ignored",
+            )
+            .with_location(Some(loc))
+            .with_affects_layout(false),
+        );
+        return Ok(());
+    };
+    let prelude = stmt["@page".len()..open_brace].trim();
+    if !prelude.is_empty() {
+        diagnostics.push(
+            Diagnostic::new(
+                DiagnosticKind::Unsupported,
+                "unsupported-css-page-selector",
+                PipelineStage::Styles,
+                "@page",
+                format!("@page selector '{prelude}' is outside M2 scope"),
+            )
+            .with_location(Some(loc))
+            .with_affects_layout(true),
+        );
+        return Ok(());
+    }
+    let body = stmt[open_brace + 1..]
+        .strip_suffix('}')
+        .unwrap_or(&stmt[open_brace + 1..]);
+
+    let mut page_decls_text = String::new();
+    let mut margin_boxes: Vec<(String, String, usize)> = Vec::new();
+    let bytes = body.as_bytes();
+    let mut i = 0usize;
+    let mut cur_line = base_line;
+    while i < bytes.len() {
+        if bytes[i] == b'@' {
+            let box_line = cur_line;
+            let start = i;
+            let mut depth = 0usize;
+            while i < bytes.len() {
+                if bytes[i] == b'\n' {
+                    cur_line += 1;
+                }
+                let b = bytes[i];
+                i += 1;
+                if b == b'{' {
+                    depth += 1;
+                } else if b == b'}' && depth <= 1 {
+                    break;
+                } else if b == b'}' {
+                    depth -= 1;
+                }
+            }
+            let sub = body[start..i].trim();
+            if let Some(sub_open) = sub.find('{') {
+                let name = sub[..sub_open].trim().to_ascii_lowercase();
+                let inner = sub[sub_open + 1..]
+                    .strip_suffix('}')
+                    .unwrap_or(&sub[sub_open + 1..]);
+                margin_boxes.push((name, inner.to_string(), box_line));
+            }
+            continue;
+        }
+        let ch = body[i..].chars().next().unwrap();
+        if ch == '\n' {
+            cur_line += 1;
+        }
+        page_decls_text.push(ch);
+        i += ch.len_utf8();
+    }
+
+    let mut page_box_style = ComputedStyle::root_default(page_opts);
+    // @page default line-height matches normal CSS unless overridden
+    for raw_decl in page_decls_text.split(';') {
+        let trimmed = raw_decl.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Some((raw_prop, raw_val)) = trimmed.split_once(':') else {
+            diagnostics.push(
+                Diagnostic::new(
+                    DiagnosticKind::IgnoredByStandard,
+                    "css-syntax-ignored",
+                    PipelineStage::Styles,
+                    trimmed,
+                    format!("malformed @page declaration '{trimmed}' ignored by standard"),
+                )
+                .with_location(Some(make_location(base_line, base_col, source_label)))
+                .with_affects_layout(false),
+            );
+            continue;
+        };
+        let prop = raw_prop.trim().to_ascii_lowercase();
+        let val = raw_val
+            .trim()
+            .strip_suffix("!important")
+            .map(str::trim)
+            .unwrap_or(raw_val.trim());
+        match prop.as_str() {
+            "size" => match parse_page_size(val) {
+                Some(sz) => page_style.size = Some(sz),
+                None => diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::IgnoredByStandard,
+                        "css-invalid-value",
+                        PipelineStage::Styles,
+                        "size",
+                        format!("invalid @page size '{val}' ignored"),
+                    )
+                    .with_location(Some(make_location(base_line, base_col, source_label)))
+                    .with_affects_layout(false),
+                ),
+            },
+            _ => {
+                if val.to_ascii_lowercase().contains("url(")
+                    && let Some(uri) = extract_url_or_string(val)
+                    && let Err(ResourceError::Denied(msg)) =
+                        resolver.resolve(&uri, limits.max_resource_bytes)
+                {
+                    return Err(RenderError::new(
+                        ErrorCode::ResourceDenied,
+                        PipelineStage::Styles,
+                        msg,
+                        diagnostics.clone(),
+                    ));
+                }
+                match parse_supported_property(&prop, val) {
+                    PropertyParse::Supported(decl_val) => {
+                        apply_declaration(
+                            &decl_val,
+                            page_opts.default_font_size_pt,
+                            &mut page_box_style,
+                        );
+                        if matches!(
+                            prop.as_str(),
+                            "margin"
+                                | "margin-top"
+                                | "margin-right"
+                                | "margin-bottom"
+                                | "margin-left"
+                        ) {
+                            page_style.margins = Some(Margins {
+                                top: page_box_style.margin_top_pt,
+                                right: page_box_style.margin_right_pt,
+                                bottom: page_box_style.margin_bottom_pt,
+                                left: page_box_style.margin_left_pt,
+                            });
+                        }
+                    }
+                    PropertyParse::UnsupportedFeature(msg) => {
+                        diagnostics.push(
+                            Diagnostic::new(
+                                DiagnosticKind::Unsupported,
+                                "unsupported-css-value",
+                                PipelineStage::Styles,
+                                &prop,
+                                msg,
+                            )
+                            .with_location(Some(make_location(base_line, base_col, source_label)))
+                            .with_affects_layout(true),
+                        );
+                    }
+                    PropertyParse::InvalidValue => {
+                        diagnostics.push(
+                            Diagnostic::new(
+                                DiagnosticKind::IgnoredByStandard,
+                                "css-invalid-value",
+                                PipelineStage::Styles,
+                                &prop,
+                                format!("invalid @page value '{val}' for '{prop}' ignored"),
+                            )
+                            .with_location(Some(make_location(base_line, base_col, source_label)))
+                            .with_affects_layout(false),
+                        );
+                    }
+                    PropertyParse::NotSupportedProp => {
+                        if KNOWN_UNIMPLEMENTED_CSS_PROPERTIES.contains(&prop.as_str()) {
+                            diagnostics.push(
+                                Diagnostic::new(
+                                    DiagnosticKind::Unsupported,
+                                    "unsupported-css-property",
+                                    PipelineStage::Styles,
+                                    &prop,
+                                    format!("CSS property '{prop}' is not implemented in @page"),
+                                )
+                                .with_location(Some(make_location(
+                                    base_line,
+                                    base_col,
+                                    source_label,
+                                )))
+                                .with_affects_layout(true),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for (box_name, box_body, box_line) in margin_boxes {
+        let mut style = page_box_style.clone();
+        style.text_align = match box_name.as_str() {
+            "@top-left" | "@bottom-left" => TextAlign::Left,
+            "@top-center" | "@bottom-center" => TextAlign::Center,
+            "@top-right" | "@bottom-right" => TextAlign::Right,
+            other => {
+                diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::Unsupported,
+                        "unsupported-css-page-margin-box",
+                        PipelineStage::Styles,
+                        other,
+                        format!("@page margin box {other} is outside M2 scope"),
+                    )
+                    .with_location(Some(make_location(box_line, 1, source_label)))
+                    .with_affects_layout(true),
+                );
+                continue;
+            }
+        };
+        let mut content = Vec::new();
+        for raw_decl in box_body.split(';') {
+            let trimmed = raw_decl.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let Some((raw_prop, raw_val)) = trimmed.split_once(':') else {
+                continue;
+            };
+            let prop = raw_prop.trim().to_ascii_lowercase();
+            let val = raw_val
+                .trim()
+                .strip_suffix("!important")
+                .map(str::trim)
+                .unwrap_or(raw_val.trim());
+            if prop == "content" {
+                match parse_margin_box_content(val) {
+                    Ok(parts) => content = parts,
+                    Err(msg) => diagnostics.push(
+                        Diagnostic::new(
+                            DiagnosticKind::Unsupported,
+                            "unsupported-css-content",
+                            PipelineStage::Styles,
+                            "content",
+                            msg,
+                        )
+                        .with_location(Some(make_location(box_line, 1, source_label)))
+                        .with_affects_layout(true),
+                    ),
+                }
+            } else {
+                match parse_supported_property(&prop, val) {
+                    PropertyParse::Supported(v) => {
+                        apply_declaration(&v, page_box_style.font_size_pt, &mut style);
+                    }
+                    PropertyParse::UnsupportedFeature(msg) => diagnostics.push(
+                        Diagnostic::new(
+                            DiagnosticKind::Unsupported,
+                            "unsupported-css-value",
+                            PipelineStage::Styles,
+                            &prop,
+                            msg,
+                        )
+                        .with_location(Some(make_location(box_line, 1, source_label)))
+                        .with_affects_layout(true),
+                    ),
+                    PropertyParse::InvalidValue => diagnostics.push(
+                        Diagnostic::new(
+                            DiagnosticKind::IgnoredByStandard,
+                            "css-invalid-value",
+                            PipelineStage::Styles,
+                            &prop,
+                            format!("invalid value '{val}' for '{prop}' in {box_name}"),
+                        )
+                        .with_location(Some(make_location(box_line, 1, source_label)))
+                        .with_affects_layout(false),
+                    ),
+                    PropertyParse::NotSupportedProp => {
+                        if KNOWN_UNIMPLEMENTED_CSS_PROPERTIES.contains(&prop.as_str()) {
+                            diagnostics.push(
+                                Diagnostic::new(
+                                    DiagnosticKind::Unsupported,
+                                    "unsupported-css-property",
+                                    PipelineStage::Styles,
+                                    &prop,
+                                    format!(
+                                        "CSS property '{prop}' is not implemented in {box_name}"
+                                    ),
+                                )
+                                .with_location(Some(make_location(box_line, 1, source_label)))
+                                .with_affects_layout(true),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        let box_style = PageMarginBoxStyle { content, style };
+        match box_name.as_str() {
+            "@top-left" => page_style.top_left = Some(box_style),
+            "@top-center" => page_style.top_center = Some(box_style),
+            "@top-right" => page_style.top_right = Some(box_style),
+            "@bottom-left" => page_style.bottom_left = Some(box_style),
+            "@bottom-center" => page_style.bottom_center = Some(box_style),
+            "@bottom-right" => page_style.bottom_right = Some(box_style),
+            _ => {}
+        }
+    }
+
+    Ok(())
+}
+
+fn parse_page_size(val: &str) -> Option<PageSize> {
+    let tokens: Vec<String> = val
+        .split_whitespace()
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
+    match tokens.as_slice() {
+        [name] => named_page_size(name),
+        [name, orient] if orient == "portrait" => named_page_size(name),
+        [name, orient] if orient == "landscape" => {
+            named_page_size(name).map(|s| PageSize::custom(s.height_pt, s.width_pt))
+        }
+        [w, h] => {
+            let w_pt = parse_positive_length_pt(w)?;
+            let h_pt = parse_positive_length_pt(h)?;
+            Some(PageSize::custom(w_pt, h_pt))
+        }
+        _ => None,
+    }
+}
+
+fn named_page_size(name: &str) -> Option<PageSize> {
+    match name {
+        // Exact ISO 216 A4 in points (210mm x 297mm * 72 / 25.4) matching WeasyPrint.
+        "a4" => Some(PageSize::custom(210.0 * 72.0 / 25.4, 297.0 * 72.0 / 25.4)),
+        "letter" => Some(PageSize::LETTER),
+        _ => None,
+    }
+}
+
+fn parse_margin_box_content(val: &str) -> Result<Vec<PageMarginContentPart>, String> {
+    let trimmed = val.trim();
+    if trimmed == "none" || trimmed == "normal" {
+        return Ok(Vec::new());
+    }
+    let mut parts = Vec::new();
+    let bytes = trimmed.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let quote = bytes[i];
+            i += 1;
+            let start = i;
+            while i < bytes.len() && bytes[i] != quote {
+                if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            if i >= bytes.len() {
+                return Err(format!("unterminated string in content: {val}"));
+            }
+            let text = trimmed[start..i].to_string();
+            i += 1;
+            parts.push(PageMarginContentPart::Text(text));
+        } else {
+            let start = i;
+            while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+                if bytes[i] == b'(' {
+                    while i < bytes.len() && bytes[i] != b')' {
+                        i += 1;
+                    }
+                    if i < bytes.len() {
+                        i += 1;
+                    }
+                    break;
+                }
+                i += 1;
+            }
+            let tok = trimmed[start..i].trim().to_ascii_lowercase();
+            if tok == "counter(page)" {
+                parts.push(PageMarginContentPart::CounterPage);
+            } else if tok == "counter(pages)" {
+                parts.push(PageMarginContentPart::CounterPages);
+            } else {
+                return Err(format!("unsupported CSS content token '{tok}'"));
+            }
+        }
+    }
+    Ok(parts)
+}
+
 fn parse_selector_list(
     text: &str,
     loc: SourceLocation,
@@ -745,7 +1686,7 @@ fn parse_selector_list(
                     "unsupported-css-selector",
                     PipelineStage::Styles,
                     part,
-                    format!("CSS selector '{part}' is not supported in M1"),
+                    format!("CSS selector '{part}' is not supported in M2"),
                 )
                 .with_location(Some(loc.clone()))
                 .with_affects_layout(true),
@@ -956,7 +1897,7 @@ fn parse_declaration_block(
                             "unsupported-css-property",
                             PipelineStage::Styles,
                             &prop,
-                            format!("CSS property '{prop}' is valid but not yet implemented in M1"),
+                            format!("CSS property '{prop}' is valid but not yet implemented in M2"),
                         )
                         .with_location(Some(loc))
                         .with_affects_layout(true),
@@ -993,43 +1934,12 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
         return PropertyParse::InvalidValue;
     }
     match prop {
-        "font-family" => {
-            let fams: Vec<String> = val
-                .split(',')
-                .map(|s| s.trim().trim_matches(|c| c == '\'' || c == '"').to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            if fams.is_empty() {
-                PropertyParse::InvalidValue
-            } else {
-                PropertyParse::Supported(CssPropertyValue::FontFamily(fams))
-            }
-        }
-        "font-size" => {
-            let lower = val.to_ascii_lowercase();
-            if let Some(pct) = lower
-                .strip_suffix('%')
-                .and_then(|n| n.trim().parse::<f32>().ok())
-                && pct > 0.0
-            {
-                return PropertyParse::Supported(CssPropertyValue::FontSize(
-                    FontSizeValue::Percent(pct),
-                ));
-            }
-            if let Some(em) = lower
-                .strip_suffix("em")
-                .and_then(|n| n.trim().parse::<f32>().ok())
-                && em > 0.0
-            {
-                return PropertyParse::Supported(CssPropertyValue::FontSize(FontSizeValue::Em(em)));
-            }
-            match parse_positive_length_pt(&lower) {
-                Some(pt) if pt > 0.0 => {
-                    PropertyParse::Supported(CssPropertyValue::FontSize(FontSizeValue::Pt(pt)))
-                }
-                _ => PropertyParse::InvalidValue,
-            }
-        }
+        "font-family" => parse_font_family(val)
+            .map(|f| PropertyParse::Supported(CssPropertyValue::FontFamily(f)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "font-size" => parse_font_size(val)
+            .map(|s| PropertyParse::Supported(CssPropertyValue::FontSize(s)))
+            .unwrap_or(PropertyParse::InvalidValue),
         "font-weight" => match val.to_ascii_lowercase().as_str() {
             "normal" => PropertyParse::Supported(CssPropertyValue::FontWeight(FontWeight::NORMAL)),
             "bold" => PropertyParse::Supported(CssPropertyValue::FontWeight(FontWeight::BOLD)),
@@ -1046,27 +1956,10 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
             "oblique" => PropertyParse::Supported(CssPropertyValue::FontStyle(FontStyle::Oblique)),
             _ => PropertyParse::InvalidValue,
         },
-        "line-height" => {
-            let lower = val.to_ascii_lowercase();
-            if lower == "normal" {
-                return PropertyParse::Supported(CssPropertyValue::LineHeight(LineHeight::Normal));
-            }
-            if let Ok(num) = lower.parse::<f32>()
-                && num > 0.0
-            {
-                return PropertyParse::Supported(CssPropertyValue::LineHeight(
-                    LineHeight::Multiplier(num),
-                ));
-            }
-            if let Some(pt) = parse_positive_length_pt(&lower)
-                && pt > 0.0
-            {
-                return PropertyParse::Supported(CssPropertyValue::LineHeight(
-                    LineHeight::LengthPt(pt),
-                ));
-            }
-            PropertyParse::InvalidValue
-        }
+        "line-height" => parse_line_height(val)
+            .map(|lh| PropertyParse::Supported(CssPropertyValue::LineHeight(lh)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "font" => parse_font_shorthand(val),
         "white-space" => match val.to_ascii_lowercase().as_str() {
             "normal" => PropertyParse::Supported(CssPropertyValue::WhiteSpace(WhiteSpace::Normal)),
             "pre" => PropertyParse::Supported(CssPropertyValue::WhiteSpace(WhiteSpace::Pre)),
@@ -1085,7 +1978,7 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
                 PropertyParse::Supported(CssPropertyValue::TextAlign(TextAlign::Right))
             }
             "justify" => PropertyParse::UnsupportedFeature(
-                "text-align: justify is not supported in M1".to_string(),
+                "text-align: justify is not supported in M2".to_string(),
             ),
             _ => PropertyParse::InvalidValue,
         },
@@ -1093,43 +1986,171 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
             Some(c) => PropertyParse::Supported(CssPropertyValue::Color(c)),
             None => PropertyParse::InvalidValue,
         },
-        "margin-top" => match parse_nonneg_length_pt(&val.to_ascii_lowercase()) {
-            Some(pt) => PropertyParse::Supported(CssPropertyValue::MarginTop(pt)),
-            None => PropertyParse::InvalidValue,
-        },
-        "margin-right" => match parse_nonneg_length_pt(&val.to_ascii_lowercase()) {
-            Some(pt) => PropertyParse::Supported(CssPropertyValue::MarginRight(pt)),
-            None => PropertyParse::InvalidValue,
-        },
-        "margin-bottom" => match parse_nonneg_length_pt(&val.to_ascii_lowercase()) {
-            Some(pt) => PropertyParse::Supported(CssPropertyValue::MarginBottom(pt)),
-            None => PropertyParse::InvalidValue,
-        },
-        "margin-left" => match parse_nonneg_length_pt(&val.to_ascii_lowercase()) {
-            Some(pt) => PropertyParse::Supported(CssPropertyValue::MarginLeft(pt)),
-            None => PropertyParse::InvalidValue,
-        },
-        "margin" => {
-            let parts: Option<Vec<f32>> = val
-                .split_whitespace()
-                .map(|p| parse_nonneg_length_pt(&p.to_ascii_lowercase()))
-                .collect();
-            match parts.as_deref() {
-                Some([a]) => {
-                    PropertyParse::Supported(CssPropertyValue::MarginAll([*a, *a, *a, *a]))
-                }
-                Some([v, h]) => {
-                    PropertyParse::Supported(CssPropertyValue::MarginAll([*v, *h, *v, *h]))
-                }
-                Some([t, h, b]) => {
-                    PropertyParse::Supported(CssPropertyValue::MarginAll([*t, *h, *b, *h]))
-                }
-                Some([t, r, b, l]) => {
-                    PropertyParse::Supported(CssPropertyValue::MarginAll([*t, *r, *b, *l]))
-                }
-                _ => PropertyParse::InvalidValue,
+        "display" => match val.to_ascii_lowercase().as_str() {
+            "block" => PropertyParse::Supported(CssPropertyValue::Display(Display::Block)),
+            "inline" => PropertyParse::Supported(CssPropertyValue::Display(Display::Inline)),
+            "none" => PropertyParse::Supported(CssPropertyValue::Display(Display::None)),
+            "table" => PropertyParse::Supported(CssPropertyValue::Display(Display::Table)),
+            "table-header-group" => {
+                PropertyParse::Supported(CssPropertyValue::Display(Display::TableHeaderGroup))
             }
-        }
+            "table-row-group" => {
+                PropertyParse::Supported(CssPropertyValue::Display(Display::TableRowGroup))
+            }
+            "table-footer-group" => {
+                PropertyParse::Supported(CssPropertyValue::Display(Display::TableFooterGroup))
+            }
+            "table-row" => PropertyParse::Supported(CssPropertyValue::Display(Display::TableRow)),
+            "table-cell" => PropertyParse::Supported(CssPropertyValue::Display(Display::TableCell)),
+            "table-column" => {
+                PropertyParse::Supported(CssPropertyValue::Display(Display::TableColumn))
+            }
+            "table-column-group" => {
+                PropertyParse::Supported(CssPropertyValue::Display(Display::TableColumnGroup))
+            }
+            "flex" | "inline-flex" | "grid" | "inline-grid" | "inline-block" | "list-item"
+            | "contents" => PropertyParse::UnsupportedFeature(format!(
+                "display: {} is outside M2 scope",
+                val.to_ascii_lowercase()
+            )),
+            _ => PropertyParse::InvalidValue,
+        },
+        "box-sizing" => match val.to_ascii_lowercase().as_str() {
+            "content-box" => {
+                PropertyParse::Supported(CssPropertyValue::BoxSizing(BoxSizing::ContentBox))
+            }
+            "border-box" => {
+                PropertyParse::Supported(CssPropertyValue::BoxSizing(BoxSizing::BorderBox))
+            }
+            _ => PropertyParse::InvalidValue,
+        },
+        "width" => parse_dimension_spec(val)
+            .map(|d| PropertyParse::Supported(CssPropertyValue::Width(d)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "height" => parse_dimension_spec(val)
+            .map(|d| PropertyParse::Supported(CssPropertyValue::Height(d)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "margin-top" => parse_length_spec(val)
+            .map(|m| PropertyParse::Supported(CssPropertyValue::MarginTop(m)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "margin-right" => parse_length_spec(val)
+            .map(|m| PropertyParse::Supported(CssPropertyValue::MarginRight(m)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "margin-bottom" => parse_length_spec(val)
+            .map(|m| PropertyParse::Supported(CssPropertyValue::MarginBottom(m)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "margin-left" => parse_length_spec(val)
+            .map(|m| PropertyParse::Supported(CssPropertyValue::MarginLeft(m)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "margin" => parse_four_lengths(val)
+            .map(|arr| PropertyParse::Supported(CssPropertyValue::MarginAll(arr)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "padding-top" => parse_length_spec(val)
+            .map(|p| PropertyParse::Supported(CssPropertyValue::PaddingTop(p)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "padding-right" => parse_length_spec(val)
+            .map(|p| PropertyParse::Supported(CssPropertyValue::PaddingRight(p)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "padding-bottom" => parse_length_spec(val)
+            .map(|p| PropertyParse::Supported(CssPropertyValue::PaddingBottom(p)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "padding-left" => parse_length_spec(val)
+            .map(|p| PropertyParse::Supported(CssPropertyValue::PaddingLeft(p)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "padding" => parse_four_lengths(val)
+            .map(|arr| PropertyParse::Supported(CssPropertyValue::PaddingAll(arr)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "background-color" => parse_bg_color(val)
+            .map(|c| PropertyParse::Supported(CssPropertyValue::BackgroundColor(c)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "background" => parse_background_shorthand(val),
+        "border" => parse_border_shorthand(val, CssPropertyValue::BorderAll),
+        "border-top" => parse_border_shorthand(val, CssPropertyValue::BorderTop),
+        "border-right" => parse_border_shorthand(val, CssPropertyValue::BorderRight),
+        "border-bottom" => parse_border_shorthand(val, CssPropertyValue::BorderBottom),
+        "border-left" => parse_border_shorthand(val, CssPropertyValue::BorderLeft),
+        "border-width" => parse_four_border_widths(val)
+            .map(|arr| PropertyParse::Supported(CssPropertyValue::BorderWidth(arr)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "border-style" => parse_four_border_styles(val),
+        "border-color" => parse_four_border_colors(val)
+            .map(|arr| PropertyParse::Supported(CssPropertyValue::BorderColorAll(arr)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "border-top-width" => parse_border_width_token(val)
+            .map(|w| PropertyParse::Supported(CssPropertyValue::BorderTopWidth(w)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "border-right-width" => parse_border_width_token(val)
+            .map(|w| PropertyParse::Supported(CssPropertyValue::BorderRightWidth(w)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "border-bottom-width" => parse_border_width_token(val)
+            .map(|w| PropertyParse::Supported(CssPropertyValue::BorderBottomWidth(w)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "border-left-width" => parse_border_width_token(val)
+            .map(|w| PropertyParse::Supported(CssPropertyValue::BorderLeftWidth(w)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "border-top-style" => parse_border_style_prop(val, CssPropertyValue::BorderTopStyle),
+        "border-right-style" => parse_border_style_prop(val, CssPropertyValue::BorderRightStyle),
+        "border-bottom-style" => parse_border_style_prop(val, CssPropertyValue::BorderBottomStyle),
+        "border-left-style" => parse_border_style_prop(val, CssPropertyValue::BorderLeftStyle),
+        "border-top-color" => parse_border_color_token(val)
+            .map(|c| PropertyParse::Supported(CssPropertyValue::BorderTopColor(c)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "border-right-color" => parse_border_color_token(val)
+            .map(|c| PropertyParse::Supported(CssPropertyValue::BorderRightColor(c)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "border-bottom-color" => parse_border_color_token(val)
+            .map(|c| PropertyParse::Supported(CssPropertyValue::BorderBottomColor(c)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "border-left-color" => parse_border_color_token(val)
+            .map(|c| PropertyParse::Supported(CssPropertyValue::BorderLeftColor(c)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "border-collapse" => match val.to_ascii_lowercase().as_str() {
+            "collapse" => {
+                PropertyParse::Supported(CssPropertyValue::BorderCollapse(BorderCollapse::Collapse))
+            }
+            "separate" => {
+                PropertyParse::Supported(CssPropertyValue::BorderCollapse(BorderCollapse::Separate))
+            }
+            _ => PropertyParse::InvalidValue,
+        },
+        "table-layout" => match val.to_ascii_lowercase().as_str() {
+            "fixed" => PropertyParse::Supported(CssPropertyValue::TableLayout(TableLayout::Fixed)),
+            "auto" => PropertyParse::Supported(CssPropertyValue::TableLayout(TableLayout::Auto)),
+            _ => PropertyParse::InvalidValue,
+        },
+        "vertical-align" => match val.to_ascii_lowercase().as_str() {
+            "baseline" => {
+                PropertyParse::Supported(CssPropertyValue::VerticalAlign(VerticalAlign::Baseline))
+            }
+            "top" => PropertyParse::Supported(CssPropertyValue::VerticalAlign(VerticalAlign::Top)),
+            "middle" => {
+                PropertyParse::Supported(CssPropertyValue::VerticalAlign(VerticalAlign::Middle))
+            }
+            "bottom" => {
+                PropertyParse::Supported(CssPropertyValue::VerticalAlign(VerticalAlign::Bottom))
+            }
+            _ => PropertyParse::InvalidValue,
+        },
+        "break-after" => match val.to_ascii_lowercase().as_str() {
+            "auto" => PropertyParse::Supported(CssPropertyValue::BreakAfter(BreakValue::Auto)),
+            "avoid" => PropertyParse::Supported(CssPropertyValue::BreakAfter(BreakValue::Avoid)),
+            "page" | "avoid-page" | "always" | "left" | "right" | "column" | "avoid-column" => {
+                PropertyParse::UnsupportedFeature(format!(
+                    "break-after: {} requires M3 pagination",
+                    val.to_ascii_lowercase()
+                ))
+            }
+            _ => PropertyParse::InvalidValue,
+        },
+        "break-inside" => match val.to_ascii_lowercase().as_str() {
+            "auto" => PropertyParse::Supported(CssPropertyValue::BreakInside(BreakValue::Auto)),
+            "avoid" => PropertyParse::Supported(CssPropertyValue::BreakInside(BreakValue::Avoid)),
+            "avoid-page" | "avoid-column" => PropertyParse::UnsupportedFeature(format!(
+                "break-inside: {} requires M3 pagination",
+                val.to_ascii_lowercase()
+            )),
+            _ => PropertyParse::InvalidValue,
+        },
         "direction" => match val.to_ascii_lowercase().as_str() {
             "ltr" => PropertyParse::Supported(CssPropertyValue::DirectionLtr),
             "rtl" => PropertyParse::UnsupportedFeature(
@@ -1141,11 +2162,426 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
     }
 }
 
+fn parse_font_family(val: &str) -> Option<Vec<String>> {
+    let fams: Vec<String> = val
+        .split(',')
+        .map(|s| s.trim().trim_matches(|c| c == '\'' || c == '"').to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if fams.is_empty() { None } else { Some(fams) }
+}
+
+fn parse_font_size(val: &str) -> Option<FontSizeValue> {
+    let lower = val.trim().to_ascii_lowercase();
+    if let Some(pct) = lower
+        .strip_suffix('%')
+        .and_then(|n| n.trim().parse::<f32>().ok())
+        && pct > 0.0
+    {
+        return Some(FontSizeValue::Percent(pct));
+    }
+    if let Some(em) = lower
+        .strip_suffix("em")
+        .and_then(|n| n.trim().parse::<f32>().ok())
+        && em > 0.0
+    {
+        return Some(FontSizeValue::Em(em));
+    }
+    parse_positive_length_pt(&lower).map(FontSizeValue::Pt)
+}
+
+fn parse_line_height(val: &str) -> Option<LineHeight> {
+    let lower = val.trim().to_ascii_lowercase();
+    if lower == "normal" {
+        return Some(LineHeight::Normal);
+    }
+    if let Ok(num) = lower.parse::<f32>()
+        && num > 0.0
+        && num.is_finite()
+    {
+        return Some(LineHeight::Multiplier(num));
+    }
+    parse_positive_length_pt(&lower).map(LineHeight::LengthPt)
+}
+
+fn parse_font_shorthand(val: &str) -> PropertyParse {
+    // Format: [font-style] [font-weight] <font-size>[/<line-height>] <font-family>
+    let tokens = split_css_tokens_preserving_quotes(val);
+    if tokens.len() < 2 {
+        return PropertyParse::InvalidValue;
+    }
+
+    let mut style = FontStyle::Normal;
+    let mut weight = FontWeight::NORMAL;
+    let mut idx = 0usize;
+
+    while idx < tokens.len() {
+        let low = tokens[idx].to_ascii_lowercase();
+        if matches!(low.as_str(), "normal") {
+            idx += 1;
+            continue;
+        }
+        if matches!(low.as_str(), "italic" | "oblique") {
+            style = if low == "italic" {
+                FontStyle::Italic
+            } else {
+                FontStyle::Oblique
+            };
+            idx += 1;
+            continue;
+        }
+        if low == "bold" {
+            weight = FontWeight::BOLD;
+            idx += 1;
+            continue;
+        }
+        if let Ok(n) = low.parse::<u16>()
+            && (1..=1000).contains(&n)
+        {
+            weight = FontWeight(n);
+            idx += 1;
+            continue;
+        }
+        break;
+    }
+
+    if idx >= tokens.len() {
+        return PropertyParse::InvalidValue;
+    }
+
+    // Parse <font-size> or <font-size>/<line-height>, accounting for spaces around `/`
+    let mut size_tok = tokens[idx].as_str();
+    let mut line_height = LineHeight::Normal;
+    idx += 1;
+
+    if let Some((sz_part, lh_part)) = size_tok.split_once('/') {
+        let Some(sz) = parse_font_size(sz_part) else {
+            return PropertyParse::InvalidValue;
+        };
+        let Some(lh) = parse_line_height(lh_part) else {
+            return PropertyParse::InvalidValue;
+        };
+        let family_str = tokens[idx..].join(" ");
+        let Some(family) = parse_font_family(&family_str) else {
+            return PropertyParse::InvalidValue;
+        };
+        return PropertyParse::Supported(CssPropertyValue::FontShorthand {
+            style,
+            weight,
+            size: sz,
+            line_height: lh,
+            family,
+        });
+    }
+
+    if idx < tokens.len() && tokens[idx] == "/" {
+        idx += 1;
+        if idx >= tokens.len() {
+            return PropertyParse::InvalidValue;
+        }
+        let Some(lh) = parse_line_height(&tokens[idx]) else {
+            return PropertyParse::InvalidValue;
+        };
+        line_height = lh;
+        idx += 1;
+    } else if idx < tokens.len() && tokens[idx].starts_with('/') {
+        let Some(lh) = parse_line_height(&tokens[idx][1..]) else {
+            return PropertyParse::InvalidValue;
+        };
+        line_height = lh;
+        idx += 1;
+    } else if size_tok.ends_with('/') {
+        size_tok = &size_tok[..size_tok.len() - 1];
+        if idx >= tokens.len() {
+            return PropertyParse::InvalidValue;
+        }
+        let Some(lh) = parse_line_height(&tokens[idx]) else {
+            return PropertyParse::InvalidValue;
+        };
+        line_height = lh;
+        idx += 1;
+    }
+
+    let Some(size) = parse_font_size(size_tok) else {
+        return PropertyParse::InvalidValue;
+    };
+    let family_str = tokens[idx..].join(" ");
+    let Some(family) = parse_font_family(&family_str) else {
+        return PropertyParse::InvalidValue;
+    };
+    PropertyParse::Supported(CssPropertyValue::FontShorthand {
+        style,
+        weight,
+        size,
+        line_height,
+        family,
+    })
+}
+
+fn split_css_tokens_preserving_quotes(val: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut paren_depth = 0usize;
+
+    for ch in val.chars() {
+        if let Some(q) = quote {
+            cur.push(ch);
+            if ch == q {
+                quote = None;
+            }
+        } else if ch == '"' || ch == '\'' {
+            quote = Some(ch);
+            cur.push(ch);
+        } else if ch == '(' {
+            paren_depth += 1;
+            cur.push(ch);
+        } else if ch == ')' {
+            paren_depth = paren_depth.saturating_sub(1);
+            cur.push(ch);
+        } else if ch.is_ascii_whitespace() && paren_depth == 0 {
+            if !cur.is_empty() {
+                out.push(std::mem::take(&mut cur));
+            }
+        } else {
+            cur.push(ch);
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+fn parse_dimension_spec(val: &str) -> Option<DimensionSpec> {
+    if val.trim().eq_ignore_ascii_case("auto") {
+        Some(DimensionSpec::Auto)
+    } else {
+        parse_length_spec(val).map(DimensionSpec::Length)
+    }
+}
+
+fn parse_length_spec(val: &str) -> Option<LengthSpec> {
+    let lower = val.trim().to_ascii_lowercase();
+    if let Some(pct) = lower
+        .strip_suffix('%')
+        .and_then(|n| n.trim().parse::<f32>().ok())
+        && pct.is_finite()
+        && pct >= 0.0
+    {
+        return Some(LengthSpec::Percent(pct));
+    }
+    if let Some(em) = lower
+        .strip_suffix("em")
+        .and_then(|n| n.trim().parse::<f32>().ok())
+        && em.is_finite()
+        && em >= 0.0
+    {
+        return Some(LengthSpec::Em(em));
+    }
+    parse_nonneg_length_pt(&lower).map(LengthSpec::Pt)
+}
+
+fn parse_four_lengths(val: &str) -> Option<[LengthSpec; 4]> {
+    let parts: Option<Vec<LengthSpec>> = val.split_whitespace().map(parse_length_spec).collect();
+    match parts.as_deref() {
+        Some([a]) => Some([*a, *a, *a, *a]),
+        Some([v, h]) => Some([*v, *h, *v, *h]),
+        Some([t, h, b]) => Some([*t, *h, *b, *h]),
+        Some([t, r, b, l]) => Some([*t, *r, *b, *l]),
+        _ => None,
+    }
+}
+
+fn parse_bg_color(val: &str) -> Option<Option<Color>> {
+    let lower = val.trim().to_ascii_lowercase();
+    if lower == "transparent" || lower == "none" {
+        Some(None)
+    } else {
+        parse_color(val).map(Some)
+    }
+}
+
+fn parse_background_shorthand(val: &str) -> PropertyParse {
+    let lower = val.trim().to_ascii_lowercase();
+    if lower.contains("linear-gradient")
+        || lower.contains("radial-gradient")
+        || lower.contains("url(")
+    {
+        return PropertyParse::UnsupportedFeature(
+            "background images/gradients are outside M2 scope".to_string(),
+        );
+    }
+    match parse_bg_color(val) {
+        Some(bg) => PropertyParse::Supported(CssPropertyValue::BackgroundColor(bg)),
+        None => PropertyParse::InvalidValue,
+    }
+}
+
+fn parse_border_shorthand<F>(val: &str, wrap: F) -> PropertyParse
+where
+    F: FnOnce(BorderSpec) -> CssPropertyValue,
+{
+    let lower = val.trim().to_ascii_lowercase();
+    if lower == "none" || lower == "0" {
+        return PropertyParse::Supported(wrap(BorderSpec {
+            width_pt: Some(0.0),
+            style: Some(BorderStyle::None),
+            color: Some(None),
+        }));
+    }
+
+    let tokens = split_css_tokens_preserving_quotes(val);
+    if tokens.is_empty() || tokens.len() > 3 {
+        return PropertyParse::InvalidValue;
+    }
+
+    let mut width_pt: Option<f32> = None;
+    let mut style: Option<BorderStyle> = None;
+    let mut color: Option<Option<Color>> = None;
+
+    for tok in &tokens {
+        let low = tok.to_ascii_lowercase();
+        if width_pt.is_none()
+            && let Some(w) = parse_border_width_token(&low)
+        {
+            width_pt = Some(w);
+            continue;
+        }
+        if style.is_none() {
+            match low.as_str() {
+                "none" => {
+                    style = Some(BorderStyle::None);
+                    continue;
+                }
+                "hidden" => {
+                    style = Some(BorderStyle::Hidden);
+                    continue;
+                }
+                "solid" => {
+                    style = Some(BorderStyle::Solid);
+                    continue;
+                }
+                "dashed" | "dotted" | "double" | "groove" | "ridge" | "inset" | "outset" => {
+                    return PropertyParse::UnsupportedFeature(format!(
+                        "border-style: {low} is outside M2 scope"
+                    ));
+                }
+                _ => {}
+            }
+        }
+        if color.is_none()
+            && let Some(c) = parse_border_color_token(tok)
+        {
+            color = Some(c);
+            continue;
+        }
+        return PropertyParse::InvalidValue;
+    }
+
+    PropertyParse::Supported(wrap(BorderSpec {
+        width_pt,
+        style,
+        color,
+    }))
+}
+
+fn parse_border_width_token(val: &str) -> Option<f32> {
+    let lower = val.trim().to_ascii_lowercase();
+    match lower.as_str() {
+        "thin" => Some(0.75),
+        "medium" => Some(2.25),
+        "thick" => Some(3.75),
+        _ => parse_nonneg_length_pt(&lower),
+    }
+}
+
+fn parse_four_border_widths(val: &str) -> Option<[f32; 4]> {
+    let parts: Option<Vec<f32>> = val
+        .split_whitespace()
+        .map(parse_border_width_token)
+        .collect();
+    match parts.as_deref() {
+        Some([a]) => Some([*a, *a, *a, *a]),
+        Some([v, h]) => Some([*v, *h, *v, *h]),
+        Some([t, h, b]) => Some([*t, *h, *b, *h]),
+        Some([t, r, b, l]) => Some([*t, *r, *b, *l]),
+        _ => None,
+    }
+}
+
+fn parse_border_style_token(val: &str) -> Result<BorderStyle, Result<String, ()>> {
+    match val.trim().to_ascii_lowercase().as_str() {
+        "none" => Ok(BorderStyle::None),
+        "hidden" => Ok(BorderStyle::Hidden),
+        "solid" => Ok(BorderStyle::Solid),
+        other @ ("dashed" | "dotted" | "double" | "groove" | "ridge" | "inset" | "outset") => {
+            Err(Ok(format!("border-style: {other} is outside M2 scope")))
+        }
+        _ => Err(Err(())),
+    }
+}
+
+fn parse_border_style_prop<F>(val: &str, wrap: F) -> PropertyParse
+where
+    F: FnOnce(BorderStyle) -> CssPropertyValue,
+{
+    match parse_border_style_token(val) {
+        Ok(s) => PropertyParse::Supported(wrap(s)),
+        Err(Ok(msg)) => PropertyParse::UnsupportedFeature(msg),
+        Err(Err(())) => PropertyParse::InvalidValue,
+    }
+}
+
+fn parse_four_border_styles(val: &str) -> PropertyParse {
+    let mut parsed = Vec::new();
+    for tok in val.split_whitespace() {
+        match parse_border_style_token(tok) {
+            Ok(s) => parsed.push(s),
+            Err(Ok(msg)) => return PropertyParse::UnsupportedFeature(msg),
+            Err(Err(())) => return PropertyParse::InvalidValue,
+        }
+    }
+    let arr = match parsed.as_slice() {
+        [a] => [*a, *a, *a, *a],
+        [v, h] => [*v, *h, *v, *h],
+        [t, h, b] => [*t, *h, *b, *h],
+        [t, r, b, l] => [*t, *r, *b, *l],
+        _ => return PropertyParse::InvalidValue,
+    };
+    PropertyParse::Supported(CssPropertyValue::BorderStyleAll(arr))
+}
+
+fn parse_border_color_token(val: &str) -> Option<Option<Color>> {
+    let lower = val.trim().to_ascii_lowercase();
+    if lower == "currentcolor" {
+        Some(None)
+    } else if lower == "transparent" {
+        Some(Some(Color::WHITE))
+    } else {
+        parse_color(val).map(Some)
+    }
+}
+
+fn parse_four_border_colors(val: &str) -> Option<[Option<Color>; 4]> {
+    let tokens = split_css_tokens_preserving_quotes(val);
+    let parts: Option<Vec<Option<Color>>> =
+        tokens.iter().map(|t| parse_border_color_token(t)).collect();
+    match parts.as_deref() {
+        Some([a]) => Some([*a, *a, *a, *a]),
+        Some([v, h]) => Some([*v, *h, *v, *h]),
+        Some([t, h, b]) => Some([*t, *h, *b, *h]),
+        Some([t, r, b, l]) => Some([*t, *r, *b, *l]),
+        _ => None,
+    }
+}
+
 fn parse_positive_length_pt(s: &str) -> Option<f32> {
     parse_nonneg_length_pt(s).filter(|&v| v > 0.0)
 }
 
 fn parse_nonneg_length_pt(s: &str) -> Option<f32> {
+    let s = s.trim();
     let val = if s == "0" {
         Some(0.0)
     } else if let Some(num) = s.strip_suffix("pt") {
@@ -1154,6 +2590,10 @@ fn parse_nonneg_length_pt(s: &str) -> Option<f32> {
         num.trim().parse::<f32>().ok().map(|px| px * 0.75)
     } else if let Some(num) = s.strip_suffix("mm") {
         num.trim().parse::<f32>().ok().map(|mm| mm * 72.0 / 25.4)
+    } else if let Some(num) = s.strip_suffix("cm") {
+        num.trim().parse::<f32>().ok().map(|cm| cm * 72.0 / 2.54)
+    } else if let Some(num) = s.strip_suffix("in") {
+        num.trim().parse::<f32>().ok().map(|inch| inch * 72.0)
     } else {
         None
     };
@@ -1185,13 +2625,23 @@ fn parse_color(raw: &str) -> Option<Color> {
         }
         return None;
     }
+    if let Some(inner) = lower.strip_prefix("rgb(").and_then(|s| s.strip_suffix(')')) {
+        let parts: Vec<&str> = inner.split(',').collect();
+        if parts.len() == 3 {
+            let r = parts[0].trim().parse::<u8>().ok()?;
+            let g = parts[1].trim().parse::<u8>().ok()?;
+            let b = parts[2].trim().parse::<u8>().ok()?;
+            return Some(Color {
+                r: f32::from(r) / 255.0,
+                g: f32::from(g) / 255.0,
+                b: f32::from(b) / 255.0,
+            });
+        }
+        return None;
+    }
     match lower.as_str() {
         "black" => Some(Color::BLACK),
-        "white" => Some(Color {
-            r: 1.0,
-            g: 1.0,
-            b: 1.0,
-        }),
+        "white" => Some(Color::WHITE),
         "red" => Some(Color {
             r: 1.0,
             g: 0.0,

@@ -203,7 +203,7 @@ def check_negative_readers_and_rejections(directory: Path, sample_pdf: bytes) ->
         ("nul.html", "<p>a\x00b</p>"),
         ("ctrl.html", "<p>a\x01b</p>"),
         ("non_bidi_rtl.html", "<p>مرحبا</p>"),
-        ("table_unsupported.html", "<table><tr><td>cell</td></tr></table>"),
+        ("svg_unsupported.html", "<svg></svg>"),
         ("script_unsupported.html", "<script>alert(1)</script><p>x</p>"),
         ("external_img.html", '<img src="/etc/passwd">'),
         ("css_grid.html", "<style>p { display: grid; }</style><p>x</p>"),

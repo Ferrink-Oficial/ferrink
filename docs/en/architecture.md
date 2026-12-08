@@ -6,9 +6,9 @@
 
 | Component | Status |
 |---|---|
-| Rust engine | M1 pipeline (`parse`, `normalize`, `styles`, `layout`, `fragment`, `draw`, `pdf`) with explicit encodings, pinned embedded TrueType fonts, `harfrust` shaping, `/ToUnicode` CMaps, strict diagnostics, and limits. Rejects M2+ tables/box layout/images/scripts and M8 RTL/bidi, including current corpus documents. |
-| Library and worker | `render-core` exposes `Engine`, `RenderInput`, `RenderOptions`, `RenderOutput`, `RenderError`, `ResourceResolver`, `FontCatalog`, `coverage_matrix`, and compatibility facade `native::{NativeRenderer, render_html}`. `pdf-worker` runs the native M1 engine or delegates rendering over the path-based protocol. Both crates have publishing disabled. |
-| Quality and documentation | Python benchmark, corpus, CI, two-reader native M1 validation gate (`pypdf` + `pypdfium2`), and guides are in the repository. Strict delegate verification tests transport integration. M2+ native fidelity and comparative performance still need evidence. |
+| Rust engine | M1+M2 pipeline (`parse`, `normalize`, `styles`, `layout`, `fragment`, `draw`, `pdf`) with explicit encodings, pinned embedded TrueType fonts, `harfrust` shaping, `/ToUnicode` CMaps, CSS cascade (`font` shorthand), box model, fixed-layout collapsed-border tables, `@page` A4/margin boxes with `counter(page)`/`counter(pages)`, strict diagnostics, and limits. Renders `invoice` natively; rejects M3+ multipage table repetition/fragmentation, M4 images/SVG, and M8 scripts/RTL/bidi. |
+| Library and worker | `render-core` exposes `Engine`, `RenderInput`, `RenderOptions`, `RenderOutput`, `RenderError`, `ResourceResolver`, `FontCatalog`, `coverage_matrix`, and compatibility facade `native::{NativeRenderer, render_html}`. `pdf-worker` runs the native M1+M2 engine or delegates rendering over the path-based protocol. Both crates have publishing disabled. |
+| Quality and documentation | Python benchmark, corpus, CI, two-reader native M1 gate (`pypdf` + `pypdfium2`), M2 `invoice` differential gate against WeasyPrint (`tests/invoice_validation.py`), and guides are in the repository. Strict delegate verification tests transport integration. M3+ multipage native fidelity and comparative performance still need evidence. |
 | Public integration | User CLI, ABI C, bindings, SDKs HTTP, service and versioned site are planned. |
 
 See [user guide](usage.md), [current protocol](worker-protocol.md), [benchmark](benchmark.md) and [configured gates](quality.md) to reproduce the current behavior.
