@@ -4,6 +4,8 @@ Base de desenvolvimento para um motor Rust de HTML para PDF, com WeasyPrint e Ch
 
 **Estado atual:** há um renderizador nativo experimental para texto simples, sem CSS ou tabelas, além da infraestrutura de benchmark e integração. Ele ainda não renderiza os documentos do corpus. As medições existentes comparam os motores de referência e não demonstram vantagem de desempenho do motor Rust.
 
+Consulte o [roadmap](docs/roadmap.md) para marcos, critérios de conclusão e referências.
+
 ## Primeiro marco
 
 Construir um caminho nativo para uma fatura e tabelas longas, com suporte explícito ao HTML e CSS necessários para esses documentos. O candidato deve passar pelo protocolo existente, preservar texto e paginação e rejeitar recursos ainda não suportados com diagnóstico. Depois, comparar fidelidade, latência, vazão e memória com as referências no mesmo ambiente. A prioridade e os critérios de promoção estão em [arquitetura](docs/architecture.md) e [qualidade](docs/quality.md).
