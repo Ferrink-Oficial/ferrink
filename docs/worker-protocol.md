@@ -19,4 +19,4 @@ python -m pdfbench verify --engine candidate --case table-240 --strict \
 
 `--delegate` inicia um processo persistente com o mesmo protocolo. O adaptador de referência chama o WeasyPrint com a mesma configuração do benchmark. Os números desse caminho incluem o transporte e servem para caracterizar a integração.
 
-Um candidato nativo pode implementar `Renderer` no workspace ou falar o protocolo diretamente. Para medir o executável nativo, passe seu comando em `--candidate` e compare com um motor de referência no mesmo lote.
+O protótipo nativo pode ser iniciado com `pdf-worker --native`. Ele suporta apenas texto simples, conforme o README; o corpus atual contém CSS e tabelas e será rejeitado. Quando a cobertura for suficiente, passe esse comando em `--candidate` para compará-lo com uma referência no mesmo lote.

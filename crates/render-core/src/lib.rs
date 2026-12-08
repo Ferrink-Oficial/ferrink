@@ -1,5 +1,7 @@
 //! Rendering boundary shared by native engines and process adapters.
 
+pub mod native;
+
 use std::error::Error;
 use std::fmt;
 use std::path::Path;

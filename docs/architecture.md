@@ -1,6 +1,6 @@
 # Arquitetura do motor e do serviço
 
-O repositório reúne o benchmark de referência e o workspace Rust. `render-core` define a chamada persistente de renderização e o tipo PDF. `pdf-worker` implementa o transporte. A integração atual delega o layout ao WeasyPrint. O primeiro motor nativo deve preservar esse protocolo e pode acrescentar entradas por bytes e um resolvedor de assets quando precisar operar sem acesso direto ao sistema de arquivos.
+O repositório reúne o benchmark de referência e o workspace Rust. `render-core` define a chamada persistente de renderização e o tipo PDF. `pdf-worker` implementa o transporte, com um modo delegado e um protótipo nativo de texto simples. O protótipo ainda não suporta CSS nem os documentos do corpus. O motor nativo deve preservar esse protocolo e pode acrescentar entradas por bytes e um resolvedor de assets quando precisar operar sem acesso direto ao sistema de arquivos.
 
 ## Primeiro caminho nativo
 
