@@ -1,0 +1,63 @@
+name: Benchmark corpus
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 4 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  corpus:
+    name: Full fidelity and performance sample
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install benchmark dependencies and pinned Playwright Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+          chromium_path="$(python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as playwright:
+              print(playwright.chromium.executable_path)
+          PY
+          )"
+          printf 'PDFBENCH_CHROMIUM=%s\n' "$chromium_path" >> "$GITHUB_ENV"
+      - name: Verify full WeasyPrint and Chromium corpus
+        run: |
+          python -m pdfbench corpus
+          python -m pdfbench verify --chromium "$PDFBENCH_CHROMIUM" --output runs/nightly/fidelity
+      - name: Verify the Rust protocol over the full corpus
+        run: |
+          cargo build --locked --release -p pdf-worker
+          python -m pdfbench verify --engine candidate \
+            --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker' \
+            --strict --max-displacement-pt 0 --max-pixel-fraction 0 --pixel-delta 0 \
+            --output runs/nightly/worker
+      - name: Capture mixed-load sample
+        run: |
+          python -m pdfbench run --cpus 2 --workers 1 2 --tag quick --mixed-only \
+            --chromium "$PDFBENCH_CHROMIUM" --jobs 20 --seconds 5 --repeat 2 \
+            --output runs/nightly/mixed
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: pdf-benchmark
+          path: |
+            runs/nightly/fidelity/fidelity.json
+            runs/nightly/worker/fidelity.json
+            runs/nightly/mixed/
+          if-no-files-found: ignore

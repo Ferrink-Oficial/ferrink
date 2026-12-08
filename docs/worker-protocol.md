@@ -1,0 +1,22 @@
+# Protocolo do worker persistente
+
+O executor mantém um processo por worker. Cada solicitação recebe uma resposta, na mesma ordem. O protocolo atual se destina ao benchmark local com arquivos do corpus.
+
+1. Escreva em stdin uma linha JSON UTF-8 com o caminho absoluto do HTML, como `{"path":"/corpus/fatura.html"}`. A quebra de linha é obrigatória. O limite da linha é 16 KiB, incluindo o terminador.
+2. O motor resolve assets relativos ao arquivo e gera o PDF.
+3. Em stdout, escreva o número decimal de bytes, uma quebra de linha e exatamente os bytes do PDF. Faça flush. O próximo cabeçalho segue imediatamente após o payload. O limite do PDF é 256 MiB.
+4. Envie logs a stderr. Entrada inválida ou falha de renderização encerra o worker com erro. EOF entre solicitações encerra a sessão. O executor aplica timeout à fase do benchmark.
+
+O worker Rust valida a entrada, o tamanho da resposta e os delimitadores do PDF. A validade estrutural e a fidelidade são avaliadas fora do protocolo, pelo comando `verify`.
+
+## Exercitar a fronteira Rust
+
+```bash
+cargo build --locked --release -p pdf-worker
+python -m pdfbench verify --engine candidate --case table-240 --strict \
+  --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker'
+```
+
+`--delegate` inicia um processo persistente com o mesmo protocolo. O adaptador de referência chama o WeasyPrint com a mesma configuração do benchmark. Os números desse caminho incluem o transporte e servem para caracterizar a integração.
+
+Um candidato nativo pode implementar `Renderer` no workspace ou falar o protocolo diretamente. Para medir o executável nativo, passe seu comando em `--candidate` e compare com um motor de referência no mesmo lote.

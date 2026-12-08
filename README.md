@@ -1,0 +1,42 @@
+# PDF Render Bench
+
+Base de desenvolvimento para um motor Rust de HTML para PDF, com WeasyPrint e Chromium como referências. O benchmark mede fidelidade, latência, vazão, CPU, memória e custo estimado.
+
+**Estado atual:** infraestrutura de benchmark e integração; ainda não há renderizador HTML/CSS nativo. As medições existentes comparam os motores de referência e não demonstram vantagem de desempenho de um motor Rust.
+
+## Primeiro marco
+
+Construir um caminho nativo para uma fatura e tabelas longas, com suporte explícito ao HTML e CSS necessários para esses documentos. O candidato deve passar pelo protocolo existente, preservar texto e paginação e rejeitar recursos ainda não suportados com diagnóstico. Depois, comparar fidelidade, latência, vazão e memória com as referências no mesmo ambiente. A prioridade e os critérios de promoção estão em [arquitetura](docs/architecture.md) e [qualidade](docs/quality.md).
+
+| Caminho | Conteúdo |
+|---|---|
+| [`crates/render-core`](crates/render-core) | Contrato Rust para motores e validação básica da resposta PDF |
+| [`crates/pdf-worker`](crates/pdf-worker) | Worker persistente que valida o protocolo e chama um renderizador externo |
+| [`pdfbench`](pdfbench) | Corpus e benchmark Python, com adaptadores de referência |
+| [`baseline`](baseline/README.md) | Medições históricas por documento e carga mista |
+| [`docs`](docs) | Arquitetura, protocolo e critérios de qualidade e publicação |
+
+## Executar localmente
+
+Siga a [instalação do benchmark](docs/benchmark.md#instalação) para configurar Python, Chromium e Poppler. O workspace Rust usa o toolchain fixado em [rust-toolchain.toml](rust-toolchain.toml).
+
+```bash
+python -m pdfbench corpus
+python -m pdfbench verify --tag quick
+python -m pdfbench run --tag quick --cpus 1 --workers 1 --jobs 10 --repeat 1
+```
+
+Se `corpus/` já existir, reaproveite-o ou gere um novo diretório com `python -m pdfbench corpus --output outro-corpus`. Os relatórios ficam em `runs/`. Consulte o [guia do benchmark](docs/benchmark.md) para carga mista, perfis e relatórios.
+
+## Validar a integração Rust
+
+```bash
+cargo test --locked --workspace
+cargo build --locked --release -p pdf-worker
+python -m pdfbench verify --engine candidate --strict --tag quick \
+  --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker'
+```
+
+O teste envia os documentos pelo executável Rust e usa WeasyPrint para renderizar. Ele valida a integração e a fidelidade em trânsito. O layout nativo em Rust é o próximo marco da [arquitetura](docs/architecture.md).
+
+Os workflows de [PR e push](.github/workflows/checks.yml) e de [corpus completo](.github/workflows/benchmark.yml) implementam os gates locais de integração. O [plano de qualidade e publicação](docs/quality.md) define os critérios para promover um motor quando houver uma versão nativa.

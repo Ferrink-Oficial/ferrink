@@ -1,0 +1,276 @@
+{
+  "reference": "weasyprint",
+  "options": {
+    "command": "verify",
+    "engine": [
+      "weasyprint",
+      "chromium"
+    ],
+    "chromium": null,
+    "candidate": null,
+    "timeout": 180,
+    "case": null,
+    "tag": null,
+    "reference": "weasyprint",
+    "dpi": 72,
+    "pixel_delta": 24,
+    "strict": false,
+    "max_displacement_pt": 1,
+    "max_pixel_fraction": 0.02
+  },
+  "results": [
+    {
+      "engine": "weasyprint",
+      "fixture": "invoice",
+      "pages": 1,
+      "bytes": 9629,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "invoice",
+      "pages": 1,
+      "bytes": 21189,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.6897668629979464,
+        "visual_changed_fraction_max": 0.03007978765802101
+      }
+    },
+    {
+      "engine": "weasyprint",
+      "fixture": "table-240",
+      "pages": 8,
+      "bytes": 22968,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "table-240",
+      "pages": 8,
+      "bytes": 37309,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.84829519965756,
+        "visual_changed_fraction_max": 0.10821948381131534
+      }
+    },
+    {
+      "engine": "weasyprint",
+      "fixture": "table-1200",
+      "pages": 61,
+      "bytes": 104996,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "table-1200",
+      "pages": 61,
+      "bytes": 153451,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 1.0427522368084094,
+        "visual_changed_fraction_max": 0.09488434376444707
+      }
+    },
+    {
+      "engine": "weasyprint",
+      "fixture": "contract",
+      "pages": 5,
+      "bytes": 13786,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "contract",
+      "pages": 5,
+      "bytes": 34883,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.8434755571775704,
+        "visual_changed_fraction_max": 0.14438298075850084
+      }
+    },
+    {
+      "engine": "weasyprint",
+      "fixture": "page-breaks",
+      "pages": 6,
+      "bytes": 12154,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "page-breaks",
+      "pages": 6,
+      "bytes": 30291,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.585637346363765,
+        "visual_changed_fraction_max": 0.036846992619043825
+      }
+    },
+    {
+      "engine": "weasyprint",
+      "fixture": "table-spans",
+      "pages": 2,
+      "bytes": 9922,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "table-spans",
+      "pages": 2,
+      "bytes": 19958,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.819426024276124,
+        "visual_changed_fraction_max": 0.03591440960321383
+      }
+    },
+    {
+      "engine": "weasyprint",
+      "fixture": "columns",
+      "pages": 1,
+      "bytes": 7785,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "columns",
+      "pages": 1,
+      "bytes": 17740,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.9241170857689036,
+        "visual_changed_fraction_max": 0.11837626934910488
+      }
+    },
+    {
+      "engine": "weasyprint",
+      "fixture": "svg",
+      "pages": 2,
+      "bytes": 7565,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "svg",
+      "pages": 2,
+      "bytes": 15616,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 1.3646171645429155,
+        "visual_changed_fraction_max": 0.013749621387237163
+      }
+    },
+    {
+      "engine": "weasyprint",
+      "fixture": "images",
+      "pages": 2,
+      "bytes": 567925,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "images",
+      "pages": 2,
+      "bytes": 576499,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.6542968160001285,
+        "visual_changed_fraction_max": 0.005378293931036682
+      }
+    },
+    {
+      "engine": "weasyprint",
+      "fixture": "typography",
+      "pages": 1,
+      "bytes": 14021,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "typography",
+      "pages": 1,
+      "bytes": 30874,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.9160862750641543,
+        "visual_changed_fraction_max": 0.00587846131773183
+      }
+    },
+    {
+      "engine": "weasyprint",
+      "fixture": "labels",
+      "pages": 4,
+      "bytes": 12610,
+      "errors": [],
+      "differential": null
+    },
+    {
+      "engine": "chromium",
+      "fixture": "labels",
+      "pages": 4,
+      "bytes": 24213,
+      "errors": [],
+      "differential": {
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.8635557442742874,
+        "visual_changed_fraction_max": 0.06930008449042707
+      }
+    }
+  ]
+}

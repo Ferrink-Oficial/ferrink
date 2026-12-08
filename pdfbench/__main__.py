@@ -1,0 +1,266 @@
+"""Command line for generating fixtures, measuring performance and checking PDFs."""
+
+import argparse
+import cProfile
+import csv
+from datetime import datetime, timezone
+import hashlib
+from importlib import metadata
+from itertools import product
+import json
+import math
+import os
+from pathlib import Path
+import pstats
+from random import Random
+import shutil
+import statistics
+import subprocess
+import sys
+
+from .corpus import generate, load
+from .engines import check_pdf, read_html, renderer
+from .fidelity import render_manifest, verify
+from .performance import machine, trial
+
+
+def positive(value):
+    parsed = int(value)
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
+
+
+def nonnegative(value):
+    parsed = float(value)
+    if not math.isfinite(parsed) or parsed < 0:
+        raise argparse.ArgumentTypeError("must be finite and nonnegative")
+    return parsed
+
+
+def add_engines(parser):
+    parser.add_argument("--engine", action="append", choices=("weasyprint", "chromium", "candidate"),
+                        help="Repeat to select engines. Defaults to WeasyPrint and Chromium.")
+    parser.add_argument("--chromium", help="Path to a Chromium executable")
+    parser.add_argument("--candidate", help="Persistent candidate executable and arguments")
+    parser.add_argument("--timeout", type=positive, default=180, help="Timeout in seconds per phase")
+
+
+def add_corpus(parser):
+    parser.add_argument("--corpus", type=Path, default=Path("corpus"))
+    parser.add_argument("--case", action="append", help="Repeat to select fixture names")
+    parser.add_argument("--tag", action="append", help="Include fixtures with any of these tags")
+    parser.add_argument("--output", type=Path, help="New directory for run results")
+
+
+def parse(argv=None):
+    parser = argparse.ArgumentParser(prog="python -m pdfbench")
+    commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser("corpus", help="Generate the deterministic HTML corpus")
+    init.add_argument("--output", type=Path, default=Path("corpus"))
+    run = commands.add_parser("run", help="Measure warm throughput, resources and first render")
+    add_engines(run)
+    add_corpus(run)
+    run.add_argument("--workers", type=positive, nargs="+", default=[1, 2, 4],
+                     help="Process concurrency levels")
+    run.add_argument("--cpus", type=positive, help="Limit CPU affinity to N available logical CPUs")
+    run.add_argument("--jobs", type=positive, default=20, help="Minimum PDF renders per worker")
+    run.add_argument("--seconds", type=nonnegative, default=0, help="Minimum measured seconds per worker")
+    run.add_argument("--warmup", type=int, choices=range(0, 11), default=2)
+    run.add_argument("--repeat", type=positive, default=3)
+    run.add_argument("--sample-ms", type=positive, default=50)
+    run.add_argument("--seed", type=int, default=31)
+    run.add_argument("--mixed", action="store_true", help="Also run a round-robin mix of selected fixtures")
+    run.add_argument("--mixed-only", action="store_true", help="Run only the round-robin mix")
+    run.add_argument("--cpu-rate", type=nonnegative, default=.000024, help="USD per allocated vCPU-second")
+    run.add_argument("--memory-rate", type=nonnegative, default=.0000025, help="USD per allocated GiB-second")
+    run.add_argument("--vcpus", type=nonnegative, help="Allocated vCPU for modeled cost")
+    run.add_argument("--memory-gib", type=nonnegative, default=1, help="Allocated GiB for modeled cost")
+
+    fidelity = commands.add_parser("verify", help="Check semantics, pagination and visual differences")
+    add_engines(fidelity)
+    add_corpus(fidelity)
+    fidelity.add_argument("--reference", default="weasyprint", choices=("weasyprint", "chromium", "candidate"))
+    fidelity.add_argument("--dpi", type=int, default=72, help="Raster DPI. Use zero to skip rasters.")
+    fidelity.add_argument("--pixel-delta", type=int, default=24, help="Maximum channel delta ignored (0–255)")
+    fidelity.add_argument("--strict", action="store_true", help="Enforce differential tolerances")
+    fidelity.add_argument("--max-displacement-pt", type=nonnegative, default=1)
+    fidelity.add_argument("--max-pixel-fraction", type=nonnegative, default=.02)
+
+    profile = commands.add_parser("profile", help="Profile full WeasyPrint render calls with cProfile")
+    add_corpus(profile)
+    profile.add_argument("--jobs", type=positive, default=3)
+
+    internal = commands.add_parser("_render", help=argparse.SUPPRESS)
+    internal.add_argument("engine")
+    internal.add_argument("--chromium")
+    internal.add_argument("--candidate")
+    return parser, parser.parse_args(argv)
+
+
+def select(args):
+    fixtures = load(args.corpus)
+    known = {fixture.name for fixture in fixtures}
+    requested = set(args.case or [])
+    unknown = requested - known
+    if unknown:
+        raise ValueError(f"Unknown case(s): {', '.join(sorted(unknown))}")
+    tags = set(args.tag or [])
+    selected = [fixture for fixture in fixtures if (not requested or fixture.name in requested)
+                and (not tags or tags.intersection(fixture.tags))]
+    if not selected:
+        raise ValueError("No fixtures match the selection")
+    return selected
+
+
+def output_dir(args):
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    output = (args.output or Path("runs") / f"{args.command}-{stamp}").resolve()
+    output.mkdir(parents=True)
+    return output
+
+
+def cpu_allocation(args, info):
+    allocation = len(info["cpu_affinity"])
+    quota = info["cgroup"].get("cpu.max", "max 100000").split()
+    if quota[0] != "max":
+        allocation = min(allocation, int(quota[0]) / int(quota[1]))
+    return args.vcpus if args.vcpus is not None else allocation
+
+
+def provenance(args, fixtures, info):
+    versions = {name: metadata.version(name) for name in ("WeasyPrint", "playwright", "psutil", "Pillow")}
+    executable = args.chromium or shutil.which("chromium") or shutil.which("google-chrome")
+    if executable and "chromium" in args.engine:
+        versions["Chromium"] = subprocess.check_output([executable, "--version"], text=True, timeout=10).strip()
+    return {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "machine": info,
+        "versions": versions,
+        "python": sys.version.split()[0],
+        "corpus": [
+            {"name": fixture.name, "tags": fixture.tags,
+             "html_sha256": hashlib.sha256(fixture.html.read_bytes()).hexdigest()}
+            for fixture in fixtures
+        ],
+    }
+
+
+def write_report(output, records, context):
+    (output / "results.json").write_text(
+        json.dumps({**context, "results": records}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    with (output / "results.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(records[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(records)
+    groups = {}
+    for row in records:
+        key = row["case"], row["engine"], row["workers"]
+        groups.setdefault(key, []).append(row)
+    lines = [
+        "# Benchmark HTML para PDF", "",
+        "Vazão, latência, CPU e custo abaixo são medianas das repetições.",
+        "PSS é o maior pico amostrado entre as repetições.", "",
+        "| Documento | Motor | Workers | Repetições | PDF/s | p95 ms | CPU ms/PDF | Pico PSS MiB | US$/1.000 |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for (case, engine, workers), rows in sorted(groups.items()):
+        speed, p95, cpu, cost = (
+            statistics.median(row[key] for row in rows)
+            for key in ("pdf_per_s", "p95_ms", "cpu_ms_pdf", "modeled_usd_per_1000")
+        )
+        peak = max(row["peak_pss_mib"] for row in rows)
+        lines.append(f"| {case} | {engine} | {workers} | {len(rows)} | {speed:.2f} | {p95:.1f} "
+                     f"| {cpu:.1f} | {peak:.1f} | {cost:.6f} |")
+    (output / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def run(args, fixtures, output):
+    if args.cpus:
+        cores = sorted(os.sched_getaffinity(0))
+        if args.cpus > len(cores):
+            raise ValueError(f"--cpus exceeds affinity limit ({len(cores)})")
+        os.sched_setaffinity(0, cores[:args.cpus])
+    info = machine()
+    args.vcpus = cpu_allocation(args, info)
+    options = vars(args).copy()
+    context = {**provenance(args, fixtures, info),
+               "parameters": {key: value for key, value in options.items() if not isinstance(value, Path)}}
+    scenarios = {} if args.mixed_only else {fixture.name: [fixture.html] for fixture in fixtures}
+    if args.mixed or args.mixed_only:
+        mixed_name = "(mixed)"
+        scenarios[mixed_name] = [fixture.html for fixture in fixtures]
+    matrix = list(product(scenarios, dict.fromkeys(args.engine), dict.fromkeys(args.workers)))
+    randomizer = Random(args.seed)
+    records = []
+    for repeat in range(1, args.repeat + 1):
+        randomizer.shuffle(matrix)
+        for case, engine, workers in matrix:
+            paths = scenarios[case]
+            result = trial(engine, paths, workers, {**options, "jobs": max(args.jobs, len(paths))})
+            row = dict(case=case, engine=engine, workers=workers, repeat=repeat, **result)
+            records.append(row)
+            write_report(output, records, context)
+            print(f"{case:16} {engine:12} workers={workers} repeat={repeat} "
+                  f"{row['pdf_per_s']:8.2f} PDFs/s p95={row['p95_ms']:.1f} ms", flush=True)
+
+
+def profile(args, fixtures, output):
+    with renderer("weasyprint") as render:
+        for fixture in fixtures:
+            html = read_html(fixture.html)
+            check_pdf(render(fixture.html, html))
+            profiler = cProfile.Profile()
+            for _ in range(args.jobs):
+                check_pdf(profiler.runcall(render, fixture.html, html))
+            profiler.dump_stats(output / f"{fixture.name}.prof")
+            with (output / f"{fixture.name}.txt").open("w", encoding="utf-8") as report:
+                stats = pstats.Stats(profiler, stream=report)
+                stats.sort_stats("tottime").print_stats(35)
+                stats.sort_stats("cumulative").print_stats(35)
+            print(f"Profile: {fixture.name}", flush=True)
+
+
+def main():
+    parser, args = parse()
+    try:
+        if args.command == "_render":
+            render_manifest(args.engine, args.chromium, args.candidate, json.load(sys.stdin))
+            return 0
+        if args.command == "corpus":
+            if args.output.exists():
+                raise ValueError(f"Corpus directory already exists: {args.output}")
+            generate(args.output)
+            print(f"Corpus: {args.output.resolve()}")
+            return 0
+        fixtures = select(args)
+        if args.command != "profile":
+            args.engine = list(dict.fromkeys(args.engine or ["weasyprint", "chromium"]))
+            if args.command == "verify":
+                if args.reference not in args.engine:
+                    args.engine.insert(0, args.reference)
+                if args.dpi < 0 or not 0 <= args.pixel_delta <= 255 or args.max_pixel_fraction > 1:
+                    raise ValueError("Invalid visual tolerance or DPI")
+                tools = ["pdftotext"] + (["pdftoppm"] if args.dpi else [])
+                for tool in tools:
+                    if not shutil.which(tool):
+                        raise ValueError(f"Missing Poppler executable: {tool}")
+            if "candidate" in args.engine and not args.candidate:
+                raise ValueError("--candidate is required when selecting the candidate engine")
+        output = output_dir(args)
+        print(f"Output: {output}", flush=True)
+        if args.command == "run":
+            run(args, fixtures, output)
+        elif args.command == "verify":
+            options = {key: value for key, value in vars(args).items() if not isinstance(value, Path)}
+            return int(verify(fixtures, args.engine, options, output))
+        elif args.command == "profile":
+            profile(args, fixtures, output)
+    except (ValueError, RuntimeError, OSError, TimeoutError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"Erro: {error}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
