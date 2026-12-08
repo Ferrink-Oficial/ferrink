@@ -226,7 +226,7 @@ fn diagnostics_distinguish_standard_ignored_from_unsupported_and_unapplied() {
 
     // Unknown HTML element, unimplemented table/script, unknown attribute, and RTL Arabic fail Strict mode.
     for (html, expected_feature) in [
-        ("<table><tr><td>x</td></tr></table>", "<table>"),
+        ("<svg><rect></rect></svg>", "<svg>"),
         ("<foobar>x</foobar>", "<foobar>"),
         ("<p data-x=\"1\">x</p>", "<p data-x>"),
         ("<p>مرحبا</p>", "unicode-bidi"),
@@ -641,8 +641,9 @@ next line</p>
     let ops = &out.artifacts.display_list.pages[0].ops;
     let xs: Vec<f32> = ops
         .iter()
-        .map(|op| match op {
-            DrawOp::TextRun { x_pt, .. } => *x_pt,
+        .filter_map(|op| match op {
+            DrawOp::TextRun { x_pt, .. } => Some(*x_pt),
+            _ => None,
         })
         .collect();
     assert!(

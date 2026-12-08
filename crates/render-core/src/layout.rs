@@ -1,5 +1,5 @@
 //! Stage 4: Whitespace normalization, NFC/NFD cluster handling, multi-font glyph fallback,
-//! OpenType shaping (`harfrust`), and UAX #14 line breaking.
+//! OpenType shaping (`harfrust`), UAX #14 line breaking, CSS box model, and table layout.
 
 use std::collections::BTreeSet;
 
@@ -11,7 +11,11 @@ use crate::diagnostics::{
 };
 use crate::fonts::{FontCatalog, FontId};
 use crate::options::{PageOptions, RenderLimits};
-use crate::styles::{Color, ComputedStyle, StyledDocument, StyledNode, WhiteSpace};
+use crate::styles::{
+    BorderCollapse, BorderSide, BorderStyle, BoxSizing, BreakValue, Color, ComputedStyle,
+    Dimension, Display, PageStyle, StyledDocument, StyledNode, TableLayout, TextAlign,
+    VerticalAlign, WhiteSpace,
+};
 
 /// A single shaped glyph in Stage 4 IR.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,7 +40,7 @@ pub struct ShapedRun {
     pub text: String,
 }
 
-/// A single laid-out line within a block.
+/// A single laid-out line within a block or table cell.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutLine {
     pub runs: Vec<ShapedRun>,
@@ -44,17 +48,96 @@ pub struct LayoutLine {
     pub line_height_pt: f32,
     pub ascent_pt: f32,
     pub descent_pt: f32,
-    pub text_align: crate::styles::TextAlign,
+    pub text_align: TextAlign,
 }
 
-/// A laid-out vertical block of lines.
+/// Resolved border edge geometry and color.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ResolvedBorderEdge {
+    pub width_pt: f32,
+    pub color: Color,
+}
+
+/// Resolved four-sided borders for a box.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ResolvedBorders {
+    pub top: ResolvedBorderEdge,
+    pub right: ResolvedBorderEdge,
+    pub bottom: ResolvedBorderEdge,
+    pub left: ResolvedBorderEdge,
+}
+
+/// A laid-out table cell.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayoutTableCell {
+    pub col_index: usize,
+    pub col_width_pt: f32,
+    pub content_width_pt: f32,
+    pub padding_top_pt: f32,
+    pub padding_right_pt: f32,
+    pub padding_bottom_pt: f32,
+    pub padding_left_pt: f32,
+    pub border_top_pt: f32,
+    pub border_right_pt: f32,
+    pub border_bottom_pt: f32,
+    pub border_left_pt: f32,
+    pub background_color: Option<Color>,
+    pub vertical_align: VerticalAlign,
+    pub lines: Vec<LayoutLine>,
+}
+
+/// A laid-out table row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayoutTableRow {
+    pub height_pt: f32,
+    pub is_header: bool,
+    pub break_inside: BreakValue,
+    pub break_after: BreakValue,
+    pub background_color: Option<Color>,
+    pub cells: Vec<LayoutTableCell>,
+}
+
+/// A resolved grid edge in a collapsed or separated table border model.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct TableBorderSegment {
+    pub width_pt: f32,
+    pub color: Color,
+}
+
+/// A laid-out CSS table with fixed column widths and resolved row/border geometry.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayoutTable {
+    pub width_pt: f32,
+    pub col_widths_pt: Vec<f32>,
+    pub border_collapse: BorderCollapse,
+    pub rows: Vec<LayoutTableRow>,
+    /// Horizontal borders: `(rows.len() + 1)` rows of `col_widths.len()` segments.
+    pub h_borders: Vec<Vec<TableBorderSegment>>,
+    /// Vertical borders: `rows.len()` rows of `(col_widths.len() + 1)` segments.
+    pub v_borders: Vec<Vec<TableBorderSegment>>,
+    /// Separate-model cell border rects (used when `border_collapse == Separate`).
+    pub cell_borders: Vec<Vec<ResolvedBorders>>,
+}
+
+/// A laid-out vertical block of lines or a laid-out table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutBlock {
     pub margin_top_pt: f32,
     pub margin_bottom_pt: f32,
     pub margin_left_pt: f32,
     pub available_width_pt: f32,
+    pub padding_top_pt: f32,
+    pub padding_right_pt: f32,
+    pub padding_bottom_pt: f32,
+    pub padding_left_pt: f32,
+    pub box_width_pt: f32,
+    pub box_height_pt: Option<f32>,
+    pub background_color: Option<Color>,
+    pub borders: ResolvedBorders,
     pub lines: Vec<LayoutLine>,
+    pub table: Option<LayoutTable>,
+    pub break_after: BreakValue,
+    pub break_inside: BreakValue,
 }
 
 /// Stage 4 intermediate representation snapshot.
@@ -68,6 +151,7 @@ pub struct LayoutDocument {
     pub content_right_pt: f32,
     pub content_top_pt: f32,
     pub content_bottom_pt: f32,
+    pub page_style: PageStyle,
     pub blocks: Vec<LayoutBlock>,
     pub total_glyphs: usize,
 }
@@ -80,10 +164,38 @@ struct InlinePiece {
 }
 
 #[derive(Debug, Clone)]
-struct RawBlock {
+enum RawItem {
+    Block {
+        style: ComputedStyle,
+        extra_left_margin_pt: f32,
+        extra_right_margin_pt: f32,
+        inlines: Vec<InlinePiece>,
+    },
+    Table {
+        style: ComputedStyle,
+        extra_left_margin_pt: f32,
+        extra_right_margin_pt: f32,
+        node: RawTable,
+    },
+}
+
+#[derive(Debug, Clone)]
+struct RawTable {
+    cols: Vec<ComputedStyle>,
+    rows: Vec<RawTableRow>,
+}
+
+#[derive(Debug, Clone)]
+struct RawTableRow {
     style: ComputedStyle,
-    extra_left_margin_pt: f32,
-    extra_right_margin_pt: f32,
+    group_style: Option<ComputedStyle>,
+    is_header: bool,
+    cells: Vec<RawTableCell>,
+}
+
+#[derive(Debug, Clone)]
+struct RawTableCell {
+    style: ComputedStyle,
     inlines: Vec<InlinePiece>,
 }
 
@@ -94,7 +206,8 @@ struct ResolvedUnit {
     style: ComputedStyle,
 }
 
-/// Lays out a [`StyledDocument`] using pinned font metrics and OpenType shaping.
+/// Lays out a [`StyledDocument`] using pinned font metrics, OpenType shaping, box model,
+/// and table layout.
 pub fn layout_document(
     styled: &StyledDocument,
     page: &PageOptions,
@@ -103,51 +216,232 @@ pub fn layout_document(
     limits: &RenderLimits,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<LayoutDocument, RenderError> {
-    let mut raw_blocks = Vec::new();
-    let default_style = ComputedStyle::root_default(page);
-    collect_blocks(&styled.nodes, &default_style, 0.0, 0.0, &mut raw_blocks);
+    let eff_size = styled.page_style.size.unwrap_or(page.size);
+    let eff_margins = styled.page_style.margins.unwrap_or(page.margins);
 
-    let base_avail_width = (page.size.width_pt - page.margins.left - page.margins.right).max(1.0);
+    let mut raw_items = Vec::new();
+    let default_style = ComputedStyle::root_default(page);
+    collect_blocks(&styled.nodes, &default_style, 0.0, 0.0, &mut raw_items);
+
+    let base_avail_width = (eff_size.width_pt - eff_margins.left - eff_margins.right).max(1.0);
     let mut layout_blocks = Vec::new();
     let mut total_glyphs = 0usize;
 
-    for raw in raw_blocks {
-        let total_left = raw.extra_left_margin_pt + raw.style.margin_left_pt;
-        let total_right = raw.extra_right_margin_pt + raw.style.margin_right_pt;
-        let avail_width = (base_avail_width - total_left - total_right).max(1.0);
-        let lines = layout_block_inlines(
-            &raw.inlines,
-            &raw.style,
-            avail_width,
-            fonts,
-            mode,
-            limits,
-            &mut total_glyphs,
-            diagnostics,
-        )?;
-        if !lines.is_empty() {
-            layout_blocks.push(LayoutBlock {
-                margin_top_pt: raw.style.margin_top_pt,
-                margin_bottom_pt: raw.style.margin_bottom_pt,
-                margin_left_pt: total_left,
-                available_width_pt: avail_width,
-                lines,
-            });
+    for item in raw_items {
+        match item {
+            RawItem::Block {
+                style,
+                extra_left_margin_pt,
+                extra_right_margin_pt,
+                inlines,
+            } => {
+                if style.display == Display::None {
+                    continue;
+                }
+                let margin_top = style.margin_top.resolve(base_avail_width);
+                let margin_bottom = style.margin_bottom.resolve(base_avail_width);
+                let margin_left = style.margin_left.resolve(base_avail_width);
+                let margin_right = style.margin_right.resolve(base_avail_width);
+                let total_left = extra_left_margin_pt + margin_left;
+                let total_right = extra_right_margin_pt + margin_right;
+                let containing_w = (base_avail_width - total_left - total_right).max(1.0);
+
+                let pad_top = style.padding_top.resolve(containing_w);
+                let pad_right = style.padding_right.resolve(containing_w);
+                let pad_bottom = style.padding_bottom.resolve(containing_w);
+                let pad_left = style.padding_left.resolve(containing_w);
+                let borders = resolve_box_borders(&style);
+
+                let content_width = resolve_block_content_width(
+                    &style,
+                    containing_w,
+                    pad_left + pad_right,
+                    borders.left.width_pt + borders.right.width_pt,
+                );
+                let border_box_width = content_width
+                    + pad_left
+                    + pad_right
+                    + borders.left.width_pt
+                    + borders.right.width_pt;
+                let explicit_height = resolve_explicit_box_height(
+                    &style,
+                    pad_top + pad_bottom,
+                    borders.top.width_pt + borders.bottom.width_pt,
+                );
+
+                let lines = layout_block_inlines(
+                    &inlines,
+                    &style,
+                    content_width,
+                    fonts,
+                    mode,
+                    limits,
+                    &mut total_glyphs,
+                    diagnostics,
+                )?;
+                let has_box_chrome = style.background_color.is_some()
+                    || borders.top.width_pt > 0.0
+                    || borders.right.width_pt > 0.0
+                    || borders.bottom.width_pt > 0.0
+                    || borders.left.width_pt > 0.0
+                    || explicit_height.is_some();
+                if !lines.is_empty() || has_box_chrome {
+                    layout_blocks.push(LayoutBlock {
+                        margin_top_pt: margin_top,
+                        margin_bottom_pt: margin_bottom,
+                        margin_left_pt: total_left,
+                        available_width_pt: content_width,
+                        padding_top_pt: pad_top,
+                        padding_right_pt: pad_right,
+                        padding_bottom_pt: pad_bottom,
+                        padding_left_pt: pad_left,
+                        box_width_pt: border_box_width,
+                        box_height_pt: explicit_height,
+                        background_color: style.background_color,
+                        borders,
+                        lines,
+                        table: None,
+                        break_after: style.break_after,
+                        break_inside: style.break_inside,
+                    });
+                }
+            }
+            RawItem::Table {
+                style,
+                extra_left_margin_pt,
+                extra_right_margin_pt,
+                node,
+            } => {
+                if style.display == Display::None {
+                    continue;
+                }
+                let margin_top = style.margin_top.resolve(base_avail_width);
+                let margin_bottom = style.margin_bottom.resolve(base_avail_width);
+                let margin_left = style.margin_left.resolve(base_avail_width);
+                let margin_right = style.margin_right.resolve(base_avail_width);
+                let total_left = extra_left_margin_pt + margin_left;
+                let total_right = extra_right_margin_pt + margin_right;
+                let containing_w = (base_avail_width - total_left - total_right).max(1.0);
+
+                let table = layout_table(
+                    &node,
+                    &style,
+                    containing_w,
+                    fonts,
+                    mode,
+                    limits,
+                    &mut total_glyphs,
+                    diagnostics,
+                )?;
+                layout_blocks.push(LayoutBlock {
+                    margin_top_pt: margin_top,
+                    margin_bottom_pt: margin_bottom,
+                    margin_left_pt: total_left,
+                    available_width_pt: table.width_pt,
+                    padding_top_pt: 0.0,
+                    padding_right_pt: 0.0,
+                    padding_bottom_pt: 0.0,
+                    padding_left_pt: 0.0,
+                    box_width_pt: table.width_pt,
+                    box_height_pt: None,
+                    background_color: style.background_color,
+                    borders: ResolvedBorders::default(),
+                    lines: Vec::new(),
+                    table: Some(table),
+                    break_after: style.break_after,
+                    break_inside: style.break_inside,
+                });
+            }
         }
     }
 
     Ok(LayoutDocument {
         title: styled.title.clone(),
         lang: styled.lang.clone(),
-        page_width_pt: page.size.width_pt,
-        page_height_pt: page.size.height_pt,
-        content_left_pt: page.margins.left,
-        content_right_pt: page.margins.right,
-        content_top_pt: page.margins.top,
-        content_bottom_pt: page.margins.bottom,
+        page_width_pt: eff_size.width_pt,
+        page_height_pt: eff_size.height_pt,
+        content_left_pt: eff_margins.left,
+        content_right_pt: eff_margins.right,
+        content_top_pt: eff_margins.top,
+        content_bottom_pt: eff_margins.bottom,
+        page_style: styled.page_style.clone(),
         blocks: layout_blocks,
         total_glyphs,
     })
+}
+
+/// Shapes a single pre-resolved text string using a [`ComputedStyle`], used for `@page` margin boxes.
+pub fn shape_margin_box_line(
+    text: &str,
+    style: &ComputedStyle,
+    fonts: &FontCatalog,
+    mode: CompatibilityMode,
+    limits: &RenderLimits,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<LayoutLine, RenderError> {
+    let pieces = [InlinePiece {
+        text: text.to_string(),
+        style: style.clone(),
+        is_hard_break: false,
+    }];
+    let resolved = resolve_units_and_fonts(&pieces, fonts, mode, diagnostics)?;
+    let line = build_shaped_line(&resolved, fonts);
+    let glyph_count: usize = line.runs.iter().map(|r| r.glyphs.len()).sum();
+    check_glyph_limit(glyph_count, limits, diagnostics)?;
+    Ok(line)
+}
+
+fn resolve_box_borders(style: &ComputedStyle) -> ResolvedBorders {
+    ResolvedBorders {
+        top: ResolvedBorderEdge {
+            width_pt: style.border_top.effective_width_pt(),
+            color: style.border_top.effective_color(style.color),
+        },
+        right: ResolvedBorderEdge {
+            width_pt: style.border_right.effective_width_pt(),
+            color: style.border_right.effective_color(style.color),
+        },
+        bottom: ResolvedBorderEdge {
+            width_pt: style.border_bottom.effective_width_pt(),
+            color: style.border_bottom.effective_color(style.color),
+        },
+        left: ResolvedBorderEdge {
+            width_pt: style.border_left.effective_width_pt(),
+            color: style.border_left.effective_color(style.color),
+        },
+    }
+}
+
+fn resolve_block_content_width(
+    style: &ComputedStyle,
+    containing_width_pt: f32,
+    horiz_pad_pt: f32,
+    horiz_border_pt: f32,
+) -> f32 {
+    match style.width.resolve(containing_width_pt) {
+        None => (containing_width_pt - horiz_pad_pt - horiz_border_pt).max(1.0),
+        Some(w) => match style.box_sizing {
+            BoxSizing::ContentBox => w.max(1.0),
+            BoxSizing::BorderBox => (w - horiz_pad_pt - horiz_border_pt).max(1.0),
+        },
+    }
+}
+
+fn resolve_explicit_box_height(
+    style: &ComputedStyle,
+    vert_pad_pt: f32,
+    vert_border_pt: f32,
+) -> Option<f32> {
+    match style.height {
+        Dimension::Auto | Dimension::Percent(_) => None,
+        Dimension::Pt(h) => {
+            let total = match style.box_sizing {
+                BoxSizing::ContentBox => h + vert_pad_pt + vert_border_pt,
+                BoxSizing::BorderBox => h.max(vert_pad_pt + vert_border_pt),
+            };
+            Some(total.max(0.0))
+        }
+    }
 }
 
 fn collect_blocks(
@@ -155,14 +449,14 @@ fn collect_blocks(
     current_style: &ComputedStyle,
     extra_left: f32,
     extra_right: f32,
-    out: &mut Vec<RawBlock>,
+    out: &mut Vec<RawItem>,
 ) {
     let mut pending_inlines: Vec<InlinePiece> = Vec::new();
 
     let flush_pending =
-        |pending: &mut Vec<InlinePiece>, out: &mut Vec<RawBlock>, style: &ComputedStyle| {
+        |pending: &mut Vec<InlinePiece>, out: &mut Vec<RawItem>, style: &ComputedStyle| {
             if !pending.is_empty() {
-                out.push(RawBlock {
+                out.push(RawItem::Block {
                     style: style.clone(),
                     extra_left_margin_pt: extra_left,
                     extra_right_margin_pt: extra_right,
@@ -190,7 +484,18 @@ fn collect_blocks(
             StyledNode::Element {
                 style, children, ..
             } => {
-                if style.is_block {
+                if style.display == Display::None {
+                    continue;
+                }
+                if style.display == Display::Table {
+                    flush_pending(&mut pending_inlines, out, current_style);
+                    out.push(RawItem::Table {
+                        style: style.clone(),
+                        extra_left_margin_pt: extra_left,
+                        extra_right_margin_pt: extra_right,
+                        node: collect_raw_table(children),
+                    });
+                } else if style.display.is_block_like() {
                     flush_pending(&mut pending_inlines, out, current_style);
                     let mut inner_inlines = Vec::new();
                     collect_inline_or_nested(
@@ -201,8 +506,14 @@ fn collect_blocks(
                         &mut inner_inlines,
                         out,
                     );
-                    if !inner_inlines.is_empty() {
-                        out.push(RawBlock {
+                    let has_box_chrome = style.background_color.is_some()
+                        || style.border_top.effective_width_pt() > 0.0
+                        || style.border_right.effective_width_pt() > 0.0
+                        || style.border_bottom.effective_width_pt() > 0.0
+                        || style.border_left.effective_width_pt() > 0.0
+                        || !matches!(style.height, Dimension::Auto);
+                    if !inner_inlines.is_empty() || has_box_chrome {
+                        out.push(RawItem::Block {
                             style: style.clone(),
                             extra_left_margin_pt: extra_left,
                             extra_right_margin_pt: extra_right,
@@ -225,10 +536,10 @@ fn collect_inline_or_nested(
     parent_extra_left: f32,
     parent_extra_right: f32,
     inlines: &mut Vec<InlinePiece>,
-    out_blocks: &mut Vec<RawBlock>,
+    out_items: &mut Vec<RawItem>,
 ) {
-    let child_extra_left = parent_extra_left + block_style.margin_left_pt;
-    let child_extra_right = parent_extra_right + block_style.margin_right_pt;
+    let child_extra_left = parent_extra_left + block_style.margin_left.as_pt_or_zero();
+    let child_extra_right = parent_extra_right + block_style.margin_right.as_pt_or_zero();
 
     for node in nodes {
         match node {
@@ -245,9 +556,27 @@ fn collect_inline_or_nested(
             StyledNode::Element {
                 style, children, ..
             } => {
-                if style.is_block {
+                if style.display == Display::None {
+                    continue;
+                }
+                if style.display == Display::Table {
                     if !inlines.is_empty() {
-                        out_blocks.push(RawBlock {
+                        out_items.push(RawItem::Block {
+                            style: block_style.clone(),
+                            extra_left_margin_pt: parent_extra_left,
+                            extra_right_margin_pt: parent_extra_right,
+                            inlines: std::mem::take(inlines),
+                        });
+                    }
+                    out_items.push(RawItem::Table {
+                        style: style.clone(),
+                        extra_left_margin_pt: child_extra_left,
+                        extra_right_margin_pt: child_extra_right,
+                        node: collect_raw_table(children),
+                    });
+                } else if style.display.is_block_like() {
+                    if !inlines.is_empty() {
+                        out_items.push(RawItem::Block {
                             style: block_style.clone(),
                             extra_left_margin_pt: parent_extra_left,
                             extra_right_margin_pt: parent_extra_right,
@@ -261,10 +590,16 @@ fn collect_inline_or_nested(
                         child_extra_left,
                         child_extra_right,
                         &mut child_inlines,
-                        out_blocks,
+                        out_items,
                     );
-                    if !child_inlines.is_empty() {
-                        out_blocks.push(RawBlock {
+                    let has_box_chrome = style.background_color.is_some()
+                        || style.border_top.effective_width_pt() > 0.0
+                        || style.border_right.effective_width_pt() > 0.0
+                        || style.border_bottom.effective_width_pt() > 0.0
+                        || style.border_left.effective_width_pt() > 0.0
+                        || !matches!(style.height, Dimension::Auto);
+                    if !child_inlines.is_empty() || has_box_chrome {
+                        out_items.push(RawItem::Block {
                             style: style.clone(),
                             extra_left_margin_pt: child_extra_left,
                             extra_right_margin_pt: child_extra_right,
@@ -284,6 +619,9 @@ fn collect_inline_into(
     style: &ComputedStyle,
     inlines: &mut Vec<InlinePiece>,
 ) {
+    if style.display == Display::None {
+        return;
+    }
     for node in nodes {
         match node {
             StyledNode::Text(t) => inlines.push(InlinePiece {
@@ -301,6 +639,498 @@ fn collect_inline_into(
                 children,
                 ..
             } => collect_inline_into(children, child_style, inlines),
+        }
+    }
+}
+
+fn collect_raw_table(nodes: &[StyledNode]) -> RawTable {
+    let mut cols = Vec::new();
+    let mut header_rows = Vec::new();
+    let mut body_rows = Vec::new();
+    let mut footer_rows = Vec::new();
+
+    for node in nodes {
+        let StyledNode::Element {
+            style, children, ..
+        } = node
+        else {
+            continue;
+        };
+        if style.display == Display::None {
+            continue;
+        }
+        match style.display {
+            Display::TableColumnGroup => {
+                for child in children {
+                    if let StyledNode::Element {
+                        style: col_style, ..
+                    } = child
+                        && col_style.display == Display::TableColumn
+                    {
+                        cols.push(col_style.clone());
+                    }
+                }
+            }
+            Display::TableColumn => {
+                cols.push(style.clone());
+            }
+            Display::TableHeaderGroup => {
+                collect_table_rows(children, Some(style), true, &mut header_rows);
+            }
+            Display::TableRowGroup => {
+                collect_table_rows(children, Some(style), false, &mut body_rows);
+            }
+            Display::TableFooterGroup => {
+                collect_table_rows(children, Some(style), false, &mut footer_rows);
+            }
+            Display::TableRow => {
+                body_rows.push(build_raw_row(style, None, false, children));
+            }
+            _ => {}
+        }
+    }
+
+    let mut rows = header_rows;
+    rows.extend(body_rows);
+    rows.extend(footer_rows);
+
+    RawTable { cols, rows }
+}
+
+fn collect_table_rows(
+    nodes: &[StyledNode],
+    group_style: Option<&ComputedStyle>,
+    is_header: bool,
+    out: &mut Vec<RawTableRow>,
+) {
+    for node in nodes {
+        if let StyledNode::Element {
+            style, children, ..
+        } = node
+            && style.display != Display::None
+            && style.display == Display::TableRow
+        {
+            out.push(build_raw_row(
+                style,
+                group_style.cloned(),
+                is_header,
+                children,
+            ));
+        }
+    }
+}
+
+fn build_raw_row(
+    row_style: &ComputedStyle,
+    group_style: Option<ComputedStyle>,
+    is_header: bool,
+    children: &[StyledNode],
+) -> RawTableRow {
+    let mut cells = Vec::new();
+    for child in children {
+        if let StyledNode::Element {
+            style,
+            children: cell_children,
+            ..
+        } = child
+            && style.display != Display::None
+            && style.display == Display::TableCell
+        {
+            let mut inlines = Vec::new();
+            collect_inline_into(cell_children, style, &mut inlines);
+            cells.push(RawTableCell {
+                style: style.clone(),
+                inlines,
+            });
+        }
+    }
+    RawTableRow {
+        style: row_style.clone(),
+        group_style,
+        is_header,
+        cells,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn layout_table(
+    raw: &RawTable,
+    table_style: &ComputedStyle,
+    containing_width_pt: f32,
+    fonts: &FontCatalog,
+    mode: CompatibilityMode,
+    limits: &RenderLimits,
+    total_glyphs: &mut usize,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<LayoutTable, RenderError> {
+    let col_count = raw
+        .cols
+        .len()
+        .max(raw.rows.iter().map(|r| r.cells.len()).max().unwrap_or(0));
+    if col_count == 0 {
+        return Ok(LayoutTable {
+            width_pt: table_style
+                .width
+                .resolve(containing_width_pt)
+                .unwrap_or(0.0),
+            col_widths_pt: Vec::new(),
+            border_collapse: table_style.border_collapse,
+            rows: Vec::new(),
+            h_borders: Vec::new(),
+            v_borders: Vec::new(),
+            cell_borders: Vec::new(),
+        });
+    }
+
+    let table_width_pt = table_style
+        .width
+        .resolve(containing_width_pt)
+        .unwrap_or(containing_width_pt)
+        .max(1.0);
+
+    // Resolve column widths (fixed table layout: <col> widths, else first-row cell widths,
+    // remaining space split equally across `auto` columns).
+    let mut col_specs: Vec<Dimension> = vec![Dimension::Auto; col_count];
+    for (idx, col) in raw.cols.iter().enumerate() {
+        if idx < col_count && !matches!(col.width, Dimension::Auto) {
+            col_specs[idx] = col.width;
+        }
+    }
+    if let Some(first_row) = raw.rows.first() {
+        for (idx, cell) in first_row.cells.iter().enumerate() {
+            if idx < col_count
+                && matches!(col_specs[idx], Dimension::Auto)
+                && !matches!(cell.style.width, Dimension::Auto)
+            {
+                col_specs[idx] = cell.style.width;
+            }
+        }
+    }
+
+    let mut col_widths_pt = vec![0.0f32; col_count];
+    let mut fixed_sum = 0.0f32;
+    let mut auto_indices = Vec::new();
+    for (idx, spec) in col_specs.iter().enumerate() {
+        if let Some(w) = spec.resolve(table_width_pt) {
+            col_widths_pt[idx] = w;
+            fixed_sum += w;
+        } else {
+            auto_indices.push(idx);
+        }
+    }
+    if !auto_indices.is_empty() {
+        let rem = (table_width_pt - fixed_sum).max(auto_indices.len() as f32);
+        let share = rem / (auto_indices.len() as f32);
+        for idx in auto_indices {
+            col_widths_pt[idx] = share;
+        }
+    } else if table_style.table_layout == TableLayout::Fixed
+        && fixed_sum > 0.0
+        && (fixed_sum - table_width_pt).abs() > 0.01
+    {
+        let scale = table_width_pt / fixed_sum;
+        for w in &mut col_widths_pt {
+            *w *= scale;
+        }
+    }
+
+    let num_rows = raw.rows.len();
+    let mut h_borders = vec![vec![TableBorderSegment::default(); col_count]; num_rows + 1];
+    let mut v_borders = vec![vec![TableBorderSegment::default(); col_count + 1]; num_rows];
+    let mut cell_borders = vec![vec![ResolvedBorders::default(); col_count]; num_rows];
+
+    if table_style.border_collapse == BorderCollapse::Collapse {
+        resolve_collapsed_borders(raw, table_style, col_count, &mut h_borders, &mut v_borders);
+    } else {
+        for (r, row) in raw.rows.iter().enumerate() {
+            for (c, cell) in row.cells.iter().enumerate() {
+                cell_borders[r][c] = resolve_box_borders(&cell.style);
+            }
+        }
+    }
+
+    let mut layout_rows = Vec::with_capacity(num_rows);
+    for (r, row) in raw.rows.iter().enumerate() {
+        let mut layout_cells = Vec::with_capacity(row.cells.len());
+        let mut max_row_height = match row.style.height {
+            Dimension::Pt(h) => h.max(0.0),
+            _ => 0.0,
+        };
+
+        for (c, cell) in row.cells.iter().enumerate() {
+            let col_w = col_widths_pt[c];
+            let pad_t = cell.style.padding_top.resolve(col_w);
+            let pad_r = cell.style.padding_right.resolve(col_w);
+            let pad_b = cell.style.padding_bottom.resolve(col_w);
+            let pad_l = cell.style.padding_left.resolve(col_w);
+
+            let (bt, br, bb, bl) = if table_style.border_collapse == BorderCollapse::Collapse {
+                (
+                    h_borders[r][c].width_pt * 0.5,
+                    v_borders[r][c + 1].width_pt * 0.5,
+                    h_borders[r + 1][c].width_pt * 0.5,
+                    v_borders[r][c].width_pt * 0.5,
+                )
+            } else {
+                let b = cell_borders[r][c];
+                (
+                    b.top.width_pt,
+                    b.right.width_pt,
+                    b.bottom.width_pt,
+                    b.left.width_pt,
+                )
+            };
+
+            let content_w = (col_w - pad_l - pad_r - bl - br).max(1.0);
+            let lines = layout_block_inlines(
+                &cell.inlines,
+                &cell.style,
+                content_w,
+                fonts,
+                mode,
+                limits,
+                total_glyphs,
+                diagnostics,
+            )?;
+
+            let text_h: f32 = lines.iter().map(|l| l.line_height_pt).sum();
+            let mut cell_h = pad_t + text_h + pad_b + bt + bb;
+            if let Dimension::Pt(explicit_h) = cell.style.height {
+                let min_h = match cell.style.box_sizing {
+                    BoxSizing::ContentBox => explicit_h + pad_t + pad_b + bt + bb,
+                    BoxSizing::BorderBox => explicit_h,
+                };
+                cell_h = cell_h.max(min_h);
+            }
+            max_row_height = max_row_height.max(cell_h);
+
+            layout_cells.push(LayoutTableCell {
+                col_index: c,
+                col_width_pt: col_w,
+                content_width_pt: content_w,
+                padding_top_pt: pad_t,
+                padding_right_pt: pad_r,
+                padding_bottom_pt: pad_b,
+                padding_left_pt: pad_l,
+                border_top_pt: bt,
+                border_right_pt: br,
+                border_bottom_pt: bb,
+                border_left_pt: bl,
+                background_color: cell.style.background_color,
+                vertical_align: cell.style.vertical_align,
+                lines,
+            });
+        }
+
+        layout_rows.push(LayoutTableRow {
+            height_pt: max_row_height,
+            is_header: row.is_header,
+            break_inside: row.style.break_inside,
+            break_after: row.style.break_after,
+            background_color: row.style.background_color,
+            cells: layout_cells,
+        });
+    }
+
+    Ok(LayoutTable {
+        width_pt: col_widths_pt.iter().sum(),
+        col_widths_pt,
+        border_collapse: table_style.border_collapse,
+        rows: layout_rows,
+        h_borders,
+        v_borders,
+        cell_borders,
+    })
+}
+
+#[derive(Clone, Copy)]
+struct BorderCandidate {
+    side: BorderSide,
+    fallback_color: Color,
+    /// CSS 2.1 §17.6.2.1 specificity: cell(4) > row(3) > row-group(2) > col(1) > table(0)
+    origin_rank: u8,
+    /// Top/left beats bottom/right on tie.
+    tie_rank: u8,
+}
+
+fn pick_winning_border(candidates: &[BorderCandidate]) -> TableBorderSegment {
+    // 1. `hidden` suppresses all borders at this edge.
+    if candidates
+        .iter()
+        .any(|c| c.side.style == BorderStyle::Hidden)
+    {
+        return TableBorderSegment {
+            width_pt: 0.0,
+            color: Color::BLACK,
+        };
+    }
+
+    let mut best: Option<BorderCandidate> = None;
+    for &cand in candidates {
+        if cand.side.style == BorderStyle::None || cand.side.width_pt <= 0.0 {
+            continue;
+        }
+        best = Some(match best {
+            None => cand,
+            Some(cur) => {
+                let w_diff = cand.side.width_pt - cur.side.width_pt;
+                let wins_tie = w_diff.abs() <= 1e-4
+                    && (cand.origin_rank > cur.origin_rank
+                        || (cand.origin_rank == cur.origin_rank && cand.tie_rank > cur.tie_rank));
+                if w_diff > 1e-4 || wins_tie { cand } else { cur }
+            }
+        });
+    }
+
+    match best {
+        Some(win) => TableBorderSegment {
+            width_pt: win.side.width_pt,
+            color: win.side.effective_color(win.fallback_color),
+        },
+        None => TableBorderSegment::default(),
+    }
+}
+
+fn resolve_collapsed_borders(
+    raw: &RawTable,
+    table_style: &ComputedStyle,
+    col_count: usize,
+    h_borders: &mut [Vec<TableBorderSegment>],
+    v_borders: &mut [Vec<TableBorderSegment>],
+) {
+    let num_rows = raw.rows.len();
+
+    // Horizontal edges r in 0..=num_rows
+    for (r, h_row) in h_borders.iter_mut().enumerate() {
+        for (c, seg) in h_row.iter_mut().enumerate() {
+            let mut candidates = Vec::new();
+            if r > 0 {
+                let above = &raw.rows[r - 1];
+                if let Some(cell) = above.cells.get(c) {
+                    candidates.push(BorderCandidate {
+                        side: cell.style.border_bottom,
+                        fallback_color: cell.style.color,
+                        origin_rank: 4,
+                        tie_rank: 0,
+                    });
+                }
+                candidates.push(BorderCandidate {
+                    side: above.style.border_bottom,
+                    fallback_color: above.style.color,
+                    origin_rank: 3,
+                    tie_rank: 0,
+                });
+                if let Some(grp) = &above.group_style {
+                    candidates.push(BorderCandidate {
+                        side: grp.border_bottom,
+                        fallback_color: grp.color,
+                        origin_rank: 2,
+                        tie_rank: 0,
+                    });
+                }
+            } else {
+                candidates.push(BorderCandidate {
+                    side: table_style.border_top,
+                    fallback_color: table_style.color,
+                    origin_rank: 0,
+                    tie_rank: 1,
+                });
+            }
+
+            if r < num_rows {
+                let below = &raw.rows[r];
+                if let Some(cell) = below.cells.get(c) {
+                    candidates.push(BorderCandidate {
+                        side: cell.style.border_top,
+                        fallback_color: cell.style.color,
+                        origin_rank: 4,
+                        tie_rank: 1,
+                    });
+                }
+                candidates.push(BorderCandidate {
+                    side: below.style.border_top,
+                    fallback_color: below.style.color,
+                    origin_rank: 3,
+                    tie_rank: 1,
+                });
+                if let Some(grp) = &below.group_style {
+                    candidates.push(BorderCandidate {
+                        side: grp.border_top,
+                        fallback_color: grp.color,
+                        origin_rank: 2,
+                        tie_rank: 1,
+                    });
+                }
+            } else {
+                candidates.push(BorderCandidate {
+                    side: table_style.border_bottom,
+                    fallback_color: table_style.color,
+                    origin_rank: 0,
+                    tie_rank: 0,
+                });
+            }
+
+            *seg = pick_winning_border(&candidates);
+        }
+    }
+
+    // Vertical edges c in 0..=col_count
+    for (r, row) in raw.rows.iter().enumerate() {
+        for (c, seg) in v_borders[r].iter_mut().enumerate().take(col_count + 1) {
+            let mut candidates = Vec::new();
+            if c > 0 {
+                if let Some(left_cell) = row.cells.get(c - 1) {
+                    candidates.push(BorderCandidate {
+                        side: left_cell.style.border_right,
+                        fallback_color: left_cell.style.color,
+                        origin_rank: 4,
+                        tie_rank: 0,
+                    });
+                }
+                if let Some(col) = raw.cols.get(c - 1) {
+                    candidates.push(BorderCandidate {
+                        side: col.border_right,
+                        fallback_color: col.color,
+                        origin_rank: 1,
+                        tie_rank: 0,
+                    });
+                }
+            } else {
+                candidates.push(BorderCandidate {
+                    side: table_style.border_left,
+                    fallback_color: table_style.color,
+                    origin_rank: 0,
+                    tie_rank: 1,
+                });
+            }
+
+            if c < col_count {
+                if let Some(right_cell) = row.cells.get(c) {
+                    candidates.push(BorderCandidate {
+                        side: right_cell.style.border_left,
+                        fallback_color: right_cell.style.color,
+                        origin_rank: 4,
+                        tie_rank: 1,
+                    });
+                }
+                if let Some(col) = raw.cols.get(c) {
+                    candidates.push(BorderCandidate {
+                        side: col.border_left,
+                        fallback_color: col.color,
+                        origin_rank: 1,
+                        tie_rank: 1,
+                    });
+                }
+            } else {
+                candidates.push(BorderCandidate {
+                    side: table_style.border_right,
+                    fallback_color: table_style.color,
+                    origin_rank: 0,
+                    tie_rank: 0,
+                });
+            }
+
+            *seg = pick_winning_border(&candidates);
         }
     }
 }
@@ -568,7 +1398,6 @@ fn select_cluster_font(
     fonts: &FontCatalog,
     chain: &[FontId],
 ) -> Option<(String, FontId)> {
-    // 1. Prefer a font that supports every codepoint of the NFC cluster.
     for &id in chain {
         if let Some(face) = fonts.get(id)
             && nfc.chars().all(|c| face.has_glyph(c))
@@ -576,7 +1405,6 @@ fn select_cluster_font(
             return Some((nfc.to_string(), id));
         }
     }
-    // 2. Otherwise try the original (e.g. NFD) sequence if a font supports all its parts.
     if original != nfc {
         for &id in chain {
             if let Some(face) = fonts.get(id)
@@ -660,7 +1488,6 @@ fn wrap_resolved_units(
             if candidate_width <= avail_width + 1e-4 {
                 prev_end = next_end;
             } else {
-                // Single oversized word/chunk: split at cluster (unit) boundaries.
                 let mut pos = line_start;
                 while pos < next_end {
                     let mut fit_end = pos + 1;
@@ -690,7 +1517,6 @@ fn wrap_resolved_units(
         } else if candidate_width <= avail_width + 1e-4 {
             prev_end = next_end;
         } else {
-            // Emit units[line_start..prev_end]
             let emit_slice = trim_slice_end(&units[line_start..prev_end], preserve_trailing_ws);
             let line = build_shaped_line(emit_slice, fonts);
             *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
@@ -709,7 +1535,6 @@ fn wrap_resolved_units(
                 continue;
             }
 
-            // Check if the new single chunk [line_start..next_end] itself overflows.
             let single_slice = trim_slice_end(&units[line_start..next_end], preserve_trailing_ws);
             if measure_units_width(single_slice, fonts) > avail_width + 1e-4 {
                 let mut pos = line_start;
@@ -800,7 +1625,7 @@ fn build_shaped_line(units: &[ResolvedUnit], fonts: &FontCatalog) -> LayoutLine 
     let mut line_height_pt = 0.0f32;
     let mut ascent_pt = 0.0f32;
     let mut descent_pt = 0.0f32;
-    let mut text_align = crate::styles::TextAlign::Left;
+    let mut text_align = TextAlign::Left;
 
     for (font_id, style, text) in grouped {
         text_align = style.text_align;

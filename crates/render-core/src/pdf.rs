@@ -29,19 +29,21 @@ pub fn serialize_pdf(
     let mut used_fonts: BTreeMap<FontId, UsedFontInfo> = BTreeMap::new();
     for page in &display_list.pages {
         for op in &page.ops {
-            let DrawOp::TextRun {
+            if let DrawOp::TextRun {
                 font_id, glyphs, ..
-            } = op;
-            let next_idx = used_fonts.len();
-            let entry = used_fonts.entry(*font_id).or_insert_with(|| UsedFontInfo {
-                pdf_name: format!("F{next_idx}"),
-                used_gids: BTreeMap::new(),
-            });
-            for g in glyphs {
-                entry
-                    .used_gids
-                    .entry(g.glyph_id)
-                    .or_insert_with(|| g.unicode.clone());
+            } = op
+            {
+                let next_idx = used_fonts.len();
+                let entry = used_fonts.entry(*font_id).or_insert_with(|| UsedFontInfo {
+                    pdf_name: format!("F{next_idx}"),
+                    used_gids: BTreeMap::new(),
+                });
+                for g in glyphs {
+                    entry
+                        .used_gids
+                        .entry(g.glyph_id)
+                        .or_insert_with(|| g.unicode.clone());
+                }
             }
         }
     }
@@ -126,8 +128,9 @@ pub fn serialize_pdf(
 
         let mut page_fonts = BTreeSet::new();
         for op in &page.ops {
-            let DrawOp::TextRun { font_id, .. } = op;
-            page_fonts.insert(*font_id);
+            if let DrawOp::TextRun { font_id, .. } = op {
+                page_fonts.insert(*font_id);
+            }
         }
         let mut font_res = String::new();
         for fid in page_fonts {
@@ -251,112 +254,167 @@ fn build_page_content(
     font_obj_ids: &BTreeMap<FontId, (usize, String)>,
 ) -> Vec<u8> {
     let mut out = String::new();
-    let mut current_color: Option<(f32, f32, f32)> = None;
+    let mut current_fill_color: Option<(f32, f32, f32)> = None;
 
     for op in &page.ops {
-        let DrawOp::TextRun {
-            x_pt,
-            baseline_y_pt,
-            font_id,
-            font_size_pt,
-            color,
-            glyphs,
-        } = op;
-        if glyphs.is_empty() {
-            continue;
-        }
-        let Some((_, pdf_font_name)) = font_obj_ids.get(font_id) else {
-            continue;
-        };
-        let face = fonts.get(*font_id);
-        let units_per_em = face.map(|f| f.units_per_em).unwrap_or(1000);
-
-        let rgb = (color.r, color.g, color.b);
-        if current_color != Some(rgb) {
-            let _ = writeln!(
-                out,
-                "{} {} {} rg",
-                fmt_f32(color.r),
-                fmt_f32(color.g),
-                fmt_f32(color.b)
-            );
-            current_color = Some(rgb);
-        }
-
-        let _ = writeln!(
-            out,
-            "BT /{pdf_font_name} {} Tf 1 0 0 1 {} {} Tm",
-            fmt_f32(*font_size_pt),
-            fmt_f32(*x_pt),
-            fmt_f32(*baseline_y_pt),
-        );
-
-        let has_y_offsets = glyphs.iter().any(|g| g.y_offset_pt.abs() > 1e-3);
-        if !has_y_offsets {
-            let mut tj = String::from("[");
-            for g in glyphs {
-                let nominal_pt = face
-                    .map(|f| {
-                        f.glyph_hor_advance(g.glyph_id) * *font_size_pt / f32::from(units_per_em)
-                    })
-                    .unwrap_or(g.x_advance_pt);
-                let pre_1000 = (-g.x_offset_pt / *font_size_pt * 1000.0).round() as i32;
-                if pre_1000 != 0 {
-                    let _ = write!(tj, "{pre_1000} ");
+        match op {
+            DrawOp::FillRect {
+                x_pt,
+                y_pt,
+                width_pt,
+                height_pt,
+                color,
+            } => {
+                let rgb = (color.r, color.g, color.b);
+                if current_fill_color != Some(rgb) {
+                    let _ = writeln!(
+                        out,
+                        "{} {} {} rg",
+                        fmt_f32(color.r),
+                        fmt_f32(color.g),
+                        fmt_f32(color.b)
+                    );
+                    current_fill_color = Some(rgb);
                 }
-                let _ = write!(tj, "<{:04X}>", g.glyph_id);
-                let post_1000 = ((nominal_pt + g.x_offset_pt - g.x_advance_pt) / *font_size_pt
-                    * 1000.0)
-                    .round() as i32;
-                if post_1000 != 0 {
-                    let _ = write!(tj, " {post_1000}");
-                }
+                let _ = writeln!(
+                    out,
+                    "{} {} {} {} re f",
+                    fmt_f32(*x_pt),
+                    fmt_f32(*y_pt),
+                    fmt_f32(*width_pt),
+                    fmt_f32(*height_pt),
+                );
             }
-            tj.push_str("] TJ\n");
-            out.push_str(&tj);
-        } else {
-            // Keep the text matrix on the shared line baseline and use PDF Text Rise (`Ts`)
-            // plus `TJ` horizontal adjustments so Poppler, pypdf, and PDFium extract text
-            // in exact logical order without fake line breaks.
-            let mut current_rise = 0.0f32;
-            let mut tj = String::from("[");
-            for g in glyphs {
-                let nominal_pt = face
-                    .map(|f| {
-                        f.glyph_hor_advance(g.glyph_id) * *font_size_pt / f32::from(units_per_em)
-                    })
-                    .unwrap_or(g.x_advance_pt);
-                if (g.y_offset_pt - current_rise).abs() > 1e-3 {
+            DrawOp::StrokeLine {
+                x1_pt,
+                y1_pt,
+                x2_pt,
+                y2_pt,
+                width_pt,
+                color,
+            } => {
+                let _ = writeln!(
+                    out,
+                    "q {} {} {} RG {} w {} {} m {} {} l S Q",
+                    fmt_f32(color.r),
+                    fmt_f32(color.g),
+                    fmt_f32(color.b),
+                    fmt_f32(*width_pt),
+                    fmt_f32(*x1_pt),
+                    fmt_f32(*y1_pt),
+                    fmt_f32(*x2_pt),
+                    fmt_f32(*y2_pt),
+                );
+            }
+            DrawOp::TextRun {
+                x_pt,
+                baseline_y_pt,
+                font_id,
+                font_size_pt,
+                color,
+                glyphs,
+            } => {
+                if glyphs.is_empty() {
+                    continue;
+                }
+                let Some((_, pdf_font_name)) = font_obj_ids.get(font_id) else {
+                    continue;
+                };
+                let face = fonts.get(*font_id);
+                let units_per_em = face.map(|f| f.units_per_em).unwrap_or(1000);
+
+                let rgb = (color.r, color.g, color.b);
+                if current_fill_color != Some(rgb) {
+                    let _ = writeln!(
+                        out,
+                        "{} {} {} rg",
+                        fmt_f32(color.r),
+                        fmt_f32(color.g),
+                        fmt_f32(color.b)
+                    );
+                    current_fill_color = Some(rgb);
+                }
+
+                let _ = writeln!(
+                    out,
+                    "BT /{pdf_font_name} {} Tf 1 0 0 1 {} {} Tm",
+                    fmt_f32(*font_size_pt),
+                    fmt_f32(*x_pt),
+                    fmt_f32(*baseline_y_pt),
+                );
+
+                let has_y_offsets = glyphs.iter().any(|g| g.y_offset_pt.abs() > 1e-3);
+                if !has_y_offsets {
+                    let mut tj = String::from("[");
+                    for g in glyphs {
+                        let nominal_pt = face
+                            .map(|f| {
+                                f.glyph_hor_advance(g.glyph_id) * *font_size_pt
+                                    / f32::from(units_per_em)
+                            })
+                            .unwrap_or(g.x_advance_pt);
+                        let pre_1000 = (-g.x_offset_pt / *font_size_pt * 1000.0).round() as i32;
+                        if pre_1000 != 0 {
+                            let _ = write!(tj, "{pre_1000} ");
+                        }
+                        let _ = write!(tj, "<{:04X}>", g.glyph_id);
+                        let post_1000 = ((nominal_pt + g.x_offset_pt - g.x_advance_pt)
+                            / *font_size_pt
+                            * 1000.0)
+                            .round() as i32;
+                        if post_1000 != 0 {
+                            let _ = write!(tj, " {post_1000}");
+                        }
+                    }
+                    tj.push_str("] TJ\n");
+                    out.push_str(&tj);
+                } else {
+                    // Keep the text matrix on the shared line baseline and use PDF Text Rise (`Ts`)
+                    // plus `TJ` horizontal adjustments so Poppler, pypdf, and PDFium extract text
+                    // in exact logical order without fake line breaks.
+                    let mut current_rise = 0.0f32;
+                    let mut tj = String::from("[");
+                    for g in glyphs {
+                        let nominal_pt = face
+                            .map(|f| {
+                                f.glyph_hor_advance(g.glyph_id) * *font_size_pt
+                                    / f32::from(units_per_em)
+                            })
+                            .unwrap_or(g.x_advance_pt);
+                        if (g.y_offset_pt - current_rise).abs() > 1e-3 {
+                            if tj.len() > 1 {
+                                tj.push_str("] TJ\n");
+                                out.push_str(&tj);
+                                tj.clear();
+                                tj.push('[');
+                            }
+                            let _ = writeln!(out, "{} Ts", fmt_f32(g.y_offset_pt));
+                            current_rise = g.y_offset_pt;
+                        }
+                        let pre_1000 = (-g.x_offset_pt / *font_size_pt * 1000.0).round() as i32;
+                        if pre_1000 != 0 {
+                            let _ = write!(tj, "{pre_1000} ");
+                        }
+                        let _ = write!(tj, "<{:04X}>", g.glyph_id);
+                        let post_1000 = ((nominal_pt + g.x_offset_pt - g.x_advance_pt)
+                            / *font_size_pt
+                            * 1000.0)
+                            .round() as i32;
+                        if post_1000 != 0 {
+                            let _ = write!(tj, " {post_1000}");
+                        }
+                    }
                     if tj.len() > 1 {
                         tj.push_str("] TJ\n");
                         out.push_str(&tj);
-                        tj.clear();
-                        tj.push('[');
                     }
-                    let _ = writeln!(out, "{} Ts", fmt_f32(g.y_offset_pt));
-                    current_rise = g.y_offset_pt;
+                    if current_rise.abs() > 1e-3 {
+                        out.push_str("0 Ts\n");
+                    }
                 }
-                let pre_1000 = (-g.x_offset_pt / *font_size_pt * 1000.0).round() as i32;
-                if pre_1000 != 0 {
-                    let _ = write!(tj, "{pre_1000} ");
-                }
-                let _ = write!(tj, "<{:04X}>", g.glyph_id);
-                let post_1000 = ((nominal_pt + g.x_offset_pt - g.x_advance_pt) / *font_size_pt
-                    * 1000.0)
-                    .round() as i32;
-                if post_1000 != 0 {
-                    let _ = write!(tj, " {post_1000}");
-                }
-            }
-            if tj.len() > 1 {
-                tj.push_str("] TJ\n");
-                out.push_str(&tj);
-            }
-            if current_rise.abs() > 1e-3 {
-                out.push_str("0 Ts\n");
+                out.push_str("ET\n");
             }
         }
-        out.push_str("ET\n");
     }
 
     out.into_bytes()

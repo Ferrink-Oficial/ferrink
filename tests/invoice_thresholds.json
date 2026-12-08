@@ -1,0 +1,56 @@
+{
+  "milestone": "M2",
+  "fixture": "invoice",
+  "reference_engine": "WeasyPrint",
+  "rasterizer": "pypdfium2",
+  "dpi": 150,
+  "font_manifest_path": "assets/fonts/MANIFEST.json",
+  "font_manifest_sha256": "5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3",
+  "page_count_min": 1,
+  "page_count_max": 1,
+  "page_size_pt": {
+    "width": 595.275591,
+    "height": 841.889764,
+    "tolerance": 1.0
+  },
+  "max_word_displacement_p95_pt": 1.5,
+  "min_matched_word_ratio": 1.0,
+  "require_exact_reference_text": true,
+  "pixel_delta": 24,
+  "max_pixel_fraction": 0.015,
+  "critical_regions": [
+    {
+      "name": "h1_header",
+      "box_pt": [40, 50, 300, 90],
+      "max_pixel_fraction": 0.03
+    },
+    {
+      "name": "customer",
+      "box_pt": [40, 92, 200, 115],
+      "max_pixel_fraction": 0.03
+    },
+    {
+      "name": "table_header",
+      "box_pt": [40, 118, 555, 144],
+      "max_pixel_fraction": 0.02,
+      "sample_point_pt": [350, 128],
+      "expected_rgb": [230, 237, 246],
+      "rgb_tolerance": 2
+    },
+    {
+      "name": "table_rows",
+      "box_pt": [40, 140, 555, 405],
+      "max_pixel_fraction": 0.02
+    },
+    {
+      "name": "footer_fim",
+      "box_pt": [40, 408, 200, 435],
+      "max_pixel_fraction": 0.07
+    },
+    {
+      "name": "page_counter",
+      "box_pt": [240, 805, 360, 835],
+      "max_pixel_fraction": 0.03
+    }
+  ]
+}

@@ -277,7 +277,7 @@ pub struct CoverageEntry {
     pub notes: &'static str,
 }
 
-/// Returns the versioned M1 coverage matrix implemented by `render-core`.
+/// Returns the versioned M1+M2 coverage matrix implemented by `render-core`.
 pub fn coverage_matrix() -> &'static [CoverageEntry] {
     &[
         CoverageEntry {
@@ -296,17 +296,31 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
         },
         CoverageEntry {
             category: "html",
-            feature: "tables-images-forms-scripts",
+            feature: "tables-structural-inventory",
+            status: CoverageStatus::Supported,
+            milestone: "M2",
+            notes: "table, colgroup, col, thead, tbody, tfoot, tr, th, td with style/class/id; colspan/rowspan>1 and caption remain planned",
+        },
+        CoverageEntry {
+            category: "html",
+            feature: "images-svg-forms-scripts",
             status: CoverageStatus::PlannedLaterMilestone,
-            milestone: "M2/M4/M8",
-            notes: "Classified as Unsupported in M1; rejected in Strict mode",
+            milestone: "M4/M8",
+            notes: "Classified as Unsupported; rejected in Strict mode",
         },
         CoverageEntry {
             category: "css",
             feature: "typography-and-block-margins",
             status: CoverageStatus::Supported,
-            milestone: "M1",
-            notes: "font-family, font-size, font-weight, font-style, line-height, white-space, text-align, color, margin*, direction:ltr",
+            milestone: "M1/M2",
+            notes: "font shorthand, font-family, font-size, font-weight, font-style, line-height, white-space, text-align, color, margin*, direction:ltr",
+        },
+        CoverageEntry {
+            category: "css",
+            feature: "box-model-tables-and-paged-media",
+            status: CoverageStatus::Supported,
+            milestone: "M2",
+            notes: "box-sizing, width, height, padding*, background/background-color, solid borders, border-collapse, table-layout, vertical-align, break-after/inside:auto|avoid, @page size/margin/@top-*/@bottom-* with counter(page)/counter(pages)",
         },
         CoverageEntry {
             category: "css",
@@ -324,10 +338,10 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
         },
         CoverageEntry {
             category: "css",
-            feature: "layout-box-table-flex-grid-paged-media",
+            feature: "multipage-table-repeat-flex-grid-columns",
             status: CoverageStatus::PlannedLaterMilestone,
-            milestone: "M2/M3",
-            notes: "Valid unimplemented CSS (applied or unapplied) diagnosed as Unsupported; rejected in Strict mode",
+            milestone: "M3",
+            notes: "Repeated thead across pages, break-before, orphans/widows, flex, grid, columns diagnosed as Unsupported; rejected in Strict mode",
         },
         CoverageEntry {
             category: "text",
@@ -347,8 +361,8 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
             category: "pdf",
             feature: "embedded-truetype-and-tounicode",
             status: CoverageStatus::Supported,
-            milestone: "M1",
-            notes: "PDF 1.7, Type0/CIDFontType2 Identity-H, FlateDecode FontFile2 and content streams, ToUnicode CMap",
+            milestone: "M1/M2",
+            notes: "PDF 1.7, vector fills/strokes (re f, m l S), Type0/CIDFontType2 Identity-H, FlateDecode FontFile2 and content streams, ToUnicode CMap",
         },
         CoverageEntry {
             category: "security",
