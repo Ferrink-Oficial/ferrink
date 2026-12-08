@@ -4,7 +4,7 @@ Base de desenvolvimento para um motor Rust de HTML para PDF, com WeasyPrint e Ch
 
 **Estado atual:** há um renderizador nativo experimental para texto simples, sem CSS ou tabelas, além da infraestrutura de benchmark e integração. Ele ainda não renderiza os documentos do corpus. As medições existentes comparam os motores de referência e não demonstram vantagem de desempenho do motor Rust.
 
-Consulte o [roadmap](docs/roadmap.md) para marcos, critérios de conclusão e referências.
+Consulte o [guia de uso atual](docs/uso.md) e o [roadmap](docs/roadmap.md) para marcos, critérios de conclusão e referências.
 
 ## Primeiro marco
 
@@ -39,7 +39,7 @@ python -m pdfbench verify --engine candidate --strict --tag quick \
   --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker'
 ```
 
-O teste envia os documentos pelo executável Rust e usa WeasyPrint para renderizar. Ele valida a integração e a fidelidade em trânsito. O layout nativo em Rust é o próximo marco da [arquitetura](docs/architecture.md).
+O teste envia os documentos pelo executável Rust e usa WeasyPrint para renderizar. Ele valida a integração e a fidelidade em trânsito. A evolução do layout nativo está descrita na [arquitetura](docs/architecture.md).
 
 O caminho experimental `pdf-worker --native` usa o mesmo protocolo, mas aceita apenas HTML sem atributos, com `html`, `head`, `title`, `body`, `div`, `p` e `br`. Renderiza texto Windows-1252 em Helvetica, em páginas A4, com quebra de linha aproximada. Rejeita CSS, tabelas, imagens, scripts, atributos e caracteres fora dessa codificação. Ainda não oferece fidelidade de navegador, incorporação de fontes nem suporte ao corpus; não é adequado para produção. Consulte o [protocolo](docs/worker-protocol.md) para executar o worker.
 

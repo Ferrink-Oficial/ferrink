@@ -1,51 +1,37 @@
-# Roadmap do motor HTML para PDF
+# Roadmap da engine HTML para PDF
 
-O objetivo é superar as referências em custo e desempenho **para documentos homologados**, mantendo fidelidade mensurável. Não há promessa de paridade geral com navegadores. A ordem é uma proposta; não há datas ou estimativas aprovadas. Cada marco termina com testes automatizados, documentação de cobertura e erros para recursos não suportados.
+Objetivo: construir uma biblioteca e engine capazes de renderizar HTML para PDF com ampla compatibilidade com a plataforma web, CSS de impressão e publicação profissional, e demonstrar desempenho, eficiência e escalabilidade superiores às alternativas em condições comparáveis. Não há prazos. Recursos ilimitados não eliminam a necessidade de implementação, evidência, limites explícitos ou de validar resultados.
 
-## Referências e recorte
+O escopo inclui HTML, CSS, JavaScript, conteúdo dinâmico, documentos longos, internacionalização, gráficos, acessibilidade, perfis PDF, segurança e operação distribuída. Os marcos iniciais não excluem recursos posteriores. Nenhuma comparação limitada a um corpus prova superioridade universal; as afirmações devem identificar exatamente sua população e condições.
 
-- [WeasyPrint: recursos suportados](https://doc.courtbouillon.org/weasyprint/stable/api_reference.html) e [PDF/A e PDF/UA](https://doc.courtbouillon.org/weasyprint/latest/common_use_cases.html): referência para HTML/CSS de documentos, mídia paginada e PDFs especializados.
-- [Puppeteer: Page.pdf](https://pptr.dev/api/puppeteer.page.pdf) e [Chrome Headless](https://developer.chrome.com/docs/automation-testing/headless-cli): referência para impressão de páginas de navegador e documentos que dependem de JavaScript.
-- O corpus e os resultados locais estão em [benchmark](benchmark.md) e [baseline](../baseline/README.md); são sintéticos e não demonstram desempenho do motor nativo.
+## Marcos e especificações detalhadas
 
-## M1 — Fundamentos de renderização e texto
+| Marco | Objetivo | Detalhamento |
+|---|---|---|
+| M1 | Fundamentos e texto | [Arquitetura, fontes, Unicode e PDF](roadmap/m1-m3.md#m1--fundamentos-e-texto) |
+| M2 | Primeira fatura nativa | [HTML, CSS, boxes e tabelas](roadmap/m1-m3.md#m2--primeira-fatura-nativa) |
+| M3 | Paginação e tabelas longas | [Fragmentação, contadores e tabelas](roadmap/m1-m3.md#m3--paginação-e-tabelas-longas) |
+| M4 | Recursos de documentos reais | [Imagens, SVG, documentos e layouts](roadmap/m4-m7.md#m4--recursos-de-documentos-reais) |
+| M5 | Desempenho e escala | [Comparação reproduzível e custo](roadmap/m4-m7.md#m5--desempenho-e-escala) |
+| M6 | Resiliência e produção | [Isolamento, API e operação](roadmap/m4-m7.md#m6--resiliência-e-produção) |
+| M7 | PDF especializado | [Acessibilidade e conformidade](roadmap/m4-m7.md#m7--pdf-especializado) |
+| M8 | Compatibilidade web abrangente | [HTML, CSS e JavaScript](roadmap/m8-m10.md#m8--compatibilidade-web-abrangente) |
+| M9 | Publicação avançada | [Recursos de editoração](roadmap/m8-m10.md#m9--publicação-avançada) |
+| M10 | Escala distribuída e evolução | [Serviço, ecossistema e manutenção](roadmap/m8-m10.md#m10--escala-distribuída-e-evolução) |
+| M11 | Documentação e experiência | [Guias, exemplos e validação](roadmap/m11-documentacao.md) |
 
-- Definir cobertura e diagnósticos; separar parsing, estilos, layout, paginação e emissão; adicionar testes diferenciais de pequenas entradas e limites.
-- Substituir métricas aproximadas por medição real de fontes e suporte a Unicode, shaping e extração de texto; incorporar fontes e garantir mapeamento de caracteres.
-- **Conclusão:** texto em português com fontes incorporadas, quebras por largura medida, múltiplas páginas e extração correta, testados por um leitor independente; recursos não suportados são diagnosticados. O protótipo atual é apenas um ponto de partida.
+As dependências são técnicas, não cronológicas: M2 depende das fundações relevantes de M1; M3 depende de M2; M4 depende dos componentes usados e sua fixture de tipografia integral depende do bidi de M8; M5 depende de candidatos com fidelidade demonstrada e do runtime de M8 para a população JavaScript; M6 tem requisitos aplicáveis desde M1; M7–M11 podem avançar em paralelo quando suas dependências estiverem prontas. Em M10, implementam-se os bindings antes de documentá-los e testá-los em M11; o fechamento de M10 exige M11 concluído. M5 e M6 não significam que a expansão de cobertura terminou.
 
-## M2 — Primeira fatura nativa
+## Método de conclusão e validação
 
-- Implementar o subconjunto HTML/CSS necessário para `invoice`: cascata e herança, seletores, box model, cores, bordas, fontes, `@page` e tabelas simples.
-- Integrar ao protocolo existente e adicionar testes semânticos e visuais com referência WeasyPrint.
-- **Conclusão:** `invoice` passa no gate semântico do corpus; diferenças visuais e geometria são avaliadas contra limites documentados por fixture, definidos antes da homologação. CSS ou HTML fora da cobertura geram diagnóstico.
+O [plano de validação](roadmap/validacao.md) define evidência, testes micro e macro, CI, benchmarking, evals, determinismo e critérios de aceite comuns. Cada item dos marcos especifica entradas, observáveis e métodos de validação; matrizes detalhadas, versões e limites pendentes devem ser preenchidos e versionados antes de executar o gate, e sua ausência bloqueia a conclusão. Uma caixa só pode ser marcada com evidência rastreável, execução reproduzível e verificação negativa do próprio teste; metas pendentes não contam como sucesso. Cada marco exige todos os itens, inclusive dependências, sem encerramento por mera avaliação ou documentação.
 
-## M3 — Paginação e tabelas longas
+**Estado atual:** o protótipo nativo aceita texto simples sem CSS, usa Helvetica e Windows-1252 e faz quebra aproximada. O benchmark mede referências; o gate estrito configurado testa a passagem pelo worker delegado, não a fidelidade da engine nativa. O teste de carga atual valida apenas a moldura PDF e usa carga fechada. Não comprova validade semântica, fallback, isolamento, tráfego aberto ou desempenho de ponta a ponta. Veja [benchmark](benchmark.md), [qualidade](quality.md) e [baseline](../baseline/README.md).
 
-- Implementar fragmentação, cabeçalhos repetidos, contadores de página e regras de quebra necessárias para `table-240` e `table-1200`; evitar repetir medições de linhas desnecessariamente.
-- **Conclusão:** ambas as tabelas preservam texto, ordem, cabeçalhos e contadores e passam nos limites visuais definidos; instrumentação mede parsing, texto, layout, paginação e emissão. Testes incluem quebras nos limites de página.
+## Referências técnicas
 
-## M4 — Recursos de documentos reais
+- [WeasyPrint: HTML, CSS, fontes, PDF e recursos suportados](https://doc.courtbouillon.org/weasyprint/stable/api_reference.html); [riscos de conteúdo não confiável](https://doc.courtbouillon.org/weasyprint/stable/common_use_cases.html).
+- [Puppeteer: impressão de PDF](https://pptr.dev/api/puppeteer.page.pdf) e [opções de PDF](https://pptr.dev/api/puppeteer.pdfoptions); [Prince: mídia paginada](https://www.princexml.com/doc/paged/).
+- [CSS Fragmentation](https://www.w3.org/TR/css-break-3/), [Unicode Bidirectional Algorithm](https://www.unicode.org/reports/tr9/), [PDF e ToUnicode](https://pdf-issues.pdfa.org/32000-2-2020/clause09.html), [validação veraPDF](https://docs.verapdf.org/validation/).
 
-- Expandir por demanda: imagens raster e SVG, links, cabeçalhos/rodapés, controles de quebra e tipografia; priorizar os templates reais e o corpus. Definir cobertura específica de tabelas com spans e layouts adicionais antes de implementá-los.
-- **Conclusão:** fixtures e templates selecionados passam nos gates semânticos e visuais acordados; matriz de compatibilidade identifica recursos suportados, rejeitados e ainda não implementados.
-
-## M5 — Desempenho e escala comprovados
-
-- Comparar com WeasyPrint e Chromium com versões, fontes, hardware, limites de recursos, concorrência e corpus fixados. Incluir execuções frias e aquecidas, cargas curtas, longas e mistas, e PDFs válidos.
-- Medir vazão, p50/p95, CPU, memória de pico, falhas, fallback e custo por mil PDFs válidos; repetir experimentos em runner dedicado.
-- **Conclusão:** relatório reproduzível demonstra, para templates homologados, ao menos 20% de redução no custo por mil PDFs válidos contra a referência compatível de menor custo, sem piorar p95, mantendo os gates de fidelidade. Se não atingir, manter marco aberto e revisar gargalos ou meta.
-
-## M6 — Resiliência e integração de produção
-
-- Limitar recursos e acesso a assets; testar entradas inválidas, fuzzing, encerramento, timeout e isolamento. Definir contrato de API, estratégia de fallback, observabilidade e deployment.
-- **Conclusão:** testes de falha e carga passam, limites e modelo de execução estão documentados, e uma implantação piloto opera em sombra/canário com rollback e critérios de aprovação definidos. Integração Azure depende de infraestrutura disponível.
-
-## M7 — PDFs especializados e compatibilidade ampliada
-
-- Avaliar PDF/A, PDF/UA, acessibilidade, links e metadados conforme necessidade; validar o perfil concreto com ferramentas independentes. Avaliar flex/grid, tabelas complexas e outros recursos com base em templates reais.
-- **Conclusão:** cada perfil ou recurso anunciado tem cobertura documentada e validação independente; sem afirmar conformidade geral antes dos testes apropriados.
-
-## Política de escopo e mudanças
-
-JavaScript, interatividade e compatibilidade integral com Chromium não estão previstos no núcleo inicial; documentos que os exijam permanecem candidatos ao fallback. Mudanças de prioridade, limiares e datas devem ser registradas neste arquivo. Issues e milestones do GitHub acompanham execução; este documento mantém critérios e justificativas versionados.
+Issues e milestones no GitHub acompanham a execução; estes documentos versionados definem o contrato de conclusão. Mudanças de escopo ou critérios exigem alteração rastreável e revisão cruzada, com atualizações nas issues afetadas.
