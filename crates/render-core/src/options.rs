@@ -138,6 +138,9 @@ pub struct PageOptions {
     pub default_line_height: Option<f32>,
     pub title: Option<String>,
     pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Vec<String>,
+    pub generate_bookmarks: bool,
     pub creator: String,
 }
 
@@ -151,6 +154,9 @@ impl Default for PageOptions {
             default_line_height: Some(1.4),
             title: None,
             author: None,
+            subject: None,
+            keywords: Vec::new(),
+            generate_bookmarks: true,
             creator: "pdf-render/render-core (M1)".to_string(),
         }
     }

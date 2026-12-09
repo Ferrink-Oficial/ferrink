@@ -535,6 +535,7 @@ impl ComputedStyle {
 pub enum StyledNode {
     Element {
         tag: String,
+        id: Option<String>,
         style: ComputedStyle,
         attrs: BTreeMap<String, String>,
         image: Option<Arc<DecodedImage>>,
@@ -549,6 +550,9 @@ pub enum StyledNode {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StyledDocument {
     pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Vec<String>,
     pub lang: Option<String>,
     pub page_style: PageStyle,
     pub custom_fonts: Vec<FontFaceData>,
@@ -1055,7 +1059,9 @@ pub fn resolve_styles_with_cache(
                 || (d.kind == DiagnosticKind::Unsupported && d.affects_layout)
         })
     {
-        let code = if first_blocking.code == "resource-denied" {
+        let code = if first_blocking.code == "resource-denied"
+            || first_blocking.code == "disallowed-link-scheme"
+        {
             ErrorCode::ResourceDenied
         } else {
             ErrorCode::UnsupportedFeature
@@ -1070,6 +1076,9 @@ pub fn resolve_styles_with_cache(
 
     Ok(StyledDocument {
         title: doc.title.clone(),
+        author: doc.author.clone(),
+        subject: doc.subject.clone(),
+        keywords: doc.keywords.clone(),
         lang: doc.lang.clone(),
         page_style,
         custom_fonts,
@@ -1222,6 +1231,7 @@ fn style_node(
 
             Ok(StyledNode::Element {
                 tag: elem.tag.clone(),
+                id: elem.id.clone(),
                 style: computed,
                 attrs: elem.attrs.clone(),
                 image: elem.image.clone(),
@@ -1334,6 +1344,14 @@ fn apply_ua_defaults(
             style.margin_right_pt = 30.0;
             style.margin_left = LengthOrPercent::Pt(30.0);
             style.margin_right = LengthOrPercent::Pt(30.0);
+        }
+        "a" if elem.attrs.contains_key("href") => {
+            style.color = Color {
+                r: 0.0,
+                g: 0.0,
+                b: 238.0 / 255.0,
+            };
+            style.text_decoration.underline = true;
         }
         "strong" | "b" => {
             style.font_weight = FontWeight::BOLD;

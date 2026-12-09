@@ -14,6 +14,7 @@ use crate::assets::{ContentHash, DecodedImage, ImageColorSpace, ImagePixelData};
 use crate::diagnostics::{ErrorCode, PipelineStage, RenderError};
 use crate::draw::{DisplayList, DrawOp};
 use crate::fonts::{FontCatalog, FontFaceData, FontId};
+use crate::fragment::LinkTarget;
 use crate::options::{PdfTimestamp, RenderLimits};
 use crate::svg::{
     GradientStop, LineCap, LineJoin, PathSegment, Transform2D, VectorPaint, VectorStroke,
@@ -211,8 +212,27 @@ pub fn serialize_pdf(
         ext_gstate_obj_ids.insert(key, (gs_id, pdf_name.clone()));
     }
 
+    // Pre-allocate object IDs for all Page dictionaries so link annotations,
+    // named destinations, and outlines can reference target pages cleanly.
     let mut page_obj_ids = Vec::with_capacity(display_list.pages.len());
-    for page in &display_list.pages {
+    for _ in &display_list.pages {
+        let page_id = objects.len() + 1;
+        objects.push(Vec::new());
+        page_obj_ids.push(page_id);
+    }
+
+    let dest_lookup: BTreeMap<&str, (usize, f32)> = display_list
+        .destinations
+        .iter()
+        .filter_map(|d| {
+            page_obj_ids
+                .get(d.page_index)
+                .map(|&pid| (d.id.as_str(), (pid, d.y_pt)))
+        })
+        .collect();
+
+    for (page_idx, page) in display_list.pages.iter().enumerate() {
+        let page_id = page_obj_ids[page_idx];
         let mut page_shadings: Vec<(String, usize)> = Vec::new();
         let mut op_shading_names: Vec<Option<String>> = vec![None; page.ops.len()];
         for (op_idx, op) in page.ops.iter().enumerate() {
@@ -232,9 +252,53 @@ pub fn serialize_pdf(
             }
         }
 
-        let page_id = objects.len() + 1;
-        let content_id = page_id + 1;
-        page_obj_ids.push(page_id);
+        let mut annot_ids = Vec::new();
+        for link in &page.links {
+            let action_or_dest = match &link.target {
+                LinkTarget::Uri(uri) => {
+                    format!(
+                        "/A << /Type /Action /S /URI /URI {} >>",
+                        format_pdf_text_string(uri)
+                    )
+                }
+                LinkTarget::Internal(id) => {
+                    let Some(&(target_page_id, target_y)) = dest_lookup.get(id.as_str()) else {
+                        continue;
+                    };
+                    format!(
+                        "/Dest [{target_page_id} 0 R /XYZ null {} null]",
+                        fmt_f32(target_y)
+                    )
+                }
+            };
+            let annot_id = objects.len() + 1;
+            objects.push(
+                format!(
+                    "<< /Type /Annot /Subtype /Link /Rect [{} {} {} {}] /Border [0 0 0] {action_or_dest} >>",
+                    fmt_f32(link.x1_pt),
+                    fmt_f32(link.y1_pt),
+                    fmt_f32(link.x2_pt),
+                    fmt_f32(link.y2_pt),
+                )
+                .into_bytes(),
+            );
+            annot_ids.push(annot_id);
+        }
+
+        let content_id = objects.len() + 1;
+        let raw_content = build_page_content(
+            page,
+            fonts,
+            &font_obj_ids,
+            &image_obj_ids,
+            &ext_gstate_obj_ids,
+            &op_shading_names,
+        );
+        let compressed_content = deflate_bytes(&raw_content)?;
+        objects.push(build_stream_object(
+            &compressed_content,
+            &[("/Filter", "/FlateDecode".to_string())],
+        ));
 
         let mut page_fonts = BTreeSet::new();
         let mut page_images = BTreeSet::new();
@@ -293,28 +357,50 @@ pub fn serialize_pdf(
         } else {
             format!(" /Shading << {sh_res}>>")
         };
+        let annots_entry = if annot_ids.is_empty() {
+            String::new()
+        } else {
+            let refs = annot_ids
+                .iter()
+                .map(|id| format!("{id} 0 R"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            format!(" /Annots [{refs}]")
+        };
 
         let page_dict = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_res}>>{xobject_entry}{gs_entry}{sh_entry} >> /Contents {content_id} 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_res}>>{xobject_entry}{gs_entry}{sh_entry} >>{annots_entry} /Contents {content_id} 0 R >>",
             fmt_f32(page.width_pt),
             fmt_f32(page.height_pt),
         );
-        objects.push(page_dict.into_bytes());
-
-        let raw_content = build_page_content(
-            page,
-            fonts,
-            &font_obj_ids,
-            &image_obj_ids,
-            &ext_gstate_obj_ids,
-            &op_shading_names,
-        );
-        let compressed_content = deflate_bytes(&raw_content)?;
-        objects.push(build_stream_object(
-            &compressed_content,
-            &[("/Filter", "/FlateDecode".to_string())],
-        ));
+        objects[page_id - 1] = page_dict.into_bytes();
     }
+
+    // Build /Names /Dests tree if named destinations exist.
+    let names_obj_id = if !dest_lookup.is_empty() {
+        let mut pairs = Vec::with_capacity(dest_lookup.len());
+        for (id, (pid, y_pt)) in &dest_lookup {
+            pairs.push(format!(
+                "{} [{pid} 0 R /XYZ null {} null]",
+                format_pdf_text_string(id),
+                fmt_f32(*y_pt)
+            ));
+        }
+        let dests_id = objects.len() + 1;
+        objects.push(format!("<< /Names [{}] >>", pairs.join(" ")).into_bytes());
+        let names_id = objects.len() + 1;
+        objects.push(format!("<< /Dests {dests_id} 0 R >>").into_bytes());
+        Some(names_id)
+    } else {
+        None
+    };
+
+    // Build hierarchical /Outlines tree when headings and bookmarks are enabled.
+    let outlines_obj_id = if display_list.generate_bookmarks {
+        build_outlines_tree(&display_list.bookmarks, &page_obj_ids, &mut objects)
+    } else {
+        None
+    };
 
     // Populate Catalog (obj 1), Pages (obj 2), Info (obj 3)
     let lang_entry = display_list
@@ -322,7 +408,15 @@ pub fn serialize_pdf(
         .as_deref()
         .map(|l| format!(" /Lang {}", format_pdf_text_string(l)))
         .unwrap_or_default();
-    objects[0] = format!("<< /Type /Catalog /Pages 2 0 R{lang_entry} >>").into_bytes();
+    let names_entry = names_obj_id
+        .map(|id| format!(" /Names {id} 0 R"))
+        .unwrap_or_default();
+    let outlines_entry = outlines_obj_id
+        .map(|id| format!(" /Outlines {id} 0 R /PageMode /UseOutlines"))
+        .unwrap_or_default();
+    objects[0] =
+        format!("<< /Type /Catalog /Pages 2 0 R{lang_entry}{names_entry}{outlines_entry} >>")
+            .into_bytes();
 
     let kids = page_obj_ids
         .iter()
@@ -346,6 +440,13 @@ pub fn serialize_pdf(
     }
     if let Some(author) = &display_list.author {
         let _ = write!(info_dict, " /Author {}", format_pdf_text_string(author));
+    }
+    if let Some(subject) = &display_list.subject {
+        let _ = write!(info_dict, " /Subject {}", format_pdf_text_string(subject));
+    }
+    if !display_list.keywords.is_empty() {
+        let kw = display_list.keywords.join(", ");
+        let _ = write!(info_dict, " /Keywords {}", format_pdf_text_string(&kw));
     }
     info_dict.push_str(" >>");
     objects[2] = info_dict.into_bytes();
@@ -844,6 +945,7 @@ fn build_page_content(
                 color,
                 glyphs,
                 y_flip,
+                synthetic_oblique,
             } => {
                 if glyphs.is_empty() {
                     continue;
@@ -867,9 +969,14 @@ fn build_page_content(
                 }
 
                 let y_scale = if *y_flip { -1 } else { 1 };
+                let skew = if *synthetic_oblique {
+                    if *y_flip { "-0.2126" } else { "0.2126" }
+                } else {
+                    "0"
+                };
                 let _ = writeln!(
                     out,
-                    "BT /{pdf_font_name} {} Tf 1 0 0 {y_scale} {} {} Tm",
+                    "BT /{pdf_font_name} {} Tf 1 0 {skew} {y_scale} {} {} Tm",
                     fmt_f32(*font_size_pt),
                     fmt_f32(*x_pt),
                     fmt_f32(*baseline_y_pt),
@@ -1085,6 +1192,125 @@ fn deterministic_doc_id(bytes: &[u8]) -> String {
         h2 = h2.wrapping_mul(0x100000001b3);
     }
     format!("{h1:016x}{h2:016x}")
+}
+
+fn build_outlines_tree(
+    bookmarks: &[crate::draw::PdfBookmark],
+    page_obj_ids: &[usize],
+    objects: &mut Vec<Vec<u8>>,
+) -> Option<usize> {
+    if bookmarks.is_empty() {
+        return None;
+    }
+
+    struct OutlineNode {
+        level: u8,
+        title: String,
+        page_obj_id: usize,
+        y_pt: f32,
+        parent: usize,
+        children: Vec<usize>,
+        prev: Option<usize>,
+        next: Option<usize>,
+        descendant_count: usize,
+    }
+
+    let mut nodes = vec![OutlineNode {
+        level: 0,
+        title: String::new(),
+        page_obj_id: 0,
+        y_pt: 0.0,
+        parent: 0,
+        children: Vec::new(),
+        prev: None,
+        next: None,
+        descendant_count: 0,
+    }];
+
+    let mut stack: Vec<usize> = vec![0];
+    for bm in bookmarks {
+        let Some(&page_obj_id) = page_obj_ids.get(bm.page_index) else {
+            continue;
+        };
+        let level = bm.level.max(1);
+        while stack.len() > 1 && nodes[*stack.last().unwrap()].level >= level {
+            stack.pop();
+        }
+        let parent = *stack.last().unwrap();
+        let node_idx = nodes.len();
+        let prev = nodes[parent].children.last().copied();
+        if let Some(p_idx) = prev {
+            nodes[p_idx].next = Some(node_idx);
+        }
+        nodes[parent].children.push(node_idx);
+        nodes.push(OutlineNode {
+            level,
+            title: bm.title.clone(),
+            page_obj_id,
+            y_pt: bm.y_pt,
+            parent,
+            children: Vec::new(),
+            prev,
+            next: None,
+            descendant_count: 0,
+        });
+        stack.push(node_idx);
+    }
+
+    if nodes[0].children.is_empty() {
+        return None;
+    }
+
+    // Bottom-up descendant counts for `/Count`.
+    for idx in (0..nodes.len()).rev() {
+        let count: usize = nodes[idx]
+            .children
+            .iter()
+            .map(|&c| 1 + nodes[c].descendant_count)
+            .sum();
+        nodes[idx].descendant_count = count;
+    }
+
+    let base_id = objects.len() + 1;
+    let obj_id = |idx: usize| base_id + idx;
+
+    let root = &nodes[0];
+    let root_dict = format!(
+        "<< /Type /Outlines /First {} 0 R /Last {} 0 R /Count {} >>",
+        obj_id(*root.children.first().unwrap()),
+        obj_id(*root.children.last().unwrap()),
+        root.descendant_count
+    );
+    objects.push(root_dict.into_bytes());
+
+    for node in nodes.iter().skip(1) {
+        let mut dict = format!(
+            "<< /Title {} /Parent {} 0 R /Dest [{} 0 R /XYZ null {} null]",
+            format_pdf_text_string(&node.title),
+            obj_id(node.parent),
+            node.page_obj_id,
+            fmt_f32(node.y_pt),
+        );
+        if let Some(prev) = node.prev {
+            let _ = write!(dict, " /Prev {} 0 R", obj_id(prev));
+        }
+        if let Some(next) = node.next {
+            let _ = write!(dict, " /Next {} 0 R", obj_id(next));
+        }
+        if !node.children.is_empty() {
+            let _ = write!(
+                dict,
+                " /First {} 0 R /Last {} 0 R /Count {}",
+                obj_id(*node.children.first().unwrap()),
+                obj_id(*node.children.last().unwrap()),
+                node.descendant_count
+            );
+        }
+        dict.push_str(" >>");
+        objects.push(dict.into_bytes());
+    }
+
+    Some(obj_id(0))
 }
 
 fn fmt_f32(v: f32) -> String {

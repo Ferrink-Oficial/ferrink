@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::assets::DecodedImage;
 use crate::fonts::FontId;
-use crate::fragment::PaginatedDocument;
+use crate::fragment::{LinkTarget, PaginatedDocument};
 use crate::layout::ShapedGlyph;
 use crate::options::PageOptions;
 use crate::styles::{BorderStyle, Color, TextAlign, VerticalShift};
@@ -63,7 +63,35 @@ pub enum DrawOp {
         color: Color,
         glyphs: Vec<ShapedGlyph>,
         y_flip: bool,
+        synthetic_oblique: bool,
     },
+}
+
+/// Clickable hyperlink annotation in PDF bottom-left page coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PdfLink {
+    pub x1_pt: f32,
+    pub y1_pt: f32,
+    pub x2_pt: f32,
+    pub y2_pt: f32,
+    pub target: LinkTarget,
+}
+
+/// Named internal destination in PDF bottom-left page coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PdfNamedDestination {
+    pub id: String,
+    pub page_index: usize,
+    pub y_pt: f32,
+}
+
+/// Outline bookmark entry in PDF bottom-left page coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PdfBookmark {
+    pub level: u8,
+    pub title: String,
+    pub page_index: usize,
+    pub y_pt: f32,
 }
 
 /// Ordered drawing operations for a single page.
@@ -72,6 +100,7 @@ pub struct PageDisplayList {
     pub width_pt: f32,
     pub height_pt: f32,
     pub ops: Vec<DrawOp>,
+    pub links: Vec<PdfLink>,
 }
 
 /// Stage 6 intermediate representation snapshot.
@@ -79,8 +108,13 @@ pub struct PageDisplayList {
 pub struct DisplayList {
     pub title: Option<String>,
     pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Vec<String>,
     pub creator: String,
     pub lang: Option<String>,
+    pub generate_bookmarks: bool,
+    pub destinations: Vec<PdfNamedDestination>,
+    pub bookmarks: Vec<PdfBookmark>,
     pub pages: Vec<PageDisplayList>,
 }
 
@@ -304,6 +338,7 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
                             color: *color,
                             glyphs: glyphs.clone(),
                             y_flip: true,
+                            synthetic_oblique: false,
                         }),
                     }
                 }
@@ -385,6 +420,7 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
                         color: run.color,
                         glyphs,
                         y_flip: false,
+                        synthetic_oblique: run.synthetic_oblique,
                     });
                     let dec_thickness = (run.font_size_pt * 0.07).max(0.5);
                     if run.text_decoration.underline {
@@ -416,18 +452,74 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
             }
         }
 
+        let links = page
+            .links
+            .iter()
+            .map(|l| PdfLink {
+                x1_pt: l.x_pt,
+                y1_pt: (page.height_pt - l.y_top_pt - l.height_pt).max(0.0),
+                x2_pt: l.x_pt + l.width_pt,
+                y2_pt: (page.height_pt - l.y_top_pt).max(0.0),
+                target: l.target.clone(),
+            })
+            .collect();
+
         pages.push(PageDisplayList {
             width_pt: page.width_pt,
             height_pt: page.height_pt,
             ops,
+            links,
         });
     }
 
+    let destinations = paginated
+        .destinations
+        .iter()
+        .filter_map(|d| {
+            paginated
+                .pages
+                .get(d.page_index)
+                .map(|p| PdfNamedDestination {
+                    id: d.id.clone(),
+                    page_index: d.page_index,
+                    y_pt: (p.height_pt - d.y_top_pt).clamp(0.0, p.height_pt),
+                })
+        })
+        .collect();
+    let bookmarks = paginated
+        .bookmarks
+        .iter()
+        .filter_map(|b| {
+            paginated.pages.get(b.page_index).map(|p| PdfBookmark {
+                level: b.level,
+                title: b.title.clone(),
+                page_index: b.page_index,
+                y_pt: (p.height_pt - b.y_top_pt).clamp(0.0, p.height_pt),
+            })
+        })
+        .collect();
+    let keywords = if page_opts.keywords.is_empty() {
+        paginated.keywords.clone()
+    } else {
+        page_opts.keywords.clone()
+    };
+
     DisplayList {
         title: page_opts.title.clone().or_else(|| paginated.title.clone()),
-        author: page_opts.author.clone(),
+        author: page_opts
+            .author
+            .clone()
+            .or_else(|| paginated.author.clone()),
+        subject: page_opts
+            .subject
+            .clone()
+            .or_else(|| paginated.subject.clone()),
+        keywords,
         creator: page_opts.creator.clone(),
         lang: paginated.lang.clone(),
+        generate_bookmarks: page_opts.generate_bookmarks,
+        destinations,
+        bookmarks,
         pages,
     }
 }

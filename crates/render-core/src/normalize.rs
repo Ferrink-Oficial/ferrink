@@ -45,6 +45,9 @@ pub enum NormalizedNode {
 #[derive(Debug, Clone, PartialEq)]
 pub struct NormalizedDocument {
     pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Vec<String>,
     pub lang: Option<String>,
     pub stylesheets: Vec<StyleSheetBlock>,
     pub body: Vec<NormalizedNode>,
@@ -104,6 +107,7 @@ const SUPPORTED_HTML_TAGS: &[&str] = &[
     "address",
     "aside",
     "nav",
+    "a",
     "table",
     "colgroup",
     "col",
@@ -117,7 +121,7 @@ const SUPPORTED_HTML_TAGS: &[&str] = &[
 
 const KNOWN_UNIMPLEMENTED_HTML_TAGS: &[&str] = &[
     "picture", "source", "script", "noscript", "iframe", "form", "input", "button", "select",
-    "option", "textarea", "label", "a", "canvas", "video", "audio", "object", "embed",
+    "option", "textarea", "label", "canvas", "video", "audio", "object", "embed",
 ];
 
 #[derive(Default)]
@@ -149,6 +153,9 @@ pub fn normalize_dom_with_cache(
 ) -> Result<NormalizedDocument, RenderError> {
     let mut doc = NormalizedDocument {
         title: None,
+        author: None,
+        subject: None,
+        keywords: Vec::new(),
         lang: None,
         stylesheets: Vec::new(),
         body: Vec::new(),
@@ -269,6 +276,32 @@ fn normalize_children(
                     continue;
                 }
                 if tag == "meta" {
+                    let meta_name =
+                        attr_value(attrs, "name").map(|s| s.trim().to_ascii_lowercase());
+                    let meta_content = attr_value(attrs, "content")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    if let (Some(name), Some(content)) = (meta_name.as_deref(), meta_content) {
+                        match name {
+                            "author" if doc.author.is_none() => {
+                                doc.author = Some(content.to_string());
+                            }
+                            "subject" => {
+                                doc.subject = Some(content.to_string());
+                            }
+                            "description" if doc.subject.is_none() => {
+                                doc.subject = Some(content.to_string());
+                            }
+                            "keywords" if doc.keywords.is_empty() => {
+                                doc.keywords = content
+                                    .split(',')
+                                    .map(|k| k.trim().to_string())
+                                    .filter(|k| !k.is_empty())
+                                    .collect();
+                            }
+                            _ => {}
+                        }
+                    }
                     continue;
                 }
                 if tag == "title" {
@@ -732,6 +765,24 @@ fn check_attributes(
             "src" | "alt" | "width" | "height" if tag == "img" => {}
             "start" | "type" | "reversed" if tag == "ol" => {}
             "value" if tag == "li" => {}
+            "href" if tag == "a" => {
+                let trimmed = attr.value.trim();
+                if !trimmed.is_empty() && !is_allowed_link_href(trimmed) {
+                    diagnostics.push(
+                        Diagnostic::new(
+                            DiagnosticKind::Error,
+                            "disallowed-link-scheme",
+                            PipelineStage::Normalization,
+                            "<a href>",
+                            format!(
+                                "disallowed link href scheme in \"{trimmed}\" (only #fragment, http:, https:, mailto: are permitted)"
+                            ),
+                        )
+                        .with_location(Some(loc.clone()))
+                        .with_affects_layout(true),
+                    );
+                }
+            }
             "colspan" | "rowspan" if matches!(tag, "th" | "td") => {
                 let parsed = attr.value.trim().parse::<usize>();
                 if !matches!(parsed, Ok(n) if (1..=1000).contains(&n)) {
@@ -845,6 +896,18 @@ fn make_location(line: usize, column: usize, source: Option<&str>) -> SourceLoca
         loc = loc.with_source(src);
     }
     loc
+}
+
+fn is_allowed_link_href(href: &str) -> bool {
+    let trimmed = href.trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+        return false;
+    }
+    if let Some(frag) = trimmed.strip_prefix('#') {
+        return !frag.is_empty();
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")
 }
 
 /// Detects RTL scripts and Unicode bidirectional control characters reserved for M8.

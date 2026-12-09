@@ -1,13 +1,16 @@
 //! Stage 5: Pagination, box/table geometry placement, vertical fragmentation, and `@page` margin counters.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::assets::DecodedImage;
-use crate::diagnostics::{CompatibilityMode, Diagnostic, ErrorCode, PipelineStage, RenderError};
+use crate::diagnostics::{
+    CompatibilityMode, Diagnostic, DiagnosticKind, ErrorCode, PipelineStage, RenderError,
+};
 use crate::fonts::FontCatalog;
 use crate::layout::{
     LayoutBlock, LayoutColumns, LayoutDocument, LayoutLine, LayoutTable, LayoutTableCell,
-    ResolvedBorders, shape_margin_box_line,
+    LayoutTableRow, ResolvedBorders, shape_margin_box_line,
 };
 use crate::options::RenderLimits;
 use crate::styles::{
@@ -70,6 +73,40 @@ pub struct PositionedSvg {
     pub picture: Arc<SvgPicture>,
 }
 
+/// Target of a clickable PDF hyperlink annotation.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum LinkTarget {
+    Uri(String),
+    Internal(String),
+}
+
+/// A positioned clickable link region on a page (coordinates relative to page top-left).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PositionedLink {
+    pub x_pt: f32,
+    pub y_top_pt: f32,
+    pub width_pt: f32,
+    pub height_pt: f32,
+    pub target: LinkTarget,
+}
+
+/// Named internal destination resolving `#id` links.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NamedDestination {
+    pub id: String,
+    pub page_index: usize,
+    pub y_top_pt: f32,
+}
+
+/// Outline bookmark generated from an HTML heading (`<h1>`–`<h6>`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BookmarkEntry {
+    pub level: u8,
+    pub title: String,
+    pub page_index: usize,
+    pub y_top_pt: f32,
+}
+
 /// A single page fragment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageFragment {
@@ -81,14 +118,61 @@ pub struct PageFragment {
     pub lines: Vec<PositionedLine>,
     pub images: Vec<PositionedImage>,
     pub svgs: Vec<PositionedSvg>,
+    pub links: Vec<PositionedLink>,
 }
 
 /// Stage 5 intermediate representation snapshot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PaginatedDocument {
     pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Vec<String>,
     pub lang: Option<String>,
     pub pages: Vec<PageFragment>,
+    pub destinations: Vec<NamedDestination>,
+    pub bookmarks: Vec<BookmarkEntry>,
+}
+
+#[derive(Default)]
+struct NavRecorder {
+    seen_dests: BTreeSet<String>,
+    destinations: Vec<NamedDestination>,
+    bookmarks: Vec<BookmarkEntry>,
+}
+
+impl NavRecorder {
+    fn record_id(&mut self, id: &str, page_index: usize, y_top_pt: f32) {
+        if self.seen_dests.insert(id.to_string()) {
+            self.destinations.push(NamedDestination {
+                id: id.to_string(),
+                page_index,
+                y_top_pt,
+            });
+        }
+    }
+
+    fn record_block(&mut self, block: &LayoutBlock, page_index: usize, y_top_pt: f32) {
+        for id in &block.anchor_ids {
+            self.record_id(id, page_index, y_top_pt);
+        }
+        if let Some((level, title)) = &block.heading {
+            self.bookmarks.push(BookmarkEntry {
+                level: *level,
+                title: title.clone(),
+                page_index,
+                y_top_pt,
+            });
+        }
+    }
+
+    fn record_table_row(&mut self, row: &LayoutTableRow, page_index: usize, y_top_pt: f32) {
+        for cell in &row.cells {
+            for id in &cell.anchor_ids {
+                self.record_id(id, page_index, y_top_pt);
+            }
+        }
+    }
 }
 
 /// Fragments a [`LayoutDocument`] into bounded pages, places boxes and tables, and renders
@@ -142,7 +226,9 @@ pub fn paginate_document(
         lines: Vec::new(),
         images: Vec::new(),
         svgs: Vec::new(),
+        links: Vec::new(),
     }];
+    let mut nav = NavRecorder::default();
 
     let mut cur_y = content_top;
     let mut glyphs_remaining = limits.max_glyphs.saturating_sub(layout.total_glyphs);
@@ -207,6 +293,7 @@ pub fn paginate_document(
             cur_y += gap;
         }
         let x_left = layout.content_left_pt + block.margin_left_pt;
+        nav.record_block(block, pages.len() - 1, cur_y);
 
         if let Some(table) = &block.table {
             paginate_table(
@@ -220,6 +307,7 @@ pub fn paginate_document(
                 &mut pages,
                 &mut cur_y,
                 &mut glyphs_remaining,
+                &mut nav,
             )?;
         } else if let Some(cols) = &block.columns {
             paginate_columns(
@@ -233,6 +321,7 @@ pub fn paginate_document(
                 diagnostics,
                 &mut pages,
                 &mut cur_y,
+                &mut nav,
             )?;
         } else {
             paginate_block(
@@ -260,10 +349,52 @@ pub fn paginate_document(
         &mut glyphs_remaining,
     )?;
 
+    let mut broken_first: Option<String> = None;
+    for page in &mut pages {
+        let mut keep = Vec::with_capacity(page.links.len());
+        for link in std::mem::take(&mut page.links) {
+            if let LinkTarget::Internal(id) = &link.target
+                && !nav.seen_dests.contains(id)
+            {
+                diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::Error,
+                        "broken-internal-link",
+                        PipelineStage::Fragmentation,
+                        format!("#{id}"),
+                        format!("internal link target '#{id}' does not match any element id"),
+                    )
+                    .with_affects_layout(false),
+                );
+                if broken_first.is_none() {
+                    broken_first = Some(id.clone());
+                }
+                continue;
+            }
+            keep.push(link);
+        }
+        page.links = keep;
+    }
+    if mode == CompatibilityMode::Strict
+        && let Some(id) = broken_first
+    {
+        return Err(RenderError::new(
+            ErrorCode::UnsupportedFeature,
+            PipelineStage::Fragmentation,
+            format!("internal link target '#{id}' does not match any element id"),
+            diagnostics.clone(),
+        ));
+    }
+
     Ok(PaginatedDocument {
         title: layout.title.clone(),
+        author: layout.author.clone(),
+        subject: layout.subject.clone(),
+        keywords: layout.keywords.clone(),
         lang: layout.lang.clone(),
         pages,
+        destinations: nav.destinations,
+        bookmarks: nav.bookmarks,
     })
 }
 
@@ -771,6 +902,25 @@ fn emit_line_to_page(
             inner_y += h;
         }
     }
+    for run in &line.runs {
+        if !run.glyphs.is_empty()
+            && run.width_pt > 0.0
+            && let Some(href) = &run.href
+        {
+            let target = if let Some(frag) = href.strip_prefix('#') {
+                LinkTarget::Internal(frag.to_string())
+            } else {
+                LinkTarget::Uri(href.clone())
+            };
+            page.links.push(PositionedLink {
+                x_pt: x_pt + align_offset + run.x_offset_pt,
+                y_top_pt,
+                width_pt: run.width_pt,
+                height_pt: line.line_height_pt,
+                target,
+            });
+        }
+    }
     page.lines.push(PositionedLine {
         x_pt,
         y_top_pt,
@@ -802,6 +952,7 @@ fn push_new_page(
         lines: Vec::new(),
         images: Vec::new(),
         svgs: Vec::new(),
+        links: Vec::new(),
     });
     Ok(())
 }
@@ -881,6 +1032,7 @@ fn paginate_columns(
     diagnostics: &[Diagnostic],
     pages: &mut Vec<PageFragment>,
     cur_y: &mut f32,
+    nav: &mut NavRecorder,
 ) -> Result<(), RenderError> {
     if cols.blocks.is_empty() {
         let bh = block.borders.top.width_pt
@@ -933,14 +1085,22 @@ fn paginate_columns(
         let avail_h = (content_bottom_limit - *cur_y).max(1.0);
 
         // Check whether all remaining column items fit on this page; if so, balance columns.
-        let (dry_end, _, full_max_h) =
-            pack_columns_step(cols, cursor, avail_h, inner_x, *cur_y, None);
+        let (dry_end, _, full_max_h) = pack_columns_step(
+            cols,
+            cursor,
+            avail_h,
+            inner_x,
+            *cur_y,
+            pages.len() - 1,
+            None,
+        );
         let target_h = if dry_end.0 >= cols.blocks.len() {
             let mut lo = 1.0f32;
             let mut hi = full_max_h.max(1.0);
             for _ in 0..18 {
                 let mid = (lo + hi) * 0.5;
-                let (test_end, _, _) = pack_columns_step(cols, cursor, mid, inner_x, *cur_y, None);
+                let (test_end, _, _) =
+                    pack_columns_step(cols, cursor, mid, inner_x, *cur_y, pages.len() - 1, None);
                 if test_end.0 >= cols.blocks.len() {
                     hi = mid;
                 } else {
@@ -952,9 +1112,17 @@ fn paginate_columns(
             avail_h
         };
 
+        let page_idx = pages.len() - 1;
         let page = pages.last_mut().unwrap();
-        let (next_cursor, cols_used, actual_h) =
-            pack_columns_step(cols, cursor, target_h, inner_x, *cur_y, Some(page));
+        let (next_cursor, cols_used, actual_h) = pack_columns_step(
+            cols,
+            cursor,
+            target_h,
+            inner_x,
+            *cur_y,
+            page_idx,
+            Some((page, nav)),
+        );
         cursor = next_cursor;
         *cur_y += actual_h;
 
@@ -1035,7 +1203,8 @@ fn pack_columns_step(
     col_height_limit: f32,
     inner_x: f32,
     y_top: f32,
-    mut page_out: Option<&mut PageFragment>,
+    page_idx: usize,
+    mut out: Option<(&mut PageFragment, &mut NavRecorder)>,
 ) -> ((usize, usize), usize, f32) {
     let mut max_col_h = 0.0f32;
     let mut cols_used = 0usize;
@@ -1066,7 +1235,8 @@ fn pack_columns_step(
                 if !first_in_col && cy + gap + bh > col_height_limit + 1e-4 {
                     break;
                 }
-                if let Some(page) = page_out.as_deref_mut() {
+                if let Some((ref mut page, ref mut nav)) = out {
+                    nav.record_block(b, page_idx, y_top + cy + gap);
                     emit_block_non_paginating(page, b, col_x, y_top + cy + gap);
                 }
                 cy += gap + bh;
@@ -1169,9 +1339,12 @@ fn pack_columns_step(
                 0.0
             };
             let frag_h = top_pad + acc_h + bottom_pad;
-            if let Some(page) = page_out.as_deref_mut() {
+            if let Some((ref mut page, ref mut nav)) = out {
                 let fx = col_x;
                 let fy = y_top + cy + gap;
+                if l_idx == 0 {
+                    nav.record_block(b, page_idx, fy);
+                }
                 if let Some(bg) = b.background_color {
                     page.fills.push(PositionedRect {
                         x_pt: fx,
@@ -1262,6 +1435,7 @@ fn paginate_table(
     pages: &mut Vec<PageFragment>,
     cur_y: &mut f32,
     glyphs_remaining: &mut usize,
+    nav: &mut NavRecorder,
 ) -> Result<(), RenderError> {
     if table.rows.is_empty() || table.col_widths_pt.is_empty() {
         return Ok(());
@@ -1384,6 +1558,12 @@ fn paginate_table(
         }
 
         if is_multi_row_band {
+            let page_idx = pages.len() - 1;
+            let mut ry = *cur_y;
+            for r in &table.rows[index..band_end] {
+                nav.record_table_row(r, page_idx, ry);
+                ry += r.height_pt + spacing;
+            }
             emit_whole_band(
                 table,
                 index,
@@ -1401,6 +1581,8 @@ fn paginate_table(
         }
 
         if !oversized {
+            let page_idx = pages.len() - 1;
+            nav.record_table_row(row, page_idx, *cur_y);
             emit_whole_row(
                 table,
                 index,
@@ -1415,6 +1597,8 @@ fn paginate_table(
             index += 1;
             continue;
         }
+        let ov_page_idx = pages.len() - 1;
+        nav.record_table_row(row, ov_page_idx, *cur_y);
 
         let mut cells: Vec<_> = row
             .cells

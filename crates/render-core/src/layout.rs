@@ -47,6 +47,8 @@ pub struct ShapedRun {
     pub text_decoration: TextDecoration,
     pub vertical_shift: VerticalShift,
     pub opacity: f32,
+    pub href: Option<String>,
+    pub synthetic_oblique: bool,
 }
 
 /// A positioned inline-block subtree placed within a [`LayoutLine`].
@@ -166,6 +168,7 @@ pub struct LayoutTableCell {
     pub background_color: Option<Color>,
     pub vertical_align: VerticalAlign,
     pub lines: Vec<LayoutLine>,
+    pub anchor_ids: Vec<String>,
 }
 
 /// A laid-out table row.
@@ -240,12 +243,17 @@ pub struct LayoutBlock {
     pub break_inside: BreakValue,
     pub orphans: usize,
     pub widows: usize,
+    pub anchor_ids: Vec<String>,
+    pub heading: Option<(u8, String)>,
 }
 
 /// Stage 4 intermediate representation snapshot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutDocument {
     pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Vec<String>,
     pub lang: Option<String>,
     pub page_width_pt: f32,
     pub page_height_pt: f32,
@@ -279,6 +287,7 @@ enum InlineContent {
 struct InlinePiece {
     content: InlineContent,
     style: ComputedStyle,
+    href: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -353,18 +362,22 @@ enum RawItem {
         extra_right_margin_pt: f32,
         inlines: Vec<InlinePiece>,
         outside_marker: Option<(String, ComputedStyle)>,
+        anchor_ids: Vec<String>,
+        heading: Option<(u8, String)>,
     },
     Table {
         style: ComputedStyle,
         extra_left_margin_pt: f32,
         extra_right_margin_pt: f32,
         node: RawTable,
+        anchor_ids: Vec<String>,
     },
     Columns {
         style: ComputedStyle,
         extra_left_margin_pt: f32,
         extra_right_margin_pt: f32,
         items: Vec<RawItem>,
+        anchor_ids: Vec<String>,
     },
 }
 
@@ -374,6 +387,14 @@ impl RawItem {
             Self::Block { style, .. } | Self::Table { style, .. } | Self::Columns { style, .. } => {
                 style
             }
+        }
+    }
+
+    fn anchor_ids_mut(&mut self) -> &mut Vec<String> {
+        match self {
+            Self::Block { anchor_ids, .. }
+            | Self::Table { anchor_ids, .. }
+            | Self::Columns { anchor_ids, .. } => anchor_ids,
         }
     }
 }
@@ -447,6 +468,7 @@ struct RawTableCell {
     colspan: usize,
     rowspan: usize,
     inlines: Vec<InlinePiece>,
+    anchor_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -460,6 +482,7 @@ enum ResolvedUnitKind {
 struct ResolvedUnit {
     kind: ResolvedUnitKind,
     style: ComputedStyle,
+    href: Option<String>,
 }
 
 impl ResolvedUnit {
@@ -588,6 +611,7 @@ pub(crate) fn layout_with_text_work(
         0.0,
         0.0,
         None,
+        None,
         &mut raw_items,
     );
 
@@ -597,6 +621,9 @@ pub(crate) fn layout_with_text_work(
 
     Ok(LayoutDocument {
         title: styled.title.clone(),
+        author: styled.author.clone(),
+        subject: styled.subject.clone(),
+        keywords: styled.keywords.clone(),
         lang: styled.lang.clone(),
         page_width_pt: eff_size.width_pt,
         page_height_pt: eff_size.height_pt,
@@ -629,6 +656,8 @@ fn layout_raw_items(
                 extra_right_margin_pt,
                 inlines,
                 outside_marker,
+                anchor_ids,
+                heading,
             } => {
                 if style.display == Display::None {
                     continue;
@@ -691,7 +720,8 @@ fn layout_raw_items(
                     || borders.bottom.width_pt > 0.0
                     || borders.left.width_pt > 0.0
                     || explicit_height.is_some()
-                    || list_marker.is_some();
+                    || list_marker.is_some()
+                    || !anchor_ids.is_empty();
                 if !lines.is_empty() || has_box_chrome {
                     layout_blocks.push(LayoutBlock {
                         margin_top_pt: margin_top,
@@ -717,6 +747,8 @@ fn layout_raw_items(
                         break_inside: style.break_inside,
                         orphans: style.orphans,
                         widows: style.widows,
+                        anchor_ids,
+                        heading,
                     });
                 }
             }
@@ -725,6 +757,7 @@ fn layout_raw_items(
                 extra_left_margin_pt,
                 extra_right_margin_pt,
                 node,
+                mut anchor_ids,
             } => {
                 if style.display == Display::None {
                     continue;
@@ -790,6 +823,8 @@ fn layout_raw_items(
                             break_inside: BreakValue::Avoid,
                             orphans: cap.style.orphans,
                             widows: cap.style.widows,
+                            anchor_ids: Vec::new(),
+                            heading: None,
                         });
                     }
                 }
@@ -825,6 +860,8 @@ fn layout_raw_items(
                     break_inside: style.break_inside,
                     orphans: style.orphans,
                     widows: style.widows,
+                    anchor_ids: std::mem::take(&mut anchor_ids),
+                    heading: None,
                 });
             }
             RawItem::Columns {
@@ -832,6 +869,7 @@ fn layout_raw_items(
                 extra_left_margin_pt,
                 extra_right_margin_pt,
                 items,
+                anchor_ids,
             } => {
                 if style.display == Display::None {
                     continue;
@@ -910,6 +948,8 @@ fn layout_raw_items(
                     break_inside: style.break_inside,
                     orphans: style.orphans,
                     widows: style.widows,
+                    anchor_ids,
+                    heading: None,
                 });
             }
         }
@@ -930,6 +970,7 @@ pub fn shape_margin_box_line(
     let pieces = [InlinePiece {
         content: InlineContent::Text(text.to_string()),
         style: style.clone(),
+        href: None,
     }];
     let mut work = TextWork::new(fonts, true, false);
     let resolved = resolve_units_and_fonts(&pieces, 0.0, mode, limits, diagnostics, &mut work)?;
@@ -1088,6 +1129,7 @@ fn replaced_inline_piece(
     svg: Option<&Arc<SvgTree>>,
     attrs: &BTreeMap<String, String>,
     style: &ComputedStyle,
+    href: Option<&str>,
 ) -> Option<InlinePiece> {
     let inner_style = if style.display.is_block_like() {
         replaced_inner_style(style)
@@ -1101,6 +1143,7 @@ fn replaced_inline_piece(
                 attrs: attrs.clone(),
             },
             style: inner_style,
+            href: href.map(str::to_string),
         })
     } else if let Some(img) = image {
         Some(InlinePiece {
@@ -1109,6 +1152,7 @@ fn replaced_inline_piece(
                 attrs: attrs.clone(),
             },
             style: inner_style,
+            href: href.map(str::to_string),
         })
     } else {
         attrs
@@ -1117,6 +1161,7 @@ fn replaced_inline_piece(
             .map(|alt| InlinePiece {
                 content: InlineContent::Text(alt.clone()),
                 style: style.clone(),
+                href: href.map(str::to_string),
             })
     }
 }
@@ -1255,6 +1300,67 @@ fn attach_outside_marker(items: &mut [RawItem], marker: Option<(String, Computed
     }
 }
 
+fn attach_anchor_ids(items: &mut [RawItem], ids: &[String]) {
+    if ids.is_empty() {
+        return;
+    }
+    if let Some(first) = items.first_mut() {
+        let dest = first.anchor_ids_mut();
+        for id in ids {
+            if !dest.contains(id) {
+                dest.push(id.clone());
+            }
+        }
+    }
+}
+
+fn heading_level(tag: &str) -> Option<u8> {
+    match tag {
+        "h1" => Some(1),
+        "h2" => Some(2),
+        "h3" => Some(3),
+        "h4" => Some(4),
+        "h5" => Some(5),
+        "h6" => Some(6),
+        _ => None,
+    }
+}
+
+fn extract_heading_text(nodes: &[StyledNode]) -> String {
+    let mut raw = String::new();
+    collect_heading_raw(nodes, &mut raw);
+    raw.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn collect_heading_raw(nodes: &[StyledNode], out: &mut String) {
+    for node in nodes {
+        match node {
+            StyledNode::Text(t) => out.push_str(t),
+            StyledNode::LineBreak => out.push(' '),
+            StyledNode::Element {
+                style, children, ..
+            } => {
+                if style.display != Display::None {
+                    collect_heading_raw(children, out);
+                }
+            }
+        }
+    }
+}
+
+fn valid_link_href(attrs: &BTreeMap<String, String>) -> Option<&str> {
+    let href = attrs.get("href").map(|s| s.trim())?;
+    if href.is_empty() || href.chars().any(char::is_control) {
+        return None;
+    }
+    if let Some(frag) = href.strip_prefix('#') {
+        return (!frag.is_empty()).then_some(href);
+    }
+    let low = href.to_ascii_lowercase();
+    (low.starts_with("https://") || low.starts_with("http://") || low.starts_with("mailto:"))
+        .then_some(href)
+}
+
 fn element_has_box_chrome(style: &ComputedStyle) -> bool {
     style.background_color.is_some()
         || style.border_top.effective_width_pt() > 0.0
@@ -1264,28 +1370,35 @@ fn element_has_box_chrome(style: &ComputedStyle) -> bool {
         || !matches!(style.height, Dimension::Auto)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_blocks(
     nodes: &[StyledNode],
     current_style: &ComputedStyle,
     extra_left: f32,
     extra_right: f32,
     mut list_state: Option<ListCounterState>,
+    active_href: Option<&str>,
     out: &mut Vec<RawItem>,
 ) {
     let mut pending_inlines: Vec<InlinePiece> = Vec::new();
+    let mut pending_ids: Vec<String> = Vec::new();
 
-    let flush_pending =
-        |pending: &mut Vec<InlinePiece>, out: &mut Vec<RawItem>, style: &ComputedStyle| {
-            if has_inline_content(pending) {
-                out.push(RawItem::Block {
-                    style: style.clone(),
-                    extra_left_margin_pt: extra_left,
-                    extra_right_margin_pt: extra_right,
-                    inlines: std::mem::take(pending),
-                    outside_marker: None,
-                });
-            }
-        };
+    let flush_pending = |pending: &mut Vec<InlinePiece>,
+                         ids: &mut Vec<String>,
+                         out: &mut Vec<RawItem>,
+                         style: &ComputedStyle| {
+        if has_inline_content(pending) || !ids.is_empty() {
+            out.push(RawItem::Block {
+                style: style.clone(),
+                extra_left_margin_pt: extra_left,
+                extra_right_margin_pt: extra_right,
+                inlines: std::mem::take(pending),
+                outside_marker: None,
+                anchor_ids: std::mem::take(ids),
+                heading: None,
+            });
+        }
+    };
 
     for node in nodes {
         match node {
@@ -1293,16 +1406,19 @@ fn collect_blocks(
                 pending_inlines.push(InlinePiece {
                     content: InlineContent::Text(t.clone()),
                     style: current_style.clone(),
+                    href: active_href.map(str::to_string),
                 });
             }
             StyledNode::LineBreak => {
                 pending_inlines.push(InlinePiece {
                     content: InlineContent::HardBreak,
                     style: current_style.clone(),
+                    href: active_href.map(str::to_string),
                 });
             }
             StyledNode::Element {
                 tag,
+                id,
                 style,
                 attrs,
                 image,
@@ -1313,58 +1429,102 @@ fn collect_blocks(
                     continue;
                 }
                 if tag == "img" || tag == "svg" {
-                    if let Some(piece) =
-                        replaced_inline_piece(image.as_ref(), svg.as_ref(), attrs, style)
-                    {
+                    if let Some(piece) = replaced_inline_piece(
+                        image.as_ref(),
+                        svg.as_ref(),
+                        attrs,
+                        style,
+                        active_href,
+                    ) {
                         if style.display.is_block_like() {
-                            flush_pending(&mut pending_inlines, out, current_style);
+                            flush_pending(
+                                &mut pending_inlines,
+                                &mut pending_ids,
+                                out,
+                                current_style,
+                            );
+                            let mut aids = Vec::new();
+                            if let Some(eid) = id {
+                                aids.push(eid.clone());
+                            }
                             out.push(RawItem::Block {
                                 style: block_replaced_wrapper_style(style),
                                 extra_left_margin_pt: extra_left,
                                 extra_right_margin_pt: extra_right,
                                 inlines: vec![piece],
                                 outside_marker: None,
+                                anchor_ids: aids,
+                                heading: None,
                             });
                         } else {
+                            if let Some(eid) = id {
+                                pending_ids.push(eid.clone());
+                            }
                             pending_inlines.push(piece);
                         }
                     }
                     continue;
                 }
                 if style.display == Display::InlineBlock {
+                    if let Some(eid) = id {
+                        pending_ids.push(eid.clone());
+                    }
                     pending_inlines.push(InlinePiece {
                         content: InlineContent::InlineBox {
                             children: children.clone(),
                         },
                         style: style.clone(),
+                        href: active_href.map(str::to_string),
                     });
                     continue;
                 }
                 if style.display == Display::Table {
-                    flush_pending(&mut pending_inlines, out, current_style);
+                    flush_pending(&mut pending_inlines, &mut pending_ids, out, current_style);
+                    let mut aids = Vec::new();
+                    if let Some(eid) = id {
+                        aids.push(eid.clone());
+                    }
                     out.push(RawItem::Table {
                         style: style.clone(),
                         extra_left_margin_pt: extra_left,
                         extra_right_margin_pt: extra_right,
                         node: collect_raw_table(children),
+                        anchor_ids: aids,
                     });
                 } else if style.display.is_block_like() {
-                    flush_pending(&mut pending_inlines, out, current_style);
+                    flush_pending(&mut pending_inlines, &mut pending_ids, out, current_style);
                     if style.column_count.is_some() || style.column_width_pt.is_some() {
                         let inner_style = anonymous_wrapper_style(style);
                         let mut col_items = Vec::new();
-                        collect_blocks(children, &inner_style, 0.0, 0.0, None, &mut col_items);
+                        collect_blocks(
+                            children,
+                            &inner_style,
+                            0.0,
+                            0.0,
+                            None,
+                            active_href,
+                            &mut col_items,
+                        );
+                        let mut aids = Vec::new();
+                        if let Some(eid) = id {
+                            aids.push(eid.clone());
+                        }
                         out.push(RawItem::Columns {
                             style: style.clone(),
                             extra_left_margin_pt: extra_left,
                             extra_right_margin_pt: extra_right,
                             items: col_items,
+                            anchor_ids: aids,
                         });
                         continue;
                     }
 
                     let mut outside_marker = None;
                     let mut inner_inlines = Vec::new();
+                    let mut inner_ids = Vec::new();
+                    if let Some(eid) = id {
+                        inner_ids.push(eid.clone());
+                    }
                     if style.display == Display::ListItem {
                         let item_num = list_state.as_mut().map_or(1, |st| st.take_item(attrs));
                         if let Some(marker) = format_list_marker(style, item_num) {
@@ -1372,12 +1532,17 @@ fn collect_blocks(
                                 inner_inlines.push(InlinePiece {
                                     content: InlineContent::Text(format!("{marker} ")),
                                     style: style.clone(),
+                                    href: None,
                                 });
                             } else {
                                 outside_marker = Some((marker, style.clone()));
                             }
                         }
                     }
+                    let heading = heading_level(tag).and_then(|lvl| {
+                        let title = extract_heading_text(children);
+                        (!title.is_empty()).then_some((lvl, title))
+                    });
 
                     let child_list = ListCounterState::from_container(tag, attrs, children);
                     let start = out.len();
@@ -1387,7 +1552,9 @@ fn collect_blocks(
                         extra_left,
                         extra_right,
                         child_list,
+                        active_href,
                         &mut inner_inlines,
+                        &mut inner_ids,
                         out,
                     );
                     let has_box_chrome = element_has_box_chrome(style) || outside_marker.is_some();
@@ -1429,27 +1596,51 @@ fn collect_blocks(
                             } else {
                                 outside_marker.take()
                             },
+                            anchor_ids: if emitted_before {
+                                Vec::new()
+                            } else {
+                                std::mem::take(&mut inner_ids)
+                            },
+                            heading: if emitted_before { None } else { heading },
                         });
                     }
                     attach_outside_marker(&mut out[start..], outside_marker);
+                    attach_anchor_ids(&mut out[start..], &inner_ids);
                     propagate_container_breaks(&mut out[start..], style);
                 } else {
-                    collect_inline_into(children, style, &mut pending_inlines);
+                    if let Some(eid) = id {
+                        pending_ids.push(eid.clone());
+                    }
+                    let next_href = if tag == "a" {
+                        valid_link_href(attrs).or(active_href)
+                    } else {
+                        active_href
+                    };
+                    collect_inline_into(
+                        children,
+                        style,
+                        next_href,
+                        &mut pending_inlines,
+                        &mut pending_ids,
+                    );
                 }
             }
         }
     }
 
-    flush_pending(&mut pending_inlines, out, current_style);
+    flush_pending(&mut pending_inlines, &mut pending_ids, out, current_style);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_inline_or_nested(
     nodes: &[StyledNode],
     block_style: &ComputedStyle,
     parent_extra_left: f32,
     parent_extra_right: f32,
     mut list_state: Option<ListCounterState>,
+    active_href: Option<&str>,
     inlines: &mut Vec<InlinePiece>,
+    in_ids: &mut Vec<String>,
     out_items: &mut Vec<RawItem>,
 ) {
     let child_extra_left = parent_extra_left
@@ -1466,13 +1657,16 @@ fn collect_inline_or_nested(
             StyledNode::Text(t) => inlines.push(InlinePiece {
                 content: InlineContent::Text(t.clone()),
                 style: block_style.clone(),
+                href: active_href.map(str::to_string),
             }),
             StyledNode::LineBreak => inlines.push(InlinePiece {
                 content: InlineContent::HardBreak,
                 style: block_style.clone(),
+                href: active_href.map(str::to_string),
             }),
             StyledNode::Element {
                 tag,
+                id,
                 style,
                 attrs,
                 image,
@@ -1483,18 +1677,28 @@ fn collect_inline_or_nested(
                     continue;
                 }
                 if tag == "img" || tag == "svg" {
-                    if let Some(piece) =
-                        replaced_inline_piece(image.as_ref(), svg.as_ref(), attrs, style)
-                    {
+                    if let Some(piece) = replaced_inline_piece(
+                        image.as_ref(),
+                        svg.as_ref(),
+                        attrs,
+                        style,
+                        active_href,
+                    ) {
                         if style.display.is_block_like() {
-                            if has_inline_content(inlines) {
+                            if has_inline_content(inlines) || !in_ids.is_empty() {
                                 out_items.push(RawItem::Block {
                                     style: anonymous_wrapper_style(block_style),
                                     extra_left_margin_pt: child_extra_left,
                                     extra_right_margin_pt: child_extra_right,
                                     inlines: std::mem::take(inlines),
                                     outside_marker: None,
+                                    anchor_ids: std::mem::take(in_ids),
+                                    heading: None,
                                 });
+                            }
+                            let mut aids = Vec::new();
+                            if let Some(eid) = id {
+                                aids.push(eid.clone());
                             }
                             out_items.push(RawItem::Block {
                                 style: block_replaced_wrapper_style(style),
@@ -1502,37 +1706,53 @@ fn collect_inline_or_nested(
                                 extra_right_margin_pt: child_extra_right,
                                 inlines: vec![piece],
                                 outside_marker: None,
+                                anchor_ids: aids,
+                                heading: None,
                             });
                         } else {
+                            if let Some(eid) = id {
+                                in_ids.push(eid.clone());
+                            }
                             inlines.push(piece);
                         }
                     }
                     continue;
                 }
                 if style.display == Display::InlineBlock {
+                    if let Some(eid) = id {
+                        in_ids.push(eid.clone());
+                    }
                     inlines.push(InlinePiece {
                         content: InlineContent::InlineBox {
                             children: children.clone(),
                         },
                         style: style.clone(),
+                        href: active_href.map(str::to_string),
                     });
                     continue;
                 }
                 if style.display == Display::Table {
-                    if has_inline_content(inlines) {
+                    if has_inline_content(inlines) || !in_ids.is_empty() {
                         out_items.push(RawItem::Block {
                             style: anonymous_wrapper_style(block_style),
                             extra_left_margin_pt: child_extra_left,
                             extra_right_margin_pt: child_extra_right,
                             inlines: std::mem::take(inlines),
                             outside_marker: None,
+                            anchor_ids: std::mem::take(in_ids),
+                            heading: None,
                         });
+                    }
+                    let mut aids = Vec::new();
+                    if let Some(eid) = id {
+                        aids.push(eid.clone());
                     }
                     out_items.push(RawItem::Table {
                         style: style.clone(),
                         extra_left_margin_pt: child_extra_left,
                         extra_right_margin_pt: child_extra_right,
                         node: collect_raw_table(children),
+                        anchor_ids: aids,
                     });
                 } else if style.display.is_block_like() {
                     if has_inline_content(inlines) {
@@ -1542,23 +1762,42 @@ fn collect_inline_or_nested(
                             extra_right_margin_pt: child_extra_right,
                             inlines: std::mem::take(inlines),
                             outside_marker: None,
+                            anchor_ids: std::mem::take(in_ids),
+                            heading: None,
                         });
                     }
                     if style.column_count.is_some() || style.column_width_pt.is_some() {
                         let inner_style = anonymous_wrapper_style(style);
                         let mut col_items = Vec::new();
-                        collect_blocks(children, &inner_style, 0.0, 0.0, None, &mut col_items);
+                        collect_blocks(
+                            children,
+                            &inner_style,
+                            0.0,
+                            0.0,
+                            None,
+                            active_href,
+                            &mut col_items,
+                        );
+                        let mut aids = std::mem::take(in_ids);
+                        if let Some(eid) = id {
+                            aids.push(eid.clone());
+                        }
                         out_items.push(RawItem::Columns {
                             style: style.clone(),
                             extra_left_margin_pt: child_extra_left,
                             extra_right_margin_pt: child_extra_right,
                             items: col_items,
+                            anchor_ids: aids,
                         });
                         continue;
                     }
 
                     let mut outside_marker = None;
                     let mut child_inlines = Vec::new();
+                    let mut child_ids = std::mem::take(in_ids);
+                    if let Some(eid) = id {
+                        child_ids.push(eid.clone());
+                    }
                     if style.display == Display::ListItem {
                         let item_num = list_state.as_mut().map_or(1, |st| st.take_item(attrs));
                         if let Some(marker) = format_list_marker(style, item_num) {
@@ -1566,12 +1805,17 @@ fn collect_inline_or_nested(
                                 child_inlines.push(InlinePiece {
                                     content: InlineContent::Text(format!("{marker} ")),
                                     style: style.clone(),
+                                    href: None,
                                 });
                             } else {
                                 outside_marker = Some((marker, style.clone()));
                             }
                         }
                     }
+                    let heading = heading_level(tag).and_then(|lvl| {
+                        let title = extract_heading_text(children);
+                        (!title.is_empty()).then_some((lvl, title))
+                    });
 
                     let child_list = ListCounterState::from_container(tag, attrs, children);
                     let start = out_items.len();
@@ -1581,7 +1825,9 @@ fn collect_inline_or_nested(
                         child_extra_left,
                         child_extra_right,
                         child_list,
+                        active_href,
                         &mut child_inlines,
+                        &mut child_ids,
                         out_items,
                     );
                     let has_box_chrome = element_has_box_chrome(style) || outside_marker.is_some();
@@ -1623,12 +1869,27 @@ fn collect_inline_or_nested(
                             } else {
                                 outside_marker.take()
                             },
+                            anchor_ids: if emitted_before {
+                                Vec::new()
+                            } else {
+                                std::mem::take(&mut child_ids)
+                            },
+                            heading: if emitted_before { None } else { heading },
                         });
                     }
                     attach_outside_marker(&mut out_items[start..], outside_marker);
+                    attach_anchor_ids(&mut out_items[start..], &child_ids);
                     propagate_container_breaks(&mut out_items[start..], style);
                 } else {
-                    collect_inline_into(children, style, inlines);
+                    if let Some(eid) = id {
+                        in_ids.push(eid.clone());
+                    }
+                    let next_href = if tag == "a" {
+                        valid_link_href(attrs).or(active_href)
+                    } else {
+                        active_href
+                    };
+                    collect_inline_into(children, style, next_href, inlines, in_ids);
                 }
             }
         }
@@ -1638,7 +1899,9 @@ fn collect_inline_or_nested(
 fn collect_inline_into(
     nodes: &[StyledNode],
     style: &ComputedStyle,
+    active_href: Option<&str>,
     inlines: &mut Vec<InlinePiece>,
+    ids: &mut Vec<String>,
 ) {
     if style.display == Display::None {
         return;
@@ -1648,13 +1911,16 @@ fn collect_inline_into(
             StyledNode::Text(t) => inlines.push(InlinePiece {
                 content: InlineContent::Text(t.clone()),
                 style: style.clone(),
+                href: active_href.map(str::to_string),
             }),
             StyledNode::LineBreak => inlines.push(InlinePiece {
                 content: InlineContent::HardBreak,
                 style: style.clone(),
+                href: active_href.map(str::to_string),
             }),
             StyledNode::Element {
                 tag,
+                id,
                 style: child_style,
                 attrs,
                 image,
@@ -1664,10 +1930,17 @@ fn collect_inline_into(
                 if child_style.display == Display::None {
                     continue;
                 }
+                if let Some(eid) = id {
+                    ids.push(eid.clone());
+                }
                 if tag == "img" || tag == "svg" {
-                    if let Some(piece) =
-                        replaced_inline_piece(image.as_ref(), svg.as_ref(), attrs, child_style)
-                    {
+                    if let Some(piece) = replaced_inline_piece(
+                        image.as_ref(),
+                        svg.as_ref(),
+                        attrs,
+                        child_style,
+                        active_href,
+                    ) {
                         inlines.push(piece);
                     }
                 } else if child_style.display == Display::InlineBlock {
@@ -1676,9 +1949,15 @@ fn collect_inline_into(
                             children: children.clone(),
                         },
                         style: child_style.clone(),
+                        href: active_href.map(str::to_string),
                     });
                 } else {
-                    collect_inline_into(children, child_style, inlines);
+                    let next_href = if tag == "a" {
+                        valid_link_href(attrs).or(active_href)
+                    } else {
+                        active_href
+                    };
+                    collect_inline_into(children, child_style, next_href, inlines, ids);
                 }
             }
         }
@@ -1706,7 +1985,8 @@ fn collect_raw_table(nodes: &[StyledNode]) -> RawTable {
         match style.display {
             Display::TableCaption => {
                 let mut inlines = Vec::new();
-                collect_inline_into(children, style, &mut inlines);
+                let mut cap_ids = Vec::new();
+                collect_inline_into(children, style, None, &mut inlines, &mut cap_ids);
                 captions.push(RawCaption {
                     style: style.clone(),
                     inlines,
@@ -1823,6 +2103,7 @@ fn build_raw_row(
     let mut cells = Vec::new();
     for child in children {
         if let StyledNode::Element {
+            id,
             style,
             attrs,
             children: cell_children,
@@ -1842,12 +2123,17 @@ fn build_raw_row(
                 .filter(|&n| (1..=1000).contains(&n))
                 .unwrap_or(1);
             let mut inlines = Vec::new();
-            collect_inline_into(cell_children, style, &mut inlines);
+            let mut anchor_ids = Vec::new();
+            if let Some(eid) = id {
+                anchor_ids.push(eid.clone());
+            }
+            collect_inline_into(cell_children, style, None, &mut inlines, &mut anchor_ids);
             cells.push(RawTableCell {
                 style: style.clone(),
                 colspan,
                 rowspan,
                 inlines,
+                anchor_ids,
             });
         }
     }
@@ -2192,6 +2478,9 @@ fn layout_table(
             background_color: lc.background_color,
             vertical_align: lc.vertical_align,
             lines: lc.lines,
+            anchor_ids: raw.rows[lc.placed.row_idx].cells[lc.placed.cell_idx]
+                .anchor_ids
+                .clone(),
         });
     }
 
@@ -2583,6 +2872,7 @@ fn normalize_inline_whitespace(inlines: &[InlinePiece]) -> Vec<Vec<InlinePiece>>
                         hard_lines.last_mut().unwrap().push(InlinePiece {
                             content: InlineContent::Text(buf),
                             style: piece.style.clone(),
+                            href: piece.href.clone(),
                         });
                     }
                 }
@@ -2597,6 +2887,7 @@ fn normalize_inline_whitespace(inlines: &[InlinePiece]) -> Vec<Vec<InlinePiece>>
                                 hard_lines.last_mut().unwrap().push(InlinePiece {
                                     content: InlineContent::Text(std::mem::take(&mut cur)),
                                     style: piece.style.clone(),
+                                    href: piece.href.clone(),
                                 });
                             }
                             hard_lines.push(Vec::new());
@@ -2610,6 +2901,7 @@ fn normalize_inline_whitespace(inlines: &[InlinePiece]) -> Vec<Vec<InlinePiece>>
                         hard_lines.last_mut().unwrap().push(InlinePiece {
                             content: InlineContent::Text(cur),
                             style: piece.style.clone(),
+                            href: piece.href.clone(),
                         });
                     }
                     prev_was_space = false;
@@ -2843,7 +3135,7 @@ fn resolve_inline_box(
 
     let mut raw_items = Vec::new();
     let inner_style = anonymous_wrapper_style(style);
-    collect_blocks(children, &inner_style, 0.0, 0.0, None, &mut raw_items);
+    collect_blocks(children, &inner_style, 0.0, 0.0, None, None, &mut raw_items);
 
     let max_content_w = (avail_width - margin_left_pt - margin_right_pt - horiz_extra).max(1.0);
     let explicit_w = style
@@ -2945,6 +3237,7 @@ fn resolve_units_and_fonts(
                 units.push(ResolvedUnit {
                     kind: ResolvedUnitKind::Replaced(resolved_box),
                     style: piece.style.clone(),
+                    href: piece.href.clone(),
                 });
             }
             InlineContent::Svg { svg, attrs } => {
@@ -2961,6 +3254,7 @@ fn resolve_units_and_fonts(
                 units.push(ResolvedUnit {
                     kind: ResolvedUnitKind::Replaced(resolved_box),
                     style: piece.style.clone(),
+                    href: piece.href.clone(),
                 });
             }
             InlineContent::InlineBox { children } => {
@@ -2976,6 +3270,7 @@ fn resolve_units_and_fonts(
                 units.push(ResolvedUnit {
                     kind: ResolvedUnitKind::InlineBox(inline_box),
                     style: piece.style.clone(),
+                    href: piece.href.clone(),
                 });
             }
             InlineContent::Text(raw_text) => {
@@ -3042,6 +3337,7 @@ fn resolve_units_and_fonts(
                             font_id,
                         },
                         style: piece.style.clone(),
+                        href: piece.href.clone(),
                     });
                 }
             }
@@ -3339,6 +3635,7 @@ enum GroupedSegment {
         font_id: FontId,
         style: ComputedStyle,
         text: String,
+        href: Option<String>,
     },
     Replaced(ResolvedReplacedBox),
     InlineBox(LayoutInlineBox),
@@ -3352,6 +3649,7 @@ fn measure_units_width(units: &[ResolvedUnit], work: &mut TextWork<'_>) -> f32 {
                 font_id,
                 style,
                 text,
+                ..
             } => work.width(font_id, style.font_size_pt, style.letter_spacing_pt, text),
             GroupedSegment::Replaced(rep) => rep.outer_width_pt(),
             GroupedSegment::InlineBox(ib) => ib.outer_width_pt,
@@ -3382,6 +3680,7 @@ fn build_shaped_line(
                 font_id,
                 style,
                 text,
+                href,
             } => {
                 text_align = style.text_align;
                 let lh = style.line_height.resolve_pt(style.font_size_pt);
@@ -3392,7 +3691,7 @@ fn build_shaped_line(
                     ascent_pt = ascent_pt.max(asc);
                     descent_pt = descent_pt.min(desc);
                 }
-                let mut run = shape_run(font_id, &style, text, fonts);
+                let mut run = shape_run(font_id, &style, text, href, fonts);
                 run.x_offset_pt = width_pt;
                 width_pt += run.width_pt;
                 runs.push(run);
@@ -3526,15 +3825,18 @@ fn group_segments(units: &[ResolvedUnit]) -> Vec<GroupedSegment> {
                     font_id: prev_fid,
                     style: prev_style,
                     text: prev_text,
+                    href: prev_href,
                 }) = segments.last_mut()
                     && *prev_fid == *font_id
                     && (prev_style.font_size_pt - u.style.font_size_pt).abs() < 1e-4
                     && prev_style.color == u.style.color
                     && prev_style.line_height == u.style.line_height
+                    && prev_style.font_style == u.style.font_style
                     && prev_style.text_decoration == u.style.text_decoration
                     && prev_style.vertical_shift == u.style.vertical_shift
                     && (prev_style.letter_spacing_pt - u.style.letter_spacing_pt).abs() < 1e-4
                     && (prev_style.opacity - u.style.opacity).abs() < 1e-4
+                    && *prev_href == u.href
                 {
                     prev_text.push_str(text);
                 } else {
@@ -3542,6 +3844,7 @@ fn group_segments(units: &[ResolvedUnit]) -> Vec<GroupedSegment> {
                         font_id: *font_id,
                         style: u.style.clone(),
                         text: text.clone(),
+                        href: u.href.clone(),
                     });
                 }
             }
@@ -3570,8 +3873,10 @@ fn shape_run(
     font_id: FontId,
     style: &ComputedStyle,
     text: String,
+    href: Option<String>,
     fonts: &FontCatalog,
 ) -> ShapedRun {
+    let synthetic_oblique = fonts.needs_synthetic_oblique(font_id, style.font_style);
     let Some(face_data) = fonts.get(font_id) else {
         return ShapedRun {
             font_id,
@@ -3584,6 +3889,8 @@ fn shape_run(
             text_decoration: style.text_decoration,
             vertical_shift: style.vertical_shift,
             opacity: style.opacity,
+            href,
+            synthetic_oblique,
         };
     };
 
@@ -3599,6 +3906,8 @@ fn shape_run(
             text_decoration: style.text_decoration,
             vertical_shift: style.vertical_shift,
             opacity: style.opacity,
+            href,
+            synthetic_oblique,
         };
     };
 
@@ -3667,5 +3976,7 @@ fn shape_run(
         text_decoration: style.text_decoration,
         vertical_shift: style.vertical_shift,
         opacity: style.opacity,
+        href,
+        synthetic_oblique,
     }
 }
