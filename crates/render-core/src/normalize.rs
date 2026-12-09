@@ -85,6 +85,25 @@ const SUPPORTED_HTML_TAGS: &[&str] = &[
     "figcaption",
     "img",
     "svg",
+    "ul",
+    "ol",
+    "li",
+    "dl",
+    "dt",
+    "dd",
+    "hr",
+    "blockquote",
+    "caption",
+    "small",
+    "sub",
+    "sup",
+    "u",
+    "s",
+    "del",
+    "mark",
+    "address",
+    "aside",
+    "nav",
     "table",
     "colgroup",
     "col",
@@ -97,33 +116,8 @@ const SUPPORTED_HTML_TAGS: &[&str] = &[
 ];
 
 const KNOWN_UNIMPLEMENTED_HTML_TAGS: &[&str] = &[
-    "caption",
-    "picture",
-    "source",
-    "script",
-    "noscript",
-    "iframe",
-    "form",
-    "input",
-    "button",
-    "select",
-    "option",
-    "textarea",
-    "label",
-    "ul",
-    "ol",
-    "li",
-    "dl",
-    "dt",
-    "dd",
-    "a",
-    "canvas",
-    "video",
-    "audio",
-    "object",
-    "embed",
-    "hr",
-    "blockquote",
+    "picture", "source", "script", "noscript", "iframe", "form", "input", "button", "select",
+    "option", "textarea", "label", "a", "canvas", "video", "audio", "object", "embed",
 ];
 
 #[derive(Default)]
@@ -736,16 +730,19 @@ fn check_attributes(
             "charset" | "http-equiv" | "content" | "name" if tag == "meta" => {}
             "rel" | "href" | "type" if tag == "link" => {}
             "src" | "alt" | "width" | "height" if tag == "img" => {}
+            "start" | "type" | "reversed" if tag == "ol" => {}
+            "value" if tag == "li" => {}
             "colspan" | "rowspan" if matches!(tag, "th" | "td") => {
-                if attr.value.trim() != "1" {
+                let parsed = attr.value.trim().parse::<usize>();
+                if !matches!(parsed, Ok(n) if (1..=1000).contains(&n)) {
                     diagnostics.push(
                         Diagnostic::new(
                             DiagnosticKind::Unsupported,
-                            "unsupported-table-span",
+                            "invalid-table-span",
                             PipelineStage::Normalization,
                             format!("<{tag} {}>", attr.name),
                             format!(
-                                "table attribute {}=\"{}\" requires M3/M4 table span support",
+                                "invalid table attribute {}=\"{}\" (expected integer 1..=1000)",
                                 attr.name, attr.value
                             ),
                         )

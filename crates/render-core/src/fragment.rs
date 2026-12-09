@@ -6,13 +6,13 @@ use crate::assets::DecodedImage;
 use crate::diagnostics::{CompatibilityMode, Diagnostic, ErrorCode, PipelineStage, RenderError};
 use crate::fonts::FontCatalog;
 use crate::layout::{
-    LayoutBlock, LayoutDocument, LayoutLine, LayoutTable, LayoutTableCell, LayoutTableRow,
-    shape_margin_box_line,
+    LayoutBlock, LayoutColumns, LayoutDocument, LayoutLine, LayoutTable, LayoutTableCell,
+    ResolvedBorders, shape_margin_box_line,
 };
 use crate::options::RenderLimits;
 use crate::styles::{
-    BorderCollapse, BreakValue, Color, PageMarginBoxStyle, PageMarginContentPart, TextAlign,
-    VerticalAlign,
+    BorderCollapse, BorderStyle, BreakValue, Color, PageMarginBoxStyle, PageMarginContentPart,
+    TextAlign, VerticalAlign,
 };
 use crate::svg::SvgPicture;
 
@@ -24,6 +24,8 @@ pub struct PositionedRect {
     pub width_pt: f32,
     pub height_pt: f32,
     pub color: Color,
+    pub border_radius_pt: f32,
+    pub opacity: f32,
 }
 
 /// A stroked border segment on a page (coordinates relative to page top-left).
@@ -34,7 +36,9 @@ pub struct PositionedStroke {
     pub x2_pt: f32,
     pub y2_top_pt: f32,
     pub width_pt: f32,
+    pub style: BorderStyle,
     pub color: Color,
+    pub opacity: f32,
 }
 
 /// A single positioned line fragment on a page (coordinates relative to page top-left).
@@ -217,6 +221,19 @@ pub fn paginate_document(
                 &mut cur_y,
                 &mut glyphs_remaining,
             )?;
+        } else if let Some(cols) = &block.columns {
+            paginate_columns(
+                block,
+                cols,
+                x_left,
+                content_top,
+                content_bottom_limit,
+                layout,
+                limits,
+                diagnostics,
+                &mut pages,
+                &mut cur_y,
+            )?;
         } else {
             paginate_block(
                 block,
@@ -264,7 +281,26 @@ fn adjoining_margin(after: f32, before: f32) -> f32 {
 
 fn block_height(block: &LayoutBlock) -> f32 {
     if let Some(table) = &block.table {
-        return table.rows.iter().map(|row| row.height_pt).sum();
+        let rows_h: f32 = table.rows.iter().map(|row| row.height_pt).sum();
+        let v_spacing = if table.border_collapse == BorderCollapse::Separate {
+            table.border_spacing_pt * ((table.rows.len() + 1) as f32)
+        } else {
+            0.0
+        };
+        return rows_h + v_spacing;
+    }
+    if let Some(cols) = &block.columns {
+        let total_inner: f32 = cols.blocks.iter().map(block_height).sum();
+        let approx_h = if cols.column_count > 1 {
+            total_inner / (cols.column_count as f32)
+        } else {
+            total_inner
+        };
+        return block.borders.top.width_pt
+            + block.padding_top_pt
+            + approx_h
+            + block.padding_bottom_pt
+            + block.borders.bottom.width_pt;
     }
     let lines: f32 = block.lines.iter().map(|line| line.line_height_pt).sum();
     block.box_height_pt.unwrap_or(0.0).max(
@@ -278,13 +314,25 @@ fn block_height(block: &LayoutBlock) -> f32 {
 
 fn minimum_block_start(block: &LayoutBlock, full_height: f32, capacity: f32) -> f32 {
     if block.table.is_some()
+        || block.columns.is_some()
         || (block.break_inside == BreakValue::Avoid && full_height <= capacity + 1e-4)
     {
         return full_height;
     }
-    block.lines.first().map_or(full_height, |line| {
-        block.borders.top.width_pt + block.padding_top_pt + line.line_height_pt
-    })
+    if block.lines.is_empty() {
+        return full_height;
+    }
+    let min_lines = block.orphans.max(1).min(block.lines.len());
+    let orphan_h: f32 = block.lines[..min_lines]
+        .iter()
+        .map(|line| line.line_height_pt)
+        .sum();
+    let start_h = block.borders.top.width_pt + block.padding_top_pt + orphan_h;
+    if start_h <= capacity + 1e-4 {
+        start_h
+    } else {
+        block.borders.top.width_pt + block.padding_top_pt + block.lines[0].line_height_pt
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -311,12 +359,14 @@ fn paginate_block(
             .sum::<f32>())
     .max(0.0);
     let mut first = true;
+    let mut marker_emitted = false;
     let text_x = x + block.borders.left.width_pt + block.padding_left_pt;
+    let capacity = bottom - top;
 
     if block
         .lines
         .iter()
-        .any(|line| line.line_height_pt > bottom - top + 1e-4)
+        .any(|line| line.line_height_pt > capacity + 1e-4)
     {
         return Err(RenderError::new(
             ErrorCode::UnsupportedFeature,
@@ -327,19 +377,119 @@ fn paginate_block(
     }
 
     loop {
+        let page_occupied = *y > top + 1e-4 || page_has_content(pages.last().unwrap());
+        // Apply CSS `orphans` / `widows` when splitting text lines across pages.
+        if !block.lines.is_empty() && next < block.lines.len() && prefix <= capacity + 1e-4 {
+            let remaining_lines = block.lines.len() - next;
+            let avail_for_lines = (bottom - *y - prefix).max(0.0);
+            let mut fit_count = 0usize;
+            let mut acc_h = 0.0f32;
+            while fit_count < remaining_lines {
+                let lh = block.lines[next + fit_count].line_height_pt;
+                if acc_h + lh <= avail_for_lines + 1e-4 {
+                    acc_h += lh;
+                    fit_count += 1;
+                } else {
+                    break;
+                }
+            }
+
+            if next == 0 && page_occupied {
+                let req_orphans = block.orphans.max(1).min(block.lines.len());
+                if fit_count < req_orphans {
+                    let orphan_h: f32 = block.lines[..req_orphans]
+                        .iter()
+                        .map(|l| l.line_height_pt)
+                        .sum();
+                    if prefix + orphan_h <= capacity + 1e-4 {
+                        push_new_page(pages, layout, limits, diagnostics)?;
+                        *y = top;
+                        continue;
+                    }
+                }
+            }
+            if fit_count < remaining_lines {
+                let req_widows = block.widows.max(1);
+                let after = remaining_lines - fit_count;
+                if after < req_widows && fit_count > 0 {
+                    let reduced = remaining_lines.saturating_sub(req_widows);
+                    let min_here = if next == 0 {
+                        block.orphans.max(1).min(block.lines.len())
+                    } else {
+                        1
+                    };
+                    if reduced < min_here && page_occupied {
+                        // Whole remaining paragraph/head doesn't fit with orphans+widows: push to next page.
+                        let rem_h: f32 = block.lines[next..].iter().map(|l| l.line_height_pt).sum();
+                        if prefix + rem_h <= capacity + 1e-4 {
+                            push_new_page(pages, layout, limits, diagnostics)?;
+                            *y = top;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+
         let start = *y;
         let prefix_here = prefix.min((bottom - *y).max(0.0));
         *y += prefix_here;
         prefix -= prefix_here;
-        let page = pages.last_mut().unwrap();
 
-        while let Some(line) = block.lines.get(next) {
-            if prefix > 0.0 || *y + line.line_height_pt > bottom + 1e-4 {
-                break;
+        // Compute how many lines we are allowed to emit on this fragment considering widows.
+        let allowed_end = if prefix > 0.0 || next >= block.lines.len() {
+            next
+        } else {
+            let remaining_lines = block.lines.len() - next;
+            let mut fit_count = 0usize;
+            let mut acc_h = 0.0f32;
+            while fit_count < remaining_lines {
+                let lh = block.lines[next + fit_count].line_height_pt;
+                if *y + acc_h + lh <= bottom + 1e-4 {
+                    acc_h += lh;
+                    fit_count += 1;
+                } else {
+                    break;
+                }
+            }
+            let req_widows = block.widows.max(1);
+            if fit_count < remaining_lines && (remaining_lines - fit_count) < req_widows {
+                let reduced = remaining_lines.saturating_sub(req_widows);
+                let min_here = if next == 0 {
+                    block.orphans.max(1).min(block.lines.len())
+                } else {
+                    1
+                };
+                if reduced >= min_here {
+                    next + reduced
+                } else {
+                    next + fit_count
+                }
+            } else {
+                next + fit_count
+            }
+        };
+
+        let page = pages.last_mut().unwrap();
+        while next < allowed_end {
+            let line = &block.lines[next];
+            if !marker_emitted && let Some(marker) = &block.list_marker {
+                let marker_x = (text_x - marker.width_pt - 5.0).max(0.0);
+                emit_line_to_page(page, marker_x, *y, marker.width_pt, marker);
+                marker_emitted = true;
             }
             emit_line_to_page(page, text_x, *y, block.available_width_pt, line);
             *y += line.line_height_pt;
             next += 1;
+        }
+        if !marker_emitted
+            && block.lines.is_empty()
+            && prefix <= 0.0
+            && let Some(marker) = &block.list_marker
+        {
+            let marker_x = (text_x - marker.width_pt - 5.0).max(0.0);
+            emit_line_to_page(page, marker_x, *y, marker.width_pt, marker);
+            marker_emitted = true;
         }
         if next == block.lines.len() && prefix <= 0.0 {
             let suffix_here = suffix.min((bottom - *y).max(0.0));
@@ -357,6 +507,8 @@ fn paginate_block(
                     width_pt: block.box_width_pt,
                     height_pt: height,
                     color,
+                    border_radius_pt: block.border_radius_pt,
+                    opacity: block.opacity,
                 });
             }
             let mut borders = block.borders;
@@ -377,6 +529,7 @@ fn paginate_block(
                 block.box_width_pt,
                 height,
                 borders,
+                block.opacity,
             );
             first = false;
         }
@@ -407,7 +560,9 @@ fn emit_replaced_chrome(
     border_box_width_pt: f32,
     border_box_height_pt: f32,
     background_color: Option<Color>,
-    borders: crate::layout::ResolvedBorders,
+    borders: ResolvedBorders,
+    border_radius_pt: f32,
+    opacity: f32,
 ) {
     let border_x = x_pt + align_offset + border_box_x_offset_pt;
     let border_y = y_top_pt + border_box_y_offset_pt;
@@ -421,6 +576,8 @@ fn emit_replaced_chrome(
             width_pt: border_box_width_pt,
             height_pt: border_box_height_pt,
             color: bg,
+            border_radius_pt,
+            opacity,
         });
     }
     emit_box_border_strokes(
@@ -430,7 +587,90 @@ fn emit_replaced_chrome(
         border_box_width_pt,
         border_box_height_pt,
         borders,
+        opacity,
     );
+}
+
+fn emit_block_non_paginating(
+    page: &mut PageFragment,
+    block: &LayoutBlock,
+    x: f32,
+    y_top: f32,
+) -> f32 {
+    if let Some(table) = &block.table {
+        let mut cy = y_top;
+        let _ = emit_table_non_paginating(table, x, &mut cy, page);
+        return cy - y_top;
+    }
+    let bh = block_height(block);
+    if bh > 0.0 {
+        if let Some(color) = block.background_color {
+            page.fills.push(PositionedRect {
+                x_pt: x,
+                y_top_pt: y_top,
+                width_pt: block.box_width_pt,
+                height_pt: bh,
+                color,
+                border_radius_pt: block.border_radius_pt,
+                opacity: block.opacity,
+            });
+        }
+        emit_box_border_strokes(
+            &mut page.strokes,
+            x,
+            y_top,
+            block.box_width_pt,
+            bh,
+            block.borders,
+            block.opacity,
+        );
+    }
+    let text_x = x + block.borders.left.width_pt + block.padding_left_pt;
+    let mut ly = y_top + block.borders.top.width_pt + block.padding_top_pt;
+    for (idx, line) in block.lines.iter().enumerate() {
+        if idx == 0
+            && let Some(marker) = &block.list_marker
+        {
+            let marker_x = (text_x - marker.width_pt - 5.0).max(0.0);
+            emit_line_to_page(page, marker_x, ly, marker.width_pt, marker);
+        }
+        emit_line_to_page(page, text_x, ly, block.available_width_pt, line);
+        ly += line.line_height_pt;
+    }
+    bh
+}
+
+fn emit_table_non_paginating(
+    table: &LayoutTable,
+    x_left: f32,
+    cur_y: &mut f32,
+    page: &mut PageFragment,
+) -> f32 {
+    let start_y = *cur_y;
+    let (col_left, col_right) = compute_table_col_bounds(table, x_left);
+    let mut previous = None;
+    if table.border_collapse == BorderCollapse::Separate && table.border_spacing_pt > 0.0 {
+        *cur_y += table.border_spacing_pt;
+    }
+    for (index, row) in table.rows.iter().enumerate() {
+        emit_whole_row(table, index, &col_left, &col_right, *cur_y, previous, page);
+        *cur_y += row.height_pt;
+        if table.border_collapse == BorderCollapse::Separate && table.border_spacing_pt > 0.0 {
+            *cur_y += table.border_spacing_pt;
+        }
+        previous = Some(index);
+    }
+    if let Some(last) = previous {
+        emit_horizontal_edge(
+            table,
+            &col_left,
+            &col_right,
+            last + 1,
+            *cur_y,
+            &mut page.strokes,
+        );
+    }
+    *cur_y - start_y
 }
 
 fn emit_line_to_page(
@@ -441,7 +681,7 @@ fn emit_line_to_page(
     line: &LayoutLine,
 ) {
     let align_offset = match line.text_align {
-        TextAlign::Left => 0.0,
+        TextAlign::Left | TextAlign::Justify => 0.0,
         TextAlign::Center => ((available_width_pt - line.width_pt) * 0.5).max(0.0),
         TextAlign::Right => (available_width_pt - line.width_pt).max(0.0),
     };
@@ -457,6 +697,8 @@ fn emit_line_to_page(
             img.border_box_height_pt,
             img.background_color,
             img.borders,
+            img.border_radius_pt,
+            img.opacity,
         );
         page.images.push(PositionedImage {
             x_pt: x_pt + align_offset + img.x_offset_pt,
@@ -478,6 +720,8 @@ fn emit_line_to_page(
             svg.border_box_height_pt,
             svg.background_color,
             svg.borders,
+            svg.border_radius_pt,
+            svg.opacity,
         );
         page.svgs.push(PositionedSvg {
             x_pt: x_pt + align_offset + svg.x_offset_pt,
@@ -486,6 +730,46 @@ fn emit_line_to_page(
             height_pt: svg.height_pt,
             picture: svg.picture.clone(),
         });
+    }
+    for ibp in &line.inline_boxes {
+        let ib = &ibp.inline_box;
+        let bx = x_pt + align_offset + ibp.x_offset_pt + ib.margin_left_pt;
+        let by = y_top_pt + ibp.y_offset_pt + ib.margin_top_pt;
+        if let Some(bg) = ib.background_color
+            && ib.border_box_width_pt > 0.0
+            && ib.border_box_height_pt > 0.0
+        {
+            page.fills.push(PositionedRect {
+                x_pt: bx,
+                y_top_pt: by,
+                width_pt: ib.border_box_width_pt,
+                height_pt: ib.border_box_height_pt,
+                color: bg,
+                border_radius_pt: ib.border_radius_pt,
+                opacity: ib.opacity,
+            });
+        }
+        emit_box_border_strokes(
+            &mut page.strokes,
+            bx,
+            by,
+            ib.border_box_width_pt,
+            ib.border_box_height_pt,
+            ib.borders,
+            ib.opacity,
+        );
+        let inner_x = bx + ib.borders.left.width_pt + ib.padding_left_pt;
+        let mut inner_y = by + ib.borders.top.width_pt + ib.padding_top_pt;
+        for (idx, sub) in ib.blocks.iter().enumerate() {
+            if idx > 0 {
+                let prev = &ib.blocks[idx - 1];
+                inner_y += adjoining_margin(prev.margin_bottom_pt, sub.margin_top_pt);
+            } else {
+                inner_y += sub.margin_top_pt;
+            }
+            let h = emit_block_non_paginating(page, sub, inner_x, inner_y);
+            inner_y += h;
+        }
     }
     page.lines.push(PositionedLine {
         x_pt,
@@ -528,7 +812,8 @@ fn emit_box_border_strokes(
     y_top: f32,
     width: f32,
     height: f32,
-    borders: crate::layout::ResolvedBorders,
+    borders: ResolvedBorders,
+    opacity: f32,
 ) {
     if borders.top.width_pt > 0.0 {
         let half = borders.top.width_pt * 0.5;
@@ -538,7 +823,9 @@ fn emit_box_border_strokes(
             x2_pt: x + width,
             y2_top_pt: y_top + half,
             width_pt: borders.top.width_pt,
+            style: borders.top.style,
             color: borders.top.color,
+            opacity,
         });
     }
     if borders.bottom.width_pt > 0.0 {
@@ -549,7 +836,9 @@ fn emit_box_border_strokes(
             x2_pt: x + width,
             y2_top_pt: y_top + height - half,
             width_pt: borders.bottom.width_pt,
+            style: borders.bottom.style,
             color: borders.bottom.color,
+            opacity,
         });
     }
     if borders.left.width_pt > 0.0 {
@@ -560,7 +849,9 @@ fn emit_box_border_strokes(
             x2_pt: x + half,
             y2_top_pt: y_top + height,
             width_pt: borders.left.width_pt,
+            style: borders.left.style,
             color: borders.left.color,
+            opacity,
         });
     }
     if borders.right.width_pt > 0.0 {
@@ -571,9 +862,392 @@ fn emit_box_border_strokes(
             x2_pt: x + width - half,
             y2_top_pt: y_top + height,
             width_pt: borders.right.width_pt,
+            style: borders.right.style,
             color: borders.right.color,
+            opacity,
         });
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paginate_columns(
+    block: &LayoutBlock,
+    cols: &LayoutColumns,
+    x_left: f32,
+    content_top: f32,
+    content_bottom_limit: f32,
+    layout: &LayoutDocument,
+    limits: &RenderLimits,
+    diagnostics: &[Diagnostic],
+    pages: &mut Vec<PageFragment>,
+    cur_y: &mut f32,
+) -> Result<(), RenderError> {
+    if cols.blocks.is_empty() {
+        let bh = block.borders.top.width_pt
+            + block.padding_top_pt
+            + block.padding_bottom_pt
+            + block.borders.bottom.width_pt;
+        if bh > 0.0 {
+            let page = pages.last_mut().unwrap();
+            if let Some(color) = block.background_color {
+                page.fills.push(PositionedRect {
+                    x_pt: x_left,
+                    y_top_pt: *cur_y,
+                    width_pt: block.box_width_pt,
+                    height_pt: bh,
+                    color,
+                    border_radius_pt: block.border_radius_pt,
+                    opacity: block.opacity,
+                });
+            }
+            emit_box_border_strokes(
+                &mut page.strokes,
+                x_left,
+                *cur_y,
+                block.box_width_pt,
+                bh,
+                block.borders,
+                block.opacity,
+            );
+            *cur_y += bh;
+        }
+        return Ok(());
+    }
+
+    let inner_x = x_left + block.borders.left.width_pt + block.padding_left_pt;
+    let mut prefix = block.borders.top.width_pt + block.padding_top_pt;
+    let suffix = block.padding_bottom_pt + block.borders.bottom.width_pt;
+    let mut cursor = (0usize, 0usize);
+    let mut first_fragment = true;
+
+    loop {
+        let start_y = *cur_y;
+        let prefix_here = if prefix > 0.0 {
+            let p = prefix.min((content_bottom_limit - *cur_y).max(0.0));
+            *cur_y += p;
+            prefix -= p;
+            p
+        } else {
+            0.0
+        };
+        let avail_h = (content_bottom_limit - *cur_y).max(1.0);
+
+        // Check whether all remaining column items fit on this page; if so, balance columns.
+        let (dry_end, _, full_max_h) =
+            pack_columns_step(cols, cursor, avail_h, inner_x, *cur_y, None);
+        let target_h = if dry_end.0 >= cols.blocks.len() {
+            let mut lo = 1.0f32;
+            let mut hi = full_max_h.max(1.0);
+            for _ in 0..18 {
+                let mid = (lo + hi) * 0.5;
+                let (test_end, _, _) = pack_columns_step(cols, cursor, mid, inner_x, *cur_y, None);
+                if test_end.0 >= cols.blocks.len() {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            hi
+        } else {
+            avail_h
+        };
+
+        let page = pages.last_mut().unwrap();
+        let (next_cursor, cols_used, actual_h) =
+            pack_columns_step(cols, cursor, target_h, inner_x, *cur_y, Some(page));
+        cursor = next_cursor;
+        *cur_y += actual_h;
+
+        if cols_used > 1 && cols.column_rule.width_pt > 0.0 && actual_h > 0.0 {
+            for c in 0..(cols_used - 1) {
+                let rx = inner_x
+                    + ((c + 1) as f32) * cols.column_width_pt
+                    + (c as f32) * cols.column_gap_pt
+                    + cols.column_gap_pt * 0.5;
+                page.strokes.push(PositionedStroke {
+                    x1_pt: rx,
+                    y1_top_pt: start_y + prefix_here,
+                    x2_pt: rx,
+                    y2_top_pt: start_y + prefix_here + actual_h,
+                    width_pt: cols.column_rule.width_pt,
+                    style: cols.column_rule.style,
+                    color: cols.column_rule.color,
+                    opacity: block.opacity,
+                });
+            }
+        }
+
+        let finished = cursor.0 >= cols.blocks.len() && prefix <= 0.0;
+        let suffix_here = if finished {
+            let s = suffix.min((content_bottom_limit - *cur_y).max(0.0));
+            *cur_y += s;
+            s
+        } else {
+            0.0
+        };
+        let frag_h = *cur_y - start_y;
+        if frag_h > 0.0 {
+            if let Some(color) = block.background_color {
+                page.fills.push(PositionedRect {
+                    x_pt: x_left,
+                    y_top_pt: start_y,
+                    width_pt: block.box_width_pt,
+                    height_pt: frag_h,
+                    color,
+                    border_radius_pt: block.border_radius_pt,
+                    opacity: block.opacity,
+                });
+            }
+            let mut borders = block.borders;
+            borders.top.width_pt = if first_fragment {
+                borders.top.width_pt.min(frag_h)
+            } else {
+                0.0
+            };
+            borders.bottom.width_pt = if finished && suffix_here >= suffix - 1e-4 {
+                borders.bottom.width_pt.min(frag_h)
+            } else {
+                0.0
+            };
+            emit_box_border_strokes(
+                &mut page.strokes,
+                x_left,
+                start_y,
+                block.box_width_pt,
+                frag_h,
+                borders,
+                block.opacity,
+            );
+            first_fragment = false;
+        }
+
+        if finished {
+            return Ok(());
+        }
+        push_new_page(pages, layout, limits, diagnostics)?;
+        *cur_y = content_top;
+    }
+}
+
+fn pack_columns_step(
+    cols: &LayoutColumns,
+    mut cursor: (usize, usize),
+    col_height_limit: f32,
+    inner_x: f32,
+    y_top: f32,
+    mut page_out: Option<&mut PageFragment>,
+) -> ((usize, usize), usize, f32) {
+    let mut max_col_h = 0.0f32;
+    let mut cols_used = 0usize;
+
+    for col_idx in 0..cols.column_count {
+        if cursor.0 >= cols.blocks.len() {
+            break;
+        }
+        cols_used = col_idx + 1;
+        let col_x = inner_x + (col_idx as f32) * (cols.column_width_pt + cols.column_gap_pt);
+        let mut cy = 0.0f32;
+        let mut prev_mb = 0.0f32;
+        let mut first_in_col = true;
+
+        while cursor.0 < cols.blocks.len() {
+            let (b_idx, l_idx) = cursor;
+            let b = &cols.blocks[b_idx];
+            if l_idx == 0 && !first_in_col && b.break_before == BreakValue::Page {
+                break;
+            }
+            if b.lines.is_empty() || b.table.is_some() {
+                let bh = block_height(b);
+                let gap = if first_in_col {
+                    0.0
+                } else {
+                    adjoining_margin(prev_mb, b.margin_top_pt)
+                };
+                if !first_in_col && cy + gap + bh > col_height_limit + 1e-4 {
+                    break;
+                }
+                if let Some(page) = page_out.as_deref_mut() {
+                    emit_block_non_paginating(page, b, col_x, y_top + cy + gap);
+                }
+                cy += gap + bh;
+                prev_mb = b.margin_bottom_pt;
+                first_in_col = false;
+                cursor = (b_idx + 1, 0);
+                if b.break_after == BreakValue::Page {
+                    break;
+                }
+                continue;
+            }
+
+            let gap = if l_idx == 0 && !first_in_col {
+                adjoining_margin(prev_mb, b.margin_top_pt)
+            } else {
+                0.0
+            };
+            let top_pad = if l_idx == 0 {
+                b.borders.top.width_pt + b.padding_top_pt
+            } else {
+                0.0
+            };
+
+            if l_idx == 0
+                && !first_in_col
+                && b.break_inside == BreakValue::Avoid
+                && cy + gap + block_height(b) > col_height_limit + 1e-4
+            {
+                break;
+            }
+            if l_idx == 0
+                && !first_in_col
+                && b.break_after == BreakValue::Avoid
+                && let Some(next_b) = cols.blocks.get(b_idx + 1)
+            {
+                let next_start =
+                    minimum_block_start(next_b, block_height(next_b), col_height_limit);
+                let pair_h = block_height(b)
+                    + adjoining_margin(b.margin_bottom_pt, next_b.margin_top_pt)
+                    + next_start;
+                if pair_h <= col_height_limit + 1e-4 && cy + gap + pair_h > col_height_limit + 1e-4
+                {
+                    break;
+                }
+            }
+
+            let rem_lines = b.lines.len() - l_idx;
+            let avail_for_lines = (col_height_limit - cy - gap - top_pad).max(0.0);
+            let mut fit = 0usize;
+            let mut acc_h = 0.0f32;
+            while fit < rem_lines {
+                let lh = b.lines[l_idx + fit].line_height_pt;
+                if acc_h + lh <= avail_for_lines + 1e-4 {
+                    acc_h += lh;
+                    fit += 1;
+                } else {
+                    break;
+                }
+            }
+            if fit == 0 {
+                if first_in_col {
+                    fit = 1;
+                    acc_h = b.lines[l_idx].line_height_pt;
+                } else {
+                    break;
+                }
+            } else if l_idx == 0 && !first_in_col && fit < b.orphans.min(b.lines.len()) {
+                let orphan_h: f32 = b.lines[..b.orphans.min(b.lines.len())]
+                    .iter()
+                    .map(|l| l.line_height_pt)
+                    .sum();
+                if top_pad + orphan_h <= col_height_limit + 1e-4 {
+                    break;
+                }
+            } else if fit < rem_lines && (rem_lines - fit) < b.widows.max(1) {
+                let reduced = rem_lines.saturating_sub(b.widows.max(1));
+                let min_here = if l_idx == 0 {
+                    b.orphans.max(1).min(b.lines.len())
+                } else {
+                    1
+                };
+                if reduced >= min_here {
+                    fit = reduced;
+                    acc_h = b.lines[l_idx..(l_idx + fit)]
+                        .iter()
+                        .map(|l| l.line_height_pt)
+                        .sum();
+                } else if !first_in_col {
+                    let full_rem: f32 = b.lines[l_idx..].iter().map(|l| l.line_height_pt).sum();
+                    if top_pad + full_rem <= col_height_limit + 1e-4 {
+                        break;
+                    }
+                }
+            }
+
+            let finished_block = l_idx + fit >= b.lines.len();
+            let bottom_pad = if finished_block {
+                b.padding_bottom_pt + b.borders.bottom.width_pt
+            } else {
+                0.0
+            };
+            let frag_h = top_pad + acc_h + bottom_pad;
+            if let Some(page) = page_out.as_deref_mut() {
+                let fx = col_x;
+                let fy = y_top + cy + gap;
+                if let Some(bg) = b.background_color {
+                    page.fills.push(PositionedRect {
+                        x_pt: fx,
+                        y_top_pt: fy,
+                        width_pt: b.box_width_pt,
+                        height_pt: frag_h,
+                        color: bg,
+                        border_radius_pt: b.border_radius_pt,
+                        opacity: b.opacity,
+                    });
+                }
+                let mut borders = b.borders;
+                if l_idx > 0 {
+                    borders.top.width_pt = 0.0;
+                }
+                if !finished_block {
+                    borders.bottom.width_pt = 0.0;
+                }
+                emit_box_border_strokes(
+                    &mut page.strokes,
+                    fx,
+                    fy,
+                    b.box_width_pt,
+                    frag_h,
+                    borders,
+                    b.opacity,
+                );
+                let text_x = fx + b.borders.left.width_pt + b.padding_left_pt;
+                let mut ly = fy + top_pad;
+                for li in l_idx..(l_idx + fit) {
+                    if li == 0
+                        && let Some(marker) = &b.list_marker
+                    {
+                        let mx = (text_x - marker.width_pt - 5.0).max(0.0);
+                        emit_line_to_page(page, mx, ly, marker.width_pt, marker);
+                    }
+                    emit_line_to_page(page, text_x, ly, b.available_width_pt, &b.lines[li]);
+                    ly += b.lines[li].line_height_pt;
+                }
+            }
+
+            cy += gap + frag_h;
+            first_in_col = false;
+            if finished_block {
+                prev_mb = b.margin_bottom_pt;
+                cursor = (b_idx + 1, 0);
+                if b.break_after == BreakValue::Page {
+                    break;
+                }
+            } else {
+                cursor = (b_idx, l_idx + fit);
+                break;
+            }
+        }
+        max_col_h = max_col_h.max(cy);
+    }
+
+    (cursor, cols_used, max_col_h)
+}
+
+fn compute_table_col_bounds(table: &LayoutTable, x_left: f32) -> (Vec<f32>, Vec<f32>) {
+    let spacing = if table.border_collapse == BorderCollapse::Separate {
+        table.border_spacing_pt.max(0.0)
+    } else {
+        0.0
+    };
+    let mut left = Vec::with_capacity(table.col_widths_pt.len());
+    let mut right = Vec::with_capacity(table.col_widths_pt.len());
+    let mut cx = x_left + spacing;
+    for w in &table.col_widths_pt {
+        left.push(cx);
+        cx += *w;
+        right.push(cx);
+        cx += spacing;
+    }
+    (left, right)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -593,19 +1267,19 @@ fn paginate_table(
         return Ok(());
     }
 
-    let mut col_x = Vec::with_capacity(table.col_widths_pt.len() + 1);
-    let mut cx = x_left;
-    col_x.push(cx);
-    for w in &table.col_widths_pt {
-        cx += *w;
-        col_x.push(cx);
-    }
+    let (col_left, col_right) = compute_table_col_bounds(table, x_left);
+    let spacing = if table.border_collapse == BorderCollapse::Separate {
+        table.border_spacing_pt.max(0.0)
+    } else {
+        0.0
+    };
 
     let header_count = table.rows.iter().take_while(|row| row.is_header).count();
     let header_height: f32 = table.rows[..header_count]
         .iter()
         .map(|row| row.height_pt)
-        .sum();
+        .sum::<f32>()
+        + spacing * (header_count as f32);
     let header_glyphs = table.rows[..header_count]
         .iter()
         .flat_map(|row| &row.cells)
@@ -615,7 +1289,7 @@ fn paginate_table(
         .sum();
     let page_height = content_bottom_limit - content_top;
     let mut previous = None;
-    let (first_group_end, first_group_height) = row_keep_group(&table.rows, header_count);
+    let (first_group_end, first_group_height) = row_keep_group(table, header_count);
     let first_body_capacity = (page_height - header_height).max(0.0);
     let first_body_height = if first_group_height <= first_body_capacity + 1e-4 {
         first_group_height
@@ -630,29 +1304,44 @@ fn paginate_table(
     } else {
         first_group_end
     };
-    for (index, row) in table.rows.iter().enumerate() {
+
+    if spacing > 0.0 {
+        *cur_y += spacing;
+    }
+
+    let mut index = 0usize;
+    while index < table.rows.len() {
+        let row = &table.rows[index];
+        let band_end = row_span_band_end(table, index);
+        let is_multi_row_band = band_end > index + 1;
+        let band_height: f32 = table.rows[index..band_end]
+            .iter()
+            .map(|r| r.height_pt)
+            .sum::<f32>()
+            + spacing * ((band_end - index - 1) as f32);
+
         let repeated_height = if index >= header_count {
             header_height
         } else {
             0.0
         };
         let capacity = page_height - repeated_height;
-        let oversized = row.height_pt > capacity + 1e-4;
+        let oversized = !is_multi_row_band && row.height_pt > capacity + 1e-4;
         let forced = index > header_count
             && forced_boundary(table.rows[index - 1].break_after, row.break_before);
-        let mut required = row.height_pt;
+        let mut required = band_height;
         if index >= keep_until {
-            let (end, group_height) = row_keep_group(&table.rows, index);
+            let (end, group_height) = row_keep_group(table, index);
             keep_until = end;
             if group_height <= capacity + 1e-4 {
-                required = group_height;
+                required = required.max(group_height);
             }
         }
         // Keep the initial header group and the first body row together.
         if index == 0 && header_count > 0 {
             required = header_height + first_body_height;
         }
-        if header_height > page_height + 1e-4 || (capacity <= 1e-4 && row.height_pt > 0.0) {
+        if header_height > page_height + 1e-4 || (capacity <= 1e-4 && band_height > 0.0) {
             return Err(indivisible_table_error(
                 diagnostics,
                 "table header leaves no room for body content",
@@ -666,7 +1355,8 @@ fn paginate_table(
             if let Some(last) = previous {
                 emit_horizontal_edge(
                     table,
-                    &col_x,
+                    &col_left,
+                    &col_right,
                     last + 1,
                     *cur_y,
                     &mut pages.last_mut().unwrap().strokes,
@@ -677,31 +1367,52 @@ fn paginate_table(
             {
                 push_new_page(pages, layout, limits, diagnostics)?;
             }
-            *cur_y = content_top;
+            *cur_y = content_top + spacing;
             previous = None;
             if index >= header_count {
                 reserve_fragment_glyphs(glyphs_remaining, header_glyphs, diagnostics)?;
                 previous = emit_repeated_header(
                     table,
                     header_count,
-                    &col_x,
+                    &col_left,
+                    &col_right,
+                    spacing,
                     cur_y,
                     pages.last_mut().unwrap(),
                 );
             }
         }
 
+        if is_multi_row_band {
+            emit_whole_band(
+                table,
+                index,
+                band_end,
+                &col_left,
+                &col_right,
+                spacing,
+                cur_y,
+                previous,
+                pages.last_mut().unwrap(),
+            );
+            previous = Some(band_end - 1);
+            index = band_end;
+            continue;
+        }
+
         if !oversized {
             emit_whole_row(
                 table,
                 index,
-                &col_x,
+                &col_left,
+                &col_right,
                 *cur_y,
                 previous,
                 pages.last_mut().unwrap(),
             );
-            *cur_y += row.height_pt;
+            *cur_y += row.height_pt + spacing;
             previous = Some(index);
+            index += 1;
             continue;
         }
 
@@ -734,8 +1445,6 @@ fn paginate_table(
             if height > 1e-4 {
                 let page = pages.last_mut().unwrap();
                 let first = consumed == 0.0;
-                // A line that crosses this boundary starts at the next fragment's top.
-                // Each cell advances independently so different font sizes cannot deadlock a row.
                 for state in &mut cells {
                     while let Some(line) = state.cell.lines.get(state.next_line) {
                         if state.next_y + line.line_height_pt > height + 1e-4 {
@@ -752,7 +1461,7 @@ fn paginate_table(
                         emit_cell_line(
                             state.cell,
                             line,
-                            col_x[state.cell.col_index],
+                            col_left[state.cell.col_index],
                             *cur_y + state.next_y,
                             page,
                         );
@@ -762,71 +1471,115 @@ fn paginate_table(
                     }
                 }
                 let last = remaining <= height + 1e-4;
-                emit_row_chrome(table, index, &col_x, *cur_y, height, first, last, page);
+                emit_row_chrome(
+                    table, index, &col_left, &col_right, *cur_y, height, first, last, page,
+                );
                 if first {
                     emit_horizontal_edge(
                         table,
-                        &col_x,
+                        &col_left,
+                        &col_right,
                         shared_edge(previous, index),
                         *cur_y,
                         &mut page.strokes,
                     );
                 } else if let Some(header) = previous {
-                    emit_horizontal_edge(table, &col_x, header + 1, *cur_y, &mut page.strokes);
+                    emit_horizontal_edge(
+                        table,
+                        &col_left,
+                        &col_right,
+                        header + 1,
+                        *cur_y,
+                        &mut page.strokes,
+                    );
                 }
                 *cur_y += height;
                 consumed += height;
                 remaining -= height;
                 if last {
+                    *cur_y += spacing;
                     previous = Some(index);
                     break;
                 }
             } else if let Some(last) = previous {
                 emit_horizontal_edge(
                     table,
-                    &col_x,
+                    &col_left,
+                    &col_right,
                     last + 1,
                     *cur_y,
                     &mut pages.last_mut().unwrap().strokes,
                 );
             }
             push_new_page(pages, layout, limits, diagnostics)?;
-            *cur_y = content_top;
+            *cur_y = content_top + spacing;
             reserve_fragment_glyphs(glyphs_remaining, header_glyphs, diagnostics)?;
             previous = emit_repeated_header(
                 table,
                 header_count,
-                &col_x,
+                &col_left,
+                &col_right,
+                spacing,
                 cur_y,
                 pages.last_mut().unwrap(),
             );
         }
+        index += 1;
     }
 
     if let Some(last) = previous {
         emit_horizontal_edge(
             table,
-            &col_x,
+            &col_left,
+            &col_right,
             last + 1,
-            *cur_y,
+            *cur_y - spacing,
             &mut pages.last_mut().unwrap().strokes,
         );
     }
     Ok(())
 }
 
-fn row_keep_group(rows: &[LayoutTableRow], start: usize) -> (usize, f32) {
-    let Some(first) = rows.get(start) else {
+fn row_span_band_end(table: &LayoutTable, start: usize) -> usize {
+    let mut end = start + 1;
+    let mut i = start;
+    while i < end {
+        for cell in &table.rows[i].cells {
+            if cell.rowspan > 1 {
+                end = end.max((i + cell.rowspan).min(table.rows.len()));
+            }
+        }
+        i += 1;
+    }
+    end
+}
+
+fn row_keep_group(table: &LayoutTable, start: usize) -> (usize, f32) {
+    let Some(_) = table.rows.get(start) else {
         return (start, 0.0);
     };
-    let mut end = start + 1;
-    let mut height = first.height_pt;
-    while let Some(next) = rows.get(end) {
-        if !avoided_boundary(rows[end - 1].break_after, next.break_before) {
+    let mut end = row_span_band_end(table, start);
+    let spacing = if table.border_collapse == BorderCollapse::Separate {
+        table.border_spacing_pt.max(0.0)
+    } else {
+        0.0
+    };
+    let mut height: f32 = table.rows[start..end]
+        .iter()
+        .map(|r| r.height_pt + spacing)
+        .sum();
+    while end < table.rows.len() {
+        if !avoided_boundary(
+            table.rows[end - 1].break_after,
+            table.rows[end].break_before,
+        ) {
             break;
         }
-        height += next.height_pt;
-        end += 1;
+        let next_end = row_span_band_end(table, end);
+        for r in &table.rows[end..next_end] {
+            height += r.height_pt + spacing;
+        }
+        end = next_end;
     }
     (end, height)
 }
@@ -882,40 +1635,132 @@ fn shared_edge(previous: Option<usize>, current: usize) -> usize {
 fn emit_repeated_header(
     table: &LayoutTable,
     count: usize,
-    col_x: &[f32],
+    col_left: &[f32],
+    col_right: &[f32],
+    spacing: f32,
     cur_y: &mut f32,
     page: &mut PageFragment,
 ) -> Option<usize> {
     let mut previous = None;
     for index in 0..count {
-        emit_whole_row(table, index, col_x, *cur_y, previous, page);
-        *cur_y += table.rows[index].height_pt;
+        emit_whole_row(table, index, col_left, col_right, *cur_y, previous, page);
+        *cur_y += table.rows[index].height_pt + spacing;
         previous = Some(index);
     }
     previous
 }
 
+#[allow(clippy::too_many_arguments)]
+fn emit_whole_band(
+    table: &LayoutTable,
+    band_start: usize,
+    band_end: usize,
+    col_left: &[f32],
+    col_right: &[f32],
+    spacing: f32,
+    cur_y: &mut f32,
+    previous: Option<usize>,
+    page: &mut PageFragment,
+) {
+    // 1. Emit row backgrounds for the whole band first so spanned cell backgrounds aren't occluded.
+    let mut ry = *cur_y;
+    for r in band_start..band_end {
+        let row = &table.rows[r];
+        if let Some(color) = row.background_color
+            && row.height_pt > 0.0
+        {
+            page.fills.push(PositionedRect {
+                x_pt: col_left[0] - spacing,
+                y_top_pt: ry,
+                width_pt: table.width_pt,
+                height_pt: row.height_pt,
+                color,
+                border_radius_pt: 0.0,
+                opacity: 1.0,
+            });
+        }
+        ry += row.height_pt + spacing;
+    }
+
+    // 2. Emit cell chrome, edges, and text for each row in the band.
+    let mut prev = previous;
+    for r in band_start..band_end {
+        let row = &table.rows[r];
+        emit_row_chrome_inner(
+            table,
+            r,
+            col_left,
+            col_right,
+            *cur_y,
+            row.height_pt,
+            true,
+            true,
+            false,
+            page,
+        );
+        emit_horizontal_edge(
+            table,
+            col_left,
+            col_right,
+            shared_edge(prev, r),
+            *cur_y,
+            &mut page.strokes,
+        );
+        for cell in &row.cells {
+            let cell_h = if cell.rowspan > 1 {
+                cell.spanned_height_pt
+            } else {
+                row.height_pt
+            };
+            let mut line_y = *cur_y + cell_text_top(cell, cell_h);
+            for line in &cell.lines {
+                emit_cell_line(cell, line, col_left[cell.col_index], line_y, page);
+                line_y += line.line_height_pt;
+            }
+        }
+        *cur_y += row.height_pt + spacing;
+        prev = Some(r);
+    }
+}
+
 fn emit_whole_row(
     table: &LayoutTable,
     index: usize,
-    col_x: &[f32],
+    col_left: &[f32],
+    col_right: &[f32],
     y: f32,
     previous: Option<usize>,
     page: &mut PageFragment,
 ) {
     let row = &table.rows[index];
-    emit_row_chrome(table, index, col_x, y, row.height_pt, true, true, page);
+    emit_row_chrome(
+        table,
+        index,
+        col_left,
+        col_right,
+        y,
+        row.height_pt,
+        true,
+        true,
+        page,
+    );
     emit_horizontal_edge(
         table,
-        col_x,
+        col_left,
+        col_right,
         shared_edge(previous, index),
         y,
         &mut page.strokes,
     );
     for cell in &row.cells {
-        let mut line_y = y + cell_text_top(cell, row.height_pt);
+        let cell_h = if cell.rowspan > 1 {
+            cell.spanned_height_pt
+        } else {
+            row.height_pt
+        };
+        let mut line_y = y + cell_text_top(cell, cell_h);
         for line in &cell.lines {
-            emit_cell_line(cell, line, col_x[cell.col_index], line_y, page);
+            emit_cell_line(cell, line, col_left[cell.col_index], line_y, page);
             line_y += line.line_height_pt;
         }
     }
@@ -925,35 +1770,70 @@ fn emit_whole_row(
 fn emit_row_chrome(
     table: &LayoutTable,
     index: usize,
-    col_x: &[f32],
+    col_left: &[f32],
+    col_right: &[f32],
     y: f32,
     height: f32,
     first: bool,
     last: bool,
     page: &mut PageFragment,
 ) {
+    emit_row_chrome_inner(
+        table, index, col_left, col_right, y, height, first, last, true, page,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_row_chrome_inner(
+    table: &LayoutTable,
+    index: usize,
+    col_left: &[f32],
+    col_right: &[f32],
+    y: f32,
+    height: f32,
+    first: bool,
+    last: bool,
+    emit_row_bg: bool,
+    page: &mut PageFragment,
+) {
     if height <= 0.0 {
         return;
     }
     let row = &table.rows[index];
-    if let Some(color) = row.background_color {
+    let spacing = if table.border_collapse == BorderCollapse::Separate {
+        table.border_spacing_pt.max(0.0)
+    } else {
+        0.0
+    };
+    if emit_row_bg && let Some(color) = row.background_color {
         page.fills.push(PositionedRect {
-            x_pt: col_x[0],
+            x_pt: col_left[0] - spacing,
             y_top_pt: y,
             width_pt: table.width_pt,
             height_pt: height,
             color,
+            border_radius_pt: 0.0,
+            opacity: 1.0,
         });
     }
     for cell in &row.cells {
         let col = cell.col_index;
+        let end_col = (col + cell.colspan - 1).min(col_right.len() - 1);
+        let cell_w = (col_right[end_col] - col_left[col]).max(0.0);
+        let cell_h = if cell.rowspan > 1 && first && last {
+            cell.spanned_height_pt
+        } else {
+            height
+        };
         if let Some(color) = cell.background_color {
             page.fills.push(PositionedRect {
-                x_pt: col_x[col],
+                x_pt: col_left[col],
                 y_top_pt: y,
-                width_pt: cell.col_width_pt,
-                height_pt: height,
+                width_pt: cell_w,
+                height_pt: cell_h,
                 color,
+                border_radius_pt: 0.0,
+                opacity: 1.0,
             });
         }
         if table.border_collapse == BorderCollapse::Separate {
@@ -966,24 +1846,32 @@ fn emit_row_chrome(
             }
             emit_box_border_strokes(
                 &mut page.strokes,
-                col_x[col],
+                col_left[col],
                 y,
-                cell.col_width_pt,
-                height,
+                cell_w,
+                cell_h,
                 borders,
+                1.0,
             );
         }
     }
     if table.border_collapse == BorderCollapse::Collapse {
-        for (&x, seg) in col_x.iter().zip(&table.v_borders[index]) {
+        for (c, seg) in table.v_borders[index].iter().enumerate() {
             if seg.width_pt > 0.0 {
+                let vx = if c < col_left.len() {
+                    col_left[c]
+                } else {
+                    *col_right.last().unwrap()
+                };
                 page.strokes.push(PositionedStroke {
-                    x1_pt: x,
+                    x1_pt: vx,
                     y1_top_pt: y,
-                    x2_pt: x,
+                    x2_pt: vx,
                     y2_top_pt: y + height,
                     width_pt: seg.width_pt,
+                    style: seg.style,
                     color: seg.color,
+                    opacity: 1.0,
                 });
             }
         }
@@ -992,7 +1880,8 @@ fn emit_row_chrome(
 
 fn emit_horizontal_edge(
     table: &LayoutTable,
-    col_x: &[f32],
+    col_left: &[f32],
+    col_right: &[f32],
     index: usize,
     y: f32,
     strokes: &mut Vec<PositionedStroke>,
@@ -1001,12 +1890,14 @@ fn emit_horizontal_edge(
         for (col, seg) in table.h_borders[index].iter().enumerate() {
             if seg.width_pt > 0.0 {
                 strokes.push(PositionedStroke {
-                    x1_pt: col_x[col],
+                    x1_pt: col_left[col],
                     y1_top_pt: y,
-                    x2_pt: col_x[col + 1],
+                    x2_pt: col_right[col],
                     y2_top_pt: y,
                     width_pt: seg.width_pt,
+                    style: seg.style,
                     color: seg.color,
+                    opacity: 1.0,
                 });
             }
         }
@@ -1093,7 +1984,7 @@ fn render_page_margin_boxes(
                 ));
             }
             let x = match line.text_align {
-                TextAlign::Left => 0.0,
+                TextAlign::Left | TextAlign::Justify => 0.0,
                 TextAlign::Center => horizontal_space * 0.5,
                 TextAlign::Right => horizontal_space,
             }
