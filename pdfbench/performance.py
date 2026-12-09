@@ -71,6 +71,11 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
             for path, html in cycle(documents):
                 started = time.perf_counter()
                 artifact = error = profile = None
+                events.put(("started", index, {"worker": index, "job_id": f"{index}-{job_count}",
+                    "attempt": 1, "phase": "measured", "source": str(path), "artifact": None,
+                    "error": "outcome unknown", "status": "started_unknown", "native_profile": None,
+                    "arrival_s": started - began, "start_s": started - began, "end_s": None,
+                    "queue_ms": 0.0, "service_ms": None, "pdf_bytes": 0, "renderer_restarts": None}))
                 restarts_before = render.restarts
                 try:
                     pdf, profile = render(path, html)
@@ -83,7 +88,7 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
                         Path(artifact).write_bytes(pdf)
                 events.put(("job", index, {"job_id": f"{index}-{job_count}", "attempt": 1,
                              "phase": "measured", "source": str(path),
-                             "artifact": artifact, "error": error, "native_profile": profile,
+                             "artifact": artifact, "error": error, "status": "completed" if error is None else "failed", "native_profile": profile,
                              "arrival_s": started - began, "start_s": started - began,
                              "end_s": finished - began, "queue_ms": 0.0,
                              "service_ms": (finished - started) * 1000,
@@ -164,7 +169,7 @@ def collect(events, workers, phase, count, timeout):
 def collect_closed(events, workers, count, timeout):
     """Collect observed jobs until all workers finish or the phase times out."""
     deadline = time.monotonic() + max(timeout, 0)
-    results, jobs, initialized = {}, [], {}
+    results, jobs, initialized = {}, {}, {}
     while len(results) < count:
         remaining = deadline - time.monotonic()
         try:
@@ -172,22 +177,22 @@ def collect_closed(events, workers, count, timeout):
                                     else events.get(timeout=min(remaining, .25)))
         except Empty:
             if remaining <= 0:
-                return results, jobs, initialized, True
+                return results, list(jobs.values()), initialized, "timeout"
             failed = [process for process in workers if process.exitcode is not None]
             if failed:
-                raise RuntimeError(f"Worker exited during done: {failed[0].exitcode}")
+                return results, list(jobs.values()), initialized, f"Worker exited during done: {failed[0].exitcode}"
             continue
         if kind == "error":
-            raise RuntimeError(f"Worker {index} failed:\n{payload}")
-        if kind == "job":
-            jobs.append(payload)
+            return results, list(jobs.values()), initialized, f"Worker {index} failed:\n{payload}"
+        if kind in ("started", "job"):
+            jobs[payload["job_id"]] = payload
         elif kind == "initialized" and index not in initialized:
             initialized[index] = payload
         elif kind == "done" and index not in results:
             results[index] = payload
         else:
             raise RuntimeError(f"Unexpected worker event: {kind} from {index}")
-    return results, jobs, initialized, False
+    return results, list(jobs.values()), initialized, None
 
 
 def percentile(values, quantile):
@@ -245,7 +250,7 @@ def trial(engine, paths, concurrency, options):
             baseline_cpu, warm_pss, warm_rss = 0, None, None
             began = options["cold_origin"]
             remaining = options["timeout"] - (time.perf_counter() - began)
-            results, jobs, initialized, timed_out = collect_closed(events, workers, concurrency, remaining)
+            results, jobs, initialized, failure = collect_closed(events, workers, concurrency, remaining)
             warm = {index: (ready, None) for index, ready in initialized.items()}
         else:
             warm = collect(events, workers, "ready", concurrency, options["timeout"])
@@ -254,11 +259,12 @@ def trial(engine, paths, concurrency, options):
             sampler.start()
             began = time.perf_counter()
             start.set()
-            results, jobs, initialized, timed_out = collect_closed(events, workers, concurrency, options["timeout"])
+            results, jobs, initialized, failure = collect_closed(events, workers, concurrency, options["timeout"])
+        timed_out = failure == "timeout"
         cgroup_end = read_cgroup()
         cpu, final_pss, final_rss = snapshot(workers)
         process_cpu = cpu - baseline_cpu if cpu >= baseline_cpu else None
-        elapsed = time.perf_counter() - began if timed_out else max(results.values()) - began
+        elapsed = time.perf_counter() - began if failure else max(results.values()) - began
         latencies = [job["service_ms"] / 1000 for job in jobs if job["error"] is None]
         sizes = [job["pdf_bytes"] for job in jobs if job["error"] is None]
         if cold:
@@ -275,15 +281,16 @@ def trial(engine, paths, concurrency, options):
         if failures:
             raise failures[0]
         peak_pss, peak_rss = samples[-1] if samples else (0, 0)
-        completed = not timed_out
+        completed = not failure
         return {
             "timed_out": timed_out,
-            "batch_error": "Timeout waiting for phase done; unobserved work is unknown" if timed_out else None,
-            "unobserved_workers": concurrency - len(results) if timed_out else 0,
+            "batch_error": (("Timeout waiting for phase done" if timed_out else failure) + "; unobserved work is unknown") if failure else None,
+            "unobserved_workers": concurrency - len(results) if failure else 0,
+            "unknown_outcomes": sum(job["status"] == "started_unknown" for job in jobs),
             "pdfs": len(sizes),
             "attempts": len(jobs),
             "render_failures": len(jobs) - len(sizes),
-            "observed_renderer_restarts": sum(job["renderer_restarts"] for job in jobs),
+            "observed_renderer_restarts": sum(job["renderer_restarts"] or 0 for job in jobs),
             "jobs": jobs,
             "elapsed_s": elapsed,
             "pdf_per_s": throughput,
@@ -380,6 +387,11 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
                 job_id, source, origin, arrival = task
                 started = time.perf_counter()
                 artifact = error = profile = None
+                events.put(("started", index, {"worker": index, "job_id": str(job_id), "attempt": 1,
+                    "phase": "measured", "source": source, "artifact": None, "error": "outcome unknown",
+                    "status": "started_unknown", "native_profile": None, "arrival_s": arrival,
+                    "start_s": started - origin, "end_s": None, "queue_ms": (started - origin - arrival) * 1000,
+                    "service_ms": None, "pdf_bytes": 0, "renderer_restarts": None}))
                 restarts_before = render.restarts
                 size = 0
                 try:
@@ -393,7 +405,7 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
                 finished = time.perf_counter()
                 events.put(("job", index, {"worker": index, "job_id": str(job_id), "attempt": 1,
                     "phase": "measured", "source": source, "artifact": artifact,
-                    "error": error, "native_profile": profile if error is None else None, "arrival_s": arrival, "start_s": started - origin,
+                    "error": error, "status": "completed" if error is None else "failed", "native_profile": profile if error is None else None, "arrival_s": arrival, "start_s": started - origin,
                     "end_s": finished - origin, "queue_ms": (started - origin - arrival) * 1000,
                     "service_ms": (finished - started) * 1000, "pdf_bytes": size,
                     "renderer_restarts": render.restarts - restarts_before}))
@@ -452,11 +464,12 @@ def open_trial(engine, paths, concurrency, options):
             sampler.start()
             origin = time.perf_counter()
         deadline = origin + options["timeout"]
-        jobs = []
+        jobs = {}
         next_job = 0
         done = 0
         sent_stop = False
         timed_out = False
+        failure = None
         while done < concurrency:
             now = time.perf_counter()
             if now >= deadline:
@@ -477,39 +490,58 @@ def open_trial(engine, paths, concurrency, options):
             except Empty:
                 failed = [process for process in workers if process.exitcode is not None]
                 if failed:
-                    raise RuntimeError(f"Worker exited during open load: {failed[0].exitcode}")
+                    failure = f"Worker exited during open load: {failed[0].exitcode}"
+                    break
                 continue
             if kind == "error":
-                raise RuntimeError(f"Worker {index} failed:\n{payload}")
-            if kind == "job":
-                jobs.append(payload)
+                failure = f"Worker {index} failed:\n{payload}"
+                break
+            if kind in ("started", "job"):
+                jobs[payload["job_id"]] = payload
             elif kind == "ready" and cold and index not in warm:
                 warm[index] = payload
             elif kind == "done":
                 done += 1
             else:
                 raise RuntimeError(f"Unexpected worker event: {kind} from {index}")
-        if timed_out:
+        if timed_out or failure:
             while True:
                 try:
                     kind, _, payload = events.get_nowait()
                 except Empty:
                     break
-                if kind == "job":
-                    jobs.append(payload)
-            jobs = [job for job in jobs if job["end_s"] <= options["timeout"]]
-            reported = {int(job["job_id"]) for job in jobs}
+                if kind == "started":
+                    jobs.setdefault(payload["job_id"], payload)
+                elif kind == "job":
+                    if not timed_out or payload["end_s"] <= options["timeout"]:
+                        jobs[payload["job_id"]] = payload
+                    elif payload["start_s"] <= options["timeout"]:
+                        jobs.setdefault(payload["job_id"], {
+                            "worker": payload["worker"], "job_id": payload["job_id"], "attempt": 1,
+                            "phase": "measured", "source": payload["source"], "artifact": None,
+                            "error": "outcome unknown", "status": "started_unknown", "native_profile": None,
+                            "arrival_s": payload["arrival_s"], "start_s": payload["start_s"], "end_s": None,
+                            "queue_ms": payload["queue_ms"], "service_ms": None, "pdf_bytes": 0,
+                            "renderer_restarts": None,
+                        })
+            observed_elapsed = options["timeout"] if timed_out else time.perf_counter() - origin
             for job_id, arrival in enumerate(schedule):
-                if job_id not in reported:
-                    jobs.append({"job_id": str(job_id), "attempt": 1 if job_id < next_job else 0,
+                key = str(job_id)
+                if key not in jobs:
+                    dispatched = job_id < next_job
+                    jobs[key] = {"job_id": key, "attempt": 0,
                         "phase": "measured", "source": str(paths[job_id % len(paths)]),
                         "artifact": None, "native_profile": None,
-                        "error": ("phase timeout" if job_id < next_job else
-                                  "dispatch missed deadline" if arrival <= options["timeout"] else
-                                  "not arrived before phase timeout"),
+                        "status": "queued_unobserved" if dispatched else "not_dispatched",
+                        "error": ("queued; start unobserved" if dispatched else
+                                  "dispatch missed deadline" if arrival <= observed_elapsed else
+                                  "not arrived before batch ended"),
                         "arrival_s": arrival, "start_s": None, "end_s": None,
-                        "queue_ms": None, "service_ms": None, "pdf_bytes": 0, "renderer_restarts": None})
-        elapsed = options["timeout"] if timed_out else max(job["end_s"] for job in jobs)
+                        "queue_ms": None, "service_ms": None, "pdf_bytes": 0, "renderer_restarts": None}
+            elapsed = observed_elapsed
+        else:
+            elapsed = max(job["end_s"] for job in jobs.values())
+        jobs = list(jobs.values())
         cgroup_end = read_cgroup()
         cpu, final_pss, final_rss = snapshot(workers)
         process_cpu = cpu - baseline_cpu if cpu >= baseline_cpu else None
@@ -523,7 +555,7 @@ def open_trial(engine, paths, concurrency, options):
         service = [job["service_ms"] for job in successful]
         end_to_end = [(job["end_s"] - job["arrival_s"]) * 1000 for job in successful]
         throughput = len(successful) / elapsed
-        completed = not timed_out
+        completed = not timed_out and not failure
         queue = [job["queue_ms"] for job in jobs if job["queue_ms"] is not None]
         if cold:
             first_jobs = {index: min((job for job in successful if job.get("worker") == index),
@@ -534,7 +566,9 @@ def open_trial(engine, paths, concurrency, options):
         else:
             first_pdf = [end - launches[index] for index, (end, _) in warm.items()]
             first_render = [duration for _, duration in warm.values()]
-        return {"timed_out": timed_out, "cgroup_memory": cgroup_end, "cgroup_cpu_s": cgroup_cpu_seconds(cgroup_start, cgroup_end), "pdfs": len(successful),
+        return {"timed_out": timed_out, "batch_error": (failure or "Timeout waiting for open load") if not completed else None,
+            "unknown_outcomes": sum(job["status"] == "started_unknown" for job in jobs),
+            "queued_unobserved": sum(job["status"] == "queued_unobserved" for job in jobs), "cgroup_memory": cgroup_end, "cgroup_cpu_s": cgroup_cpu_seconds(cgroup_start, cgroup_end), "pdfs": len(successful),
             "scheduled": len(jobs), "attempts": sum(job["attempt"] for job in jobs),
             "not_arrived": sum(job["arrival_s"] > elapsed for job in jobs),
             "dispatch_missed": sum(job["error"] == "dispatch missed deadline" for job in jobs),
