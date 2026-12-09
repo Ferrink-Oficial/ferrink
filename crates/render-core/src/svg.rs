@@ -307,6 +307,16 @@ impl SvgTree {
         parent_style: &ComputedStyle,
         fonts: &FontCatalog,
     ) -> Result<SvgPicture, RenderError> {
+        self.lower_with_limit(parent_style, fonts, 50_000)
+    }
+
+    /// Lowers the SVG tree with an explicit expanded-node budget (`limits.max_svg_nodes`).
+    pub fn lower_with_limit(
+        &self,
+        parent_style: &ComputedStyle,
+        fonts: &FontCatalog,
+        max_expanded_nodes: usize,
+    ) -> Result<SvgPicture, RenderError> {
         let (intr_w, intr_h) = self.intrinsic_size_pt();
         let view_box = self
             .view_box
@@ -330,6 +340,8 @@ impl SvgTree {
             view_box,
             commands: &mut commands,
             use_stack: &mut use_stack,
+            expanded_nodes: 0,
+            max_expanded_nodes,
         };
         lower_children(&self.root.children, &initial_state, &mut ctx, 0)?;
 
@@ -544,7 +556,7 @@ fn parse_svg_xml(xml: &str, limits: &RenderLimits) -> Result<SvgElement, RenderE
                 Vec::new(),
             ));
         }
-        if stack.len() >= limits.max_dom_depth {
+        if stack.len() > limits.max_dom_depth {
             return Err(RenderError::new(
                 ErrorCode::LimitExceeded,
                 PipelineStage::Normalization,
@@ -944,6 +956,8 @@ struct LowerContext<'a> {
     view_box: [f32; 4],
     commands: &'a mut Vec<SvgCommand>,
     use_stack: &'a mut HashSet<String>,
+    expanded_nodes: usize,
+    max_expanded_nodes: usize,
 }
 
 fn lower_children(
@@ -971,6 +985,18 @@ fn lower_element(
             ErrorCode::LimitExceeded,
             PipelineStage::Layout,
             "SVG rendering recursion depth exceeded",
+            Vec::new(),
+        ));
+    }
+    ctx.expanded_nodes += 1;
+    if ctx.expanded_nodes > ctx.max_expanded_nodes {
+        return Err(RenderError::new(
+            ErrorCode::LimitExceeded,
+            PipelineStage::Layout,
+            format!(
+                "SVG expanded node count exceeds max_svg_nodes ({})",
+                ctx.max_expanded_nodes
+            ),
             Vec::new(),
         ));
     }

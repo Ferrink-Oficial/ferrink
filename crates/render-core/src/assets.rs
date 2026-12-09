@@ -202,7 +202,7 @@ fn decode_base64(input: &str, max_bytes: usize) -> Result<Vec<u8>, ResourceError
         vals.push(v);
         // Check projected decoded byte count early before full allocation.
         let projected = (vals.len() / 4) * 3;
-        if projected > max_bytes + 3 {
+        if projected > max_bytes.saturating_add(3) {
             return Err(ResourceError::LimitExceeded(format!(
                 "data URI exceeds max_resource_bytes ({max_bytes})"
             )));
@@ -530,8 +530,13 @@ fn decode_png(
     );
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().map_err(|e| {
+        let code = if matches!(e, png::DecodingError::LimitsExceeded) {
+            ErrorCode::LimitExceeded
+        } else {
+            ErrorCode::InvalidInput
+        };
         RenderError::new(
-            ErrorCode::InvalidInput,
+            code,
             PipelineStage::Normalization,
             format!("invalid PNG header: {e}"),
             Vec::new(),
