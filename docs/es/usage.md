@@ -69,3 +69,16 @@ Los bindings para Python, JavaScript/TypeScript, C, Java, Go y .NET están plane
 La biblioteca Rust ofrece `Engine::render_profiled` para medir las etapas y el procesamiento de texto del documento. El argumento `measurement_cache` activa o desactiva, para comparar, la caché de anchos acotada a cada renderizado. Los renderizados normales usan la caché.
 
 El texto de los márgenes de página debe caber en el margen superior o inferior y en su espacio horizontal. El renderizador devuelve un error de fragmentación si el texto desborda ese espacio o se solapa con otra caja del mismo margen.
+
+## Worker de producción, sandbox y herramientas de publicación
+
+Para integración persistente en producción con recuperación de errores por trabajo, backpressure, cancelación y registros JSON sanitizados, use el Protocolo v2 (`--protocol v2`) o ejecute dentro del sandbox del SO (`--sandbox`):
+
+```bash
+target/release/pdf-worker --protocol v2 --native --max-in-flight 4 --log-json --metrics-file runs/metrics.json
+target/release/pdf-worker --sandbox --job-dir /tmp/job1 --require-net-ns -- target/release/pdf-worker --native
+python -m pdfbench.release generate-sbom --output runs/sbom.cdx.json
+python -m pdfbench.release rollout --binary target/release/pdf-worker --output runs/rollout-audit.json
+```
+
+Consulte [Resiliencia e Integración de Producción](resilience-production.md) para políticas de seguridad, límites y SLOs.

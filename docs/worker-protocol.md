@@ -28,3 +28,25 @@ Inicie o worker nativo com `--native --profile-protocol` para solicitar instrume
 ```json
 {"protocol":"pdfbench-profile-v1","pdf_bytes":123,"stages_ns":{"parsing":1,"normalization":2,"styles":3,"layout":4,"fragmentation":5,"drawing":6,"serialization":7},"text_ns":1,"width_requests":2,"width_cache_hits":1,"width_shapes":1}
 ```
+
+## Protocolo v2 (`--protocol v2`)
+
+O Protocolo v1 (`--protocol v1`, padrão) permanece inalterado para os consumidores atuais de benchmark. Inicie o Protocolo v2 com:
+
+```bash
+pdf-worker --protocol v2 --native [--allow-asset-dir DIR] [--max-in-flight N] [--max-request-bytes N] [--max-pdf-bytes N] [--deadline-ms N] [--log-json] [--metrics-file PATH] [--ops-store DIR]
+pdf-worker --protocol v2 [opções v2] --delegate PROGRAM [ARG ...]
+```
+
+(Ao usar `--delegate`, coloque as opções v2 antes de `--delegate`, pois `--delegate` repassa todos os argumentos seguintes ao processo filho.)
+
+1. **Requisições (linhas JSON UTF-8 em stdin):**
+   - `{"type":"hello","version":2,"client":"..."}` -> `{"type":"hello_ack","version":2,...}`
+   - `{"type":"ping","id":"..."}` -> `{"type":"pong","id":"..."}`
+   - `{"type":"render","job_id":"...","path":"/abs/file.html"}` (ou `"html_base64":"..."`, opcionais `deadline_ms`, `tenant_id`, `idempotency_key` usado quando `--ops-store DIR` está ativo, e `limits`: `max_pages`, `max_glyphs`, `max_input_bytes`, `max_pdf_bytes`, `deadline_ms`)
+   - `{"type":"cancel","job_id":"..."}`
+   - `{"type":"shutdown"}` (ou EOF limpo entre requisições drena jobs em andamento e encerra com `0`)
+2. **Respostas (linha JSON UTF-8 em stdout, seguida imediatamente por `pdf_bytes` bytes binários quando `status == "ok"`):**
+   - `status`: `"ok"`, `"error"`, `"cancelled"` ou `"rejected"` (backpressure quando `in_flight >= --max-in-flight`).
+   - Erros por job retornam `{ "code", "stage", "message", "retryable" }` estruturados sem encerrar o worker; falhas no delegado reiniciam um novo processo delegado para os jobs seguintes.
+   - Erros fatais de framing (JSON inválido, requisição acima do limite, versão não suportada) emitem `{"type":"protocol_error",...}` e encerram com erro.

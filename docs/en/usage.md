@@ -69,3 +69,16 @@ Bindings for Python, JavaScript/TypeScript, C, Java, Go and .NET are planned and
 The Rust library provides `Engine::render_profiled` for stage timings and document text metrics. Its `measurement_cache` argument enables or disables the bounded, per-render width cache for comparison. Ordinary renders use the cache.
 
 Page margin text must fit its top or bottom margin and its horizontal space. The renderer reports a fragmentation error if margin text would overflow or overlap another box in the same margin.
+
+## Production worker, sandbox, and release tools
+
+For persistent production integration with per-job error recovery, backpressure, cancellation, and sanitized JSON logging, run Protocol v2 (`--protocol v2`) or wrap execution in the OS sandbox (`--sandbox`):
+
+```bash
+target/release/pdf-worker --protocol v2 --native --max-in-flight 4 --log-json --metrics-file runs/metrics.json
+target/release/pdf-worker --sandbox --job-dir /tmp/job1 --require-net-ns -- target/release/pdf-worker --native
+python -m pdfbench.release generate-sbom --output runs/sbom.cdx.json
+python -m pdfbench.release rollout --binary target/release/pdf-worker --output runs/rollout-audit.json
+```
+
+See [Resilience and Production Integration](resilience-production.md) for security policies, limits, and SLOs.

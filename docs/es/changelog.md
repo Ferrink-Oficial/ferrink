@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Implementa los controles de resiliencia y producción de M6: `render_core::security` (`UrlSecurityPolicy`, validación de SSRF/IPs ofuscadas/redirecciones/DNS rebinding y `AuthorizedFileResolver` endurecido), cancelación cooperativa `CancelToken` y `deadline_ms`, `AssetCache` aislado por inquilino, límite de expansión `<use>` en SVG, sandbox del SO y supervisor (`pdf-worker --sandbox`), Protocolo v2 (`--protocol v2`) con backpressure, cancelación y recuperación de errores por trabajo, registros JSON sanitizados y métricas Prometheus/JSON, `JobStore` atómico e idempotente (`pdf_worker::ops`), SLOs congelados (`release/slo-policy.json`), SBOM CycloneDX, manifiesto de procedencia y ejercicio auditado de sombra/canario/rollback (`python -m pdfbench.release`, `tests/resilience_validation.py`).
 - Añade seguimiento de `--fallback-engine`/`--fallback-candidate`, contabilización `started_unknown` ante timeouts/cierres de worker, metadatos de auditoría completa (`mode`, `sampling_rule`) e indexación SHA-256 de evidencias con `python -m pdfbench archive`.
 - Añade tiempos opcionales por trabajo de las etapas nativas al protocolo del worker y al benchmark.
 - Añade cargas abiertas con semilla, auditoría de PDF con dos lectores y comparación emparejada de coste y latencia para M5.
