@@ -341,7 +341,10 @@ def main():
             render_manifest(args.engine, args.chromium, args.candidate, json.load(sys.stdin))
             return 0
         if args.command == "corpus":
-            if args.output.exists():
+            if args.output.exists() and (
+                (args.output / "manifest.json").exists()
+                or any(entry.name != "real" for entry in args.output.iterdir())
+            ):
                 raise ValueError(f"Corpus directory already exists: {args.output}")
             generate(args.output, extended=args.extended)
             print(f"Corpus: {args.output.resolve()}")
