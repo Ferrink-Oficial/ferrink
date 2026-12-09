@@ -73,7 +73,8 @@ def paired_comparison(pairs, *, seed, resamples, confidence):
             total, _ = run_cost(run)
             if run["audited"] != run["attempts"]:
                 return {"conclusive": False, "reason": "incomplete attempt audit"}
-            has_failures |= run["valid"] < run["attempts"]
+            has_failures |= bool(run.get("timed_out") or run.get("dispatch_missed")
+                                 or run["valid"] < run["attempts"])
             latency = run.get("p95_ms")
             if run["valid"]:
                 latency = _number(latency, "p95_ms", positive=True)

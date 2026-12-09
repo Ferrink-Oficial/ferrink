@@ -83,6 +83,13 @@ class ComparisonTests(unittest.TestCase):
         pairs[0]["candidate"]["audited"] = 9
         self.assertFalse(paired_comparison(pairs, seed=31, resamples=100, confidence=.95)["conclusive"])
 
+    def test_missed_dispatch_cannot_satisfy_latency_threshold(self):
+        pairs = [{"candidate": run(1), "reference": run(10)} for _ in range(3)]
+        pairs[0]["candidate"]["dispatch_missed"] = 1
+        result = paired_comparison(pairs, seed=31, resamples=100, confidence=.95)
+        self.assertFalse(result["latency_gate_eligible"])
+        self.assertFalse(result["thresholds_met"])
+
     def test_rejects_incomplete_cost_and_nonfinite_values(self):
         sample = run(1)
         del sample["costs"]["idle"]
