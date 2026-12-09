@@ -40,6 +40,8 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
         with ExitStack() as stack:
             render = benchmark_renderer(stack, engine, candidate, chromium, options)
             ready_at = time.perf_counter()
+            if options.get("temperature", "warm") == "cold":
+                events.put(("initialized", index, ready_at))
             if options.get("temperature", "warm") != "cold":
                 began = time.perf_counter()
                 render(*documents[0])
@@ -49,9 +51,7 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
                 events.put(("ready", index, (first_end, first_end - began)))
                 start.wait()
             began = options.get("cold_origin", time.perf_counter())
-            durations = []
-            sizes = []
-            jobs = []
+            job_count = 0
             for path, html in cycle(documents):
                 started = time.perf_counter()
                 artifact = error = profile = None
@@ -61,26 +61,24 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
                     error = f"{type(exc).__name__}: {exc}"
                 finished = time.perf_counter()
                 if error is None:
-                    durations.append(finished - started)
-                    sizes.append(len(pdf))
                     if directory := options.get("audit_directory"):
-                        artifact = str(Path(directory) / f"{index}-{len(jobs)}.pdf")
+                        artifact = str(Path(directory) / f"{index}-{job_count}.pdf")
                         Path(artifact).write_bytes(pdf)
-                elif engine == "candidate":
-                    # pdf-worker terminates on failure and leaves stdout closed/desynced;
-                    # respawn cleanly so subsequent jobs in a mixed batch do not cascade.
-                    stack.close()
-                    render = benchmark_renderer(stack, engine, candidate, chromium, options)
-                jobs.append({"job_id": f"{index}-{len(jobs)}", "attempt": 1,
+                events.put(("job", index, {"job_id": f"{index}-{job_count}", "attempt": 1,
                              "phase": "measured", "source": str(path),
                              "artifact": artifact, "error": error, "native_profile": profile,
                              "arrival_s": started - began, "start_s": started - began,
                              "end_s": finished - began, "queue_ms": 0.0,
-                             "service_ms": (finished - started) * 1000})
+                             "service_ms": (finished - started) * 1000,
+                             "pdf_bytes": len(pdf) if error is None else 0}))
+                job_count += 1
+                if error is not None and engine == "candidate":
+                    stack.close()
+                    render = benchmark_renderer(stack, engine, candidate, chromium, options)
                 finished = time.perf_counter()
-                if len(jobs) >= options["jobs"] and finished - began >= options["seconds"]:
+                if job_count >= options["jobs"] and finished - began >= options["seconds"]:
                     break
-            events.put(("done", index, (finished, durations, sizes, jobs, ready_at)))
+            events.put(("done", index, finished))
             release.wait()
     except Exception:
         events.put(("error", index, traceback.format_exc()))
@@ -137,6 +135,35 @@ def collect(events, workers, phase, count, timeout):
     return values
 
 
+def collect_closed(events, workers, count, timeout):
+    """Collect observed jobs until all workers finish or the phase times out."""
+    deadline = time.monotonic() + max(timeout, 0)
+    results, jobs, initialized = {}, [], {}
+    while len(results) < count:
+        remaining = deadline - time.monotonic()
+        try:
+            kind, index, payload = (events.get_nowait() if remaining <= 0
+                                    else events.get(timeout=min(remaining, .25)))
+        except Empty:
+            if remaining <= 0:
+                return results, jobs, initialized, True
+            failed = [process for process in workers if process.exitcode is not None]
+            if failed:
+                raise RuntimeError(f"Worker exited during done: {failed[0].exitcode}")
+            continue
+        if kind == "error":
+            raise RuntimeError(f"Worker {index} failed:\n{payload}")
+        if kind == "job":
+            jobs.append(payload)
+        elif kind == "initialized" and index not in initialized:
+            initialized[index] = payload
+        elif kind == "done" and index not in results:
+            results[index] = payload
+        else:
+            raise RuntimeError(f"Unexpected worker event: {kind} from {index}")
+    return results, jobs, initialized, False
+
+
 def percentile(values, quantile):
     ordered = sorted(values)
     return ordered[math.ceil(len(ordered) * quantile) - 1]
@@ -191,23 +218,22 @@ def trial(engine, paths, concurrency, options):
             baseline_cpu, warm_pss, warm_rss = 0, None, None
             began = options["cold_origin"]
             remaining = options["timeout"] - (time.perf_counter() - began)
-            results = collect(events, workers, "done", concurrency, remaining)
-            warm = {index: (result[4], None) for index, result in results.items()}
+            results, jobs, initialized, timed_out = collect_closed(events, workers, concurrency, remaining)
+            warm = {index: (ready, None) for index, ready in initialized.items()}
         else:
             warm = collect(events, workers, "ready", concurrency, options["timeout"])
             baseline_cpu, warm_pss, warm_rss = snapshot(workers)
             sampler.start()
             began = time.perf_counter()
             start.set()
-            results = collect(events, workers, "done", concurrency, options["timeout"])
+            results, jobs, initialized, timed_out = collect_closed(events, workers, concurrency, options["timeout"])
         cpu, final_pss, final_rss = snapshot(workers)
-        elapsed = max(result[0] for result in results.values()) - began
-        latencies = [latency for _, batch, _, _, _ in results.values() for latency in batch]
-        sizes = [size for _, _, batch, _, _ in results.values() for size in batch]
-        jobs = [job for result in results.values() for job in result[3]]
+        elapsed = time.perf_counter() - began if timed_out else max(results.values()) - began
+        latencies = [job["service_ms"] / 1000 for job in jobs if job["error"] is None]
+        sizes = [job["pdf_bytes"] for job in jobs if job["error"] is None]
         if cold:
-            first_jobs = {index: next((job for job in result[3] if job["error"] is None), None)
-                          for index, result in results.items()}
+            first_jobs = {index: next((job for job in jobs if job["job_id"].startswith(f"{index}-") and job["error"] is None), None)
+                          for index in range(concurrency)}
             first_pdf = [began + job["end_s"] - launches[index] for index, job in first_jobs.items() if job]
             first_render = [job["service_ms"] / 1000 for job in first_jobs.values() if job]
         else:
@@ -219,8 +245,11 @@ def trial(engine, paths, concurrency, options):
         if failures:
             raise failures[0]
         peak_pss, peak_rss = samples[-1] if samples else (0, 0)
-        completed = True
+        completed = not timed_out
         return {
+            "timed_out": timed_out,
+            "batch_error": "Timeout waiting for phase done; unobserved work is unknown" if timed_out else None,
+            "unobserved_workers": concurrency - len(results) if timed_out else 0,
             "pdfs": len(sizes),
             "attempts": len(jobs),
             "render_failures": len(jobs) - len(sizes),

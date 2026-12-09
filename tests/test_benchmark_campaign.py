@@ -49,6 +49,19 @@ class CampaignTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'omits'):
             campaign_report(manifest, ledgers)
 
+    def test_manual_flags_cannot_replace_frozen_fidelity_reports(self):
+        manifest, ledgers = fixture()
+        plan = manifest['scenarios'][0]['plan']
+        plan["cases"] = {"a": ["a.html"], "b": ["b.html"]}
+        plan["fidelity_expectations"] = [{
+            "id": "fidelity", "reference": "reference", "fixtures": {"a": "a.html", "b": "b.html"},
+            "engines": ["candidate", "reference"], "min_word_coverage": 1,
+            "options": {"strict": True, "dpi": 72, "pixel_delta": 0,
+                        "max_displacement_pt": 0, "max_pixel_fraction": 0},
+        }]
+        ledgers[0]["plan_sha256"] = hashlib.sha256(canonical_json(plan)).hexdigest()
+        self.assertEqual(campaign_report(manifest, ledgers)["aggregate"]["status"], "inconclusive")
+
     def test_instrumentation_is_diagnostic(self):
         manifest, ledgers = fixture()
         manifest['scenarios'][0]['plan']['parameters']['native_stage_timings'] = True

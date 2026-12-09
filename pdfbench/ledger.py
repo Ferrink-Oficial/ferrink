@@ -66,7 +66,7 @@ def build_ledger(results, costs, coverage):
             row["batch_error"] = "planned batch missing from results"
         elif result.get("batch_error"):
             row["batch_error"] = result["batch_error"]
-        else:
+        if result is not None and (not result.get("batch_error") or result.get("jobs") is not None):
             jobs = result.get("jobs")
             if not isinstance(jobs, list) or any(not isinstance(job, dict) for job in jobs):
                 raise ValueError(f"Missing or invalid jobs for {key}")
@@ -90,6 +90,8 @@ def build_ledger(results, costs, coverage):
                        p95_ms=result.get("p95_ms"), elapsed_s=result.get("elapsed_s"),
                        timed_out=result.get("timed_out", False),
                        dispatch_missed=result.get("dispatch_missed", 0))
+            if "unobserved_workers" in result:
+                row["unobserved_workers"] = result["unobserved_workers"]
         if key in priced:
             components = priced[key].get("costs")
             if not isinstance(components, dict) or set(components) != set(COST_COMPONENTS):

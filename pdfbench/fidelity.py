@@ -137,11 +137,21 @@ def render_manifest(engine, chromium, candidate, manifest):
             source = Path(source)
             pdf = render(source, read_html(source))
             check_pdf(pdf)
-            Path(target).write_bytes(pdf)
+            target = Path(target)
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as handle:
+                temporary = Path(handle.name)
+                try:
+                    handle.write(pdf)
+                    handle.close()
+                    temporary.replace(target)
+                finally:
+                    temporary.unlink(missing_ok=True)
 
 
 def render_isolated(command, sources, timeout):
-    with subprocess.Popen(command, stdin=subprocess.PIPE, text=True, start_new_session=True) as child:
+    with tempfile.TemporaryFile() as diagnostics, subprocess.Popen(
+        command, stdin=subprocess.PIPE, stderr=diagnostics, text=True, start_new_session=True
+    ) as child:
         try:
             child.communicate(input=json.dumps(sources), timeout=timeout)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
@@ -160,53 +170,111 @@ def render_isolated(command, sources, timeout):
                 pass
             raise
         if child.returncode:
-            raise subprocess.CalledProcessError(child.returncode, command)
+            size = diagnostics.seek(0, os.SEEK_END)
+            diagnostics.seek(max(0, size - 4096))
+            detail = diagnostics.read().decode("utf-8", errors="replace").strip()
+            raise subprocess.CalledProcessError(child.returncode, command, stderr=detail)
 
 
-def verify(fixtures, engines, options, output):
+def verify(fixtures, engines, options, output, *, evidence=None):
+    """Report every engine/fixture outcome, including isolated failures."""
+    if evidence is not None and (not isinstance(evidence, dict) or set(evidence) & {"reference", "options", "results"}):
+        raise ValueError("evidence must be a mapping without reserved report keys")
     reference_engine = options["reference"]
-    pdfs = {}
+    pdfs, render_errors = {}, {}
     for engine in engines:
         directory = output / engine
-        directory.mkdir(parents=True)
+        directory.mkdir(parents=True, exist_ok=True)
         sources = [(str(fixture.html), str(directory / f"{fixture.name}.pdf")) for fixture in fixtures]
+        # A previous run must never be mistaken for this run's output.
+        for _, target in sources:
+            Path(target).unlink(missing_ok=True)
         command = [sys.executable, "-m", "pdfbench", "_render", engine]
         if options["chromium"]:
             command += ["--chromium", options["chromium"]]
         if options["candidate"]:
             command += ["--candidate", options["candidate"]]
-        render_isolated(command, sources, options["timeout"])
+        try:
+            render_isolated(command, sources, options["timeout"])
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError):
+            # A worker may fail partway through a batch. Retry only missing
+            # outputs individually so later fixtures still receive an outcome.
+            pass
+        for fixture, source in zip(fixtures, sources):
+            target = Path(source[1])
+            if not target.is_file():
+                try:
+                    render_isolated(command, [source], options["timeout"])
+                except subprocess.TimeoutExpired:
+                    render_errors[engine, fixture.name] = "Render timeout"
+                except (subprocess.CalledProcessError, OSError) as error:
+                    detail = getattr(error, "stderr", None) or str(error)
+                    render_errors[engine, fixture.name] = f"Render error: {detail}"
+                else:
+                    if not target.is_file():
+                        render_errors[engine, fixture.name] = "Render error: output missing"
+                if (engine, fixture.name) in render_errors:
+                    target.unlink(missing_ok=True)
         pdfs[engine] = {fixture.name: directory / f"{fixture.name}.pdf" for fixture in fixtures}
 
     report = []
     failed = False
     for fixture in fixtures:
-        reference_pdf = pdfs[reference_engine][fixture.name]
-        reference = analyze(reference_pdf)
+        analyses = {}
         for engine in engines:
             pdf = pdfs[engine][fixture.name]
-            pages = reference if engine == reference_engine else analyze(pdf)
-            errors = semantic_errors(fixture, pages)
+            error = render_errors.get((engine, fixture.name))
+            if error:
+                analyses[engine] = (None, [error])
+                continue
+            try:
+                pages = analyze(pdf)
+                errors = semantic_errors(fixture, pages)
+            except Exception as error:
+                analyses[engine] = (None, [f"Analysis error: {error}"])
+            else:
+                analyses[engine] = (pages, errors)
+        reference_pdf = pdfs.get(reference_engine, {}).get(fixture.name)
+        reference = analyses.get(reference_engine, (None, []))[0]
+        for engine in engines:
+            pdf = pdfs[engine][fixture.name]
+            pages, errors = analyses[engine]
             differential = None
             if engine != reference_engine:
-                differential = compare(reference, pages, reference_pdf, pdf, options["dpi"], options["pixel_delta"])
-                if options["strict"]:
-                    if not all(differential[key] for key in (
-                        "same_page_count", "same_page_size_within_1pt", "same_text_by_page"
-                    )):
-                        errors.append("Pagination, page size or page text differs from reference")
-                    displacement = differential["word_position_displacement_p95_pt"]
-                    if displacement is not None and displacement > options["max_displacement_pt"]:
-                        errors.append("Word positions exceed tolerance")
-                    changed = differential["visual_changed_fraction_max"]
-                    if changed is not None and changed > options["max_pixel_fraction"]:
-                        errors.append("Raster difference exceeds tolerance")
-            report.append(dict(engine=engine, fixture=fixture.name, pages=len(pages),
-                               bytes=pdf.stat().st_size, errors=errors, differential=differential))
+                if reference is None:
+                    errors.append("Missing or unanalyzable reference")
+                elif pages is not None:
+                    try:
+                        differential = compare(reference, pages, reference_pdf, pdf, options["dpi"], options["pixel_delta"])
+                        if options["strict"]:
+                            if not all(differential[key] for key in (
+                                "same_page_count", "same_page_size_within_1pt", "same_text_by_page"
+                            )):
+                                errors.append("Pagination, page size or page text differs from reference")
+                            has_words = any(page.positions for page in reference + pages)
+                            coverage = differential["matched_word_positions_ratio"]
+                            displacement = differential["word_position_displacement_p95_pt"]
+                            if has_words and (coverage is None or not math.isfinite(coverage) or coverage < options.get("min_word_coverage", 1.0)):
+                                errors.append("Word position coverage is incomplete")
+                            if has_words and (displacement is None or not math.isfinite(displacement)):
+                                errors.append("Word position displacement is unavailable")
+                            elif displacement is not None and (not math.isfinite(displacement) or displacement > options["max_displacement_pt"]):
+                                errors.append("Word positions exceed tolerance")
+                            changed = differential["visual_changed_fraction_max"]
+                            if options["dpi"] and (changed is None or not math.isfinite(changed)):
+                                errors.append("Raster difference is unavailable")
+                            elif changed is not None and (not math.isfinite(changed) or changed > options["max_pixel_fraction"]):
+                                errors.append("Raster difference exceeds tolerance")
+                    except Exception as error:
+                        errors.append(f"Analysis error: {error}")
+            size = pdf.stat().st_size if pdf.is_file() else None
+            report.append(dict(engine=engine, fixture=fixture.name, pages=len(pages) if pages is not None else None,
+                               bytes=size, errors=errors, differential=differential))
             failed |= bool(errors)
-            print(f"{engine:12} {fixture.name:16} {len(pages):3} p.  {', '.join(errors) or 'OK'}", flush=True)
+            count = str(len(pages)) if pages is not None else "?"
+            print(f"{engine:12} {fixture.name:16} {count:>3} p.  {', '.join(errors) or 'OK'}", flush=True)
     (output / "fidelity.json").write_text(
-        json.dumps({"reference": reference_engine, "options": options, "results": report},
+        json.dumps({**(evidence or {}), "reference": reference_engine, "options": options, "results": report},
                    ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     return failed

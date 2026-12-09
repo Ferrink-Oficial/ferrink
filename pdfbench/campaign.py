@@ -4,6 +4,7 @@ import hashlib
 import random
 
 from .comparison import _number, _validate_settings, percentile_interval, run_cost
+from .coverage import derive_coverage
 from .ledger import batch_key
 from .plan import canonical_json
 
@@ -70,7 +71,7 @@ def campaign_report(manifest, ledgers):
             raise ValueError('scenario requires complete unique paired planned repetitions')
         entry = {'id': ident, 'class': group, 'weight': weight, 'case': case,
                  'workers': workers, 'plan_sha256': digest, 'repetitions': repeats,
-                 'status': 'inconclusive', 'reasons': []}
+                 'status': 'inconclusive', 'reasons': [], 'fidelity_evidence_bound': False}
         if parameters['native_stage_timings']:
             entry['reasons'].append('instrumented plan is diagnostic only')
         ledger = indexed.get(digest)
@@ -79,6 +80,10 @@ def campaign_report(manifest, ledgers):
             entry['reasons'].append('missing ledger')
         else:
             records, coverage = ledger.get('records'), ledger.get('coverage')
+            if 'fidelity_expectations' in plan:
+                coverage = derive_coverage(plan, ledger.get('fidelity_reports') or {},
+                                           comparison=(candidate, reference))
+                entry['fidelity_evidence_bound'] = True
             if not isinstance(records, list) or not isinstance(coverage, dict):
                 raise ValueError('ledger requires records and coverage')
             record_keys = [batch_key(row) for row in records]
@@ -141,6 +146,7 @@ def campaign_report(manifest, ledgers):
         return {'status': 'compared', 'cost_ratio': point[0], 'p95_ratio': point[1],
                 'cost_ratio_interval': intervals[0], 'p95_ratio_interval': intervals[1],
                 'latency_gate_eligible': eligible,
+                'fidelity_evidence_bound': all(entry['fidelity_evidence_bound'] for entry, _ in items),
                 'thresholds_met': eligible and intervals[0][1] <= .8 and intervals[1][1] <= 1.0}
 
     return {'manifest_sha256': hashlib.sha256(canonical_json(manifest)).hexdigest(),

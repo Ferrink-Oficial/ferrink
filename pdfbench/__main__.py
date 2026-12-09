@@ -67,6 +67,7 @@ def parse(argv=None):
     planning = run.add_mutually_exclusive_group()
     planning.add_argument("--write-plan", type=Path, help="Freeze the benchmark inputs and exit")
     planning.add_argument("--plan", type=Path, help="Require a matching frozen benchmark plan")
+    run.add_argument("--fidelity-contract", type=Path, help="JSON fidelity expectations to embed in the plan")
     run.add_argument("--native-stage-timings", action="store_true",
                      help="Decode the native worker profile protocol for each measured candidate job")
     run.add_argument("--audit", action="store_true",
@@ -95,7 +96,9 @@ def parse(argv=None):
     ledger = commands.add_parser("ledger", help="Join frozen run results with batch charges and fidelity coverage")
     ledger.add_argument("results", type=Path)
     ledger.add_argument("costs", type=Path)
-    ledger.add_argument("coverage", type=Path)
+    ledger.add_argument("coverage", type=Path, nargs="?", help="Manual coverage for diagnostic ledgers")
+    ledger.add_argument("--fidelity-report", action="append", default=[], metavar="ID=JSON",
+                        help="Strict fidelity report keyed by its frozen expectation ID")
     ledger.add_argument("--output", type=Path, required=True)
 
     campaign = commands.add_parser("campaign", help="Compare a predeclared weighted set of frozen workloads")
@@ -116,6 +119,8 @@ def parse(argv=None):
     fidelity.add_argument("--reference", default="weasyprint", choices=("weasyprint", "chromium", "candidate"))
     fidelity.add_argument("--dpi", type=int, default=72, help="Raster DPI. Use zero to skip rasters.")
     fidelity.add_argument("--pixel-delta", type=int, default=24, help="Maximum channel delta ignored (0–255)")
+    fidelity.add_argument("--evidence", action="store_true", help="Record corpus and engine fingerprints")
+    fidelity.add_argument("--min-word-coverage", type=nonnegative, default=1.0)
     fidelity.add_argument("--strict", action="store_true", help="Enforce differential tolerances")
     fidelity.add_argument("--max-displacement-pt", type=nonnegative, default=1)
     fidelity.add_argument("--max-pixel-fraction", type=nonnegative, default=.02)
@@ -287,6 +292,8 @@ def audit_jobs(result, fixtures, settings):
 
 
 def run(args, fixtures, output):
+    if args.fidelity_contract and not (args.plan or args.write_plan):
+        raise ValueError("--fidelity-contract requires --write-plan or --plan")
     if args.native_stage_timings and "candidate" not in args.engine:
         raise ValueError("--native-stage-timings requires the candidate engine")
     if args.arrival_rate is not None:
@@ -304,7 +311,7 @@ def run(args, fixtures, output):
     args.vcpus = cpu_allocation(args, info)
     options = vars(args).copy()
     parameters = {key: value for key, value in options.items()
-                  if key not in {"plan", "write_plan", "output", "corpus"}}
+                  if key not in {"plan", "write_plan", "fidelity_contract", "output", "corpus"}}
     context = {**provenance(args, fixtures, info), "parameters": parameters}
     scenarios = {} if args.mixed_only else {fixture.name: [fixture.html] for fixture in fixtures}
     if args.mixed or args.mixed_only:
@@ -324,6 +331,11 @@ def run(args, fixtures, output):
             key: info["cgroup"][key] for key in ("cpu_quota_cores", "memory_limit_bytes")
         }
         plan = make_plan(context["parameters"], cases, batches, fingerprints)
+        if args.fidelity_contract:
+            from .coverage import derive_coverage
+
+            plan["fidelity_expectations"] = json.loads(args.fidelity_contract.read_text(encoding="utf-8"))
+            derive_coverage(plan, {})
         if args.write_plan:
             with args.write_plan.open("x", encoding="utf-8") as handle:
                 json.dump(plan, handle, indent=2, allow_nan=False)
@@ -394,9 +406,30 @@ def main():
         if args.command == "ledger":
             from .ledger import build_ledger
 
-            inputs = [json.loads(path.read_text(encoding="utf-8"))
-                      for path in (args.results, args.costs, args.coverage)]
-            report = build_ledger(*inputs)
+            results = json.loads(args.results.read_text(encoding="utf-8"))
+            charges = json.loads(args.costs.read_text(encoding="utf-8"))
+            if not isinstance(results, dict) or not isinstance(results.get("plan"), dict):
+                raise ValueError("Results must include a frozen plan")
+            reports = None
+            if "fidelity_expectations" in results["plan"]:
+                if args.coverage:
+                    raise ValueError("Frozen fidelity expectations require reports, not manual coverage")
+                from .coverage import derive_coverage
+
+                reports = {}
+                for item in args.fidelity_report:
+                    ident, separator, filename = item.partition("=")
+                    if not separator or not ident or not filename or ident in reports:
+                        raise ValueError("Each fidelity report requires a distinct ID=JSON")
+                    reports[ident] = json.loads(Path(filename).read_text(encoding="utf-8"))
+                coverage = derive_coverage(results["plan"], reports)
+            else:
+                if args.fidelity_report or not args.coverage:
+                    raise ValueError("Supply manual coverage or freeze fidelity expectations")
+                coverage = json.loads(args.coverage.read_text(encoding="utf-8"))
+            report = build_ledger(results, charges, coverage)
+            if reports is not None:
+                report["fidelity_reports"] = reports
             args.output.parent.mkdir(parents=True, exist_ok=True)
             with args.output.open("x", encoding="utf-8") as handle:
                 json.dump(report, handle, indent=2, allow_nan=False)
@@ -443,7 +476,8 @@ def main():
             if args.command == "verify":
                 if args.reference not in args.engine:
                     args.engine.insert(0, args.reference)
-                if args.dpi < 0 or not 0 <= args.pixel_delta <= 255 or args.max_pixel_fraction > 1:
+                if (args.dpi < 0 or not 0 <= args.pixel_delta <= 255 or args.max_pixel_fraction > 1
+                        or not 0 < args.min_word_coverage <= 1):
                     raise ValueError("Invalid visual tolerance or DPI")
                 tools = ["pdftotext"] + (["pdftoppm"] if args.dpi else [])
                 for tool in tools:
@@ -461,7 +495,18 @@ def main():
             run(args, fixtures, output)
         elif args.command == "verify":
             options = {key: value for key, value in vars(args).items() if not isinstance(value, Path)}
-            return int(verify(fixtures, args.engine, options, output))
+            evidence = None
+            if args.evidence:
+                from .provenance import collect_provenance
+
+                commands = {"candidate": args.candidate, "chromium": args.chromium}
+                evidence = {
+                    "fingerprints": collect_provenance(args.corpus, {engine: commands.get(engine)
+                                                                      for engine in args.engine}),
+                    "fixtures": {fixture.name: str(fixture.html.relative_to(args.corpus.resolve()))
+                                 for fixture in fixtures},
+                }
+            return int(verify(fixtures, args.engine, options, output, evidence=evidence))
         elif args.command == "profile":
             profile(args, fixtures, output)
     except (ValueError, KeyError, RuntimeError, OSError, TimeoutError, subprocess.SubprocessError) as error:
