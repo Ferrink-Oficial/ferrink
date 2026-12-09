@@ -31,6 +31,14 @@ const DOCS = [
     },
   },
   {
+    id: 'compatibility',
+    sources: {
+      en: 'docs/en/compatibility.md',
+      'pt-BR': 'docs/compatibility.md',
+      es: 'docs/es/compatibility.md',
+    },
+  },
+  {
     id: 'worker-protocol',
     sources: {
       en: 'docs/en/worker-protocol.md',

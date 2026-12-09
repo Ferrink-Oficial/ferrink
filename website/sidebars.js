@@ -8,7 +8,7 @@ const sidebars = {
       type: 'category',
       label: 'Getting started',
       collapsed: false,
-      items: ['usage', 'worker-protocol'],
+      items: ['usage', 'compatibility', 'worker-protocol'],
     },
     {
       type: 'category',
