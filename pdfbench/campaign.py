@@ -4,6 +4,7 @@ import hashlib
 import random
 
 from .comparison import _number, _validate_settings, percentile_interval, run_cost
+from .cost_policy import validate_policy, verify_ledger_charges
 from .coverage import derive_coverage
 from .ledger import batch_key
 from .plan import canonical_json
@@ -38,6 +39,8 @@ def campaign_report(manifest, ledgers):
             raise ValueError('duplicate ledger plan hash')
         indexed[digest] = ledger
     ids, cells, hashes, prepared = set(), set(), set(), []
+    currencies = set()
+    verified_costs = set()
     for spec in scenarios:
         if not isinstance(spec, dict):
             raise ValueError('invalid scenario')
@@ -55,6 +58,12 @@ def campaign_report(manifest, ledgers):
             raise ValueError('duplicate scenario cell')
         cells.add(cell)
         hashes.add(digest)
+        policy = plan.get('cost_policy')
+        if 'cost_policy' in plan:
+            validate_policy(policy)
+            currencies.add(policy['currency'])
+        else:
+            currencies.add(None)
         parameters = plan.get('parameters')
         if not isinstance(parameters, dict) or type(parameters.get('native_stage_timings')) is not bool:
             raise ValueError('plan must explicitly declare native_stage_timings')
@@ -71,7 +80,8 @@ def campaign_report(manifest, ledgers):
             raise ValueError('scenario requires complete unique paired planned repetitions')
         entry = {'id': ident, 'class': group, 'weight': weight, 'case': case,
                  'workers': workers, 'plan_sha256': digest, 'repetitions': repeats,
-                 'status': 'inconclusive', 'reasons': [], 'fidelity_evidence_bound': False}
+                 'status': 'inconclusive', 'reasons': [], 'fidelity_evidence_bound': False,
+                 'cost_evidence_bound': False}
         if parameters['native_stage_timings']:
             entry['reasons'].append('instrumented plan is diagnostic only')
         ledger = indexed.get(digest)
@@ -86,10 +96,16 @@ def campaign_report(manifest, ledgers):
                 entry['fidelity_evidence_bound'] = True
             if not isinstance(records, list) or not isinstance(coverage, dict):
                 raise ValueError('ledger requires records and coverage')
+            if policy is not None:
+                if digest not in verified_costs:
+                    verify_ledger_charges(policy, ledger, planned_keys)
+                    verified_costs.add(digest)
+                entry['cost_evidence_bound'] = True
             record_keys = [batch_key(row) for row in records]
             if set(record_keys) - planned_keys:
                 raise ValueError('ledger contains unplanned or invalid records')
             flags = coverage.get(case, {})
+            entry['coverage'] = {e: flags.get(e) if isinstance(flags, dict) and type(flags.get(e)) is bool else None for e in (candidate, reference)}
             if not isinstance(flags, dict) or any(flags.get(e) is not True for e in (candidate, reference)):
                 entry['reasons'].append('coverage is incompatible or unknown')
             for repeat in repeats:
@@ -118,6 +134,8 @@ def campaign_report(manifest, ledgers):
         if not entry['reasons']:
             entry['status'] = 'compared'
         prepared.append((entry, pairs))
+    if len(currencies) != 1:
+        raise ValueError('campaign requires one cost currency and consistent policy evidence')
     if set(indexed) - hashes:
         raise ValueError('unplanned ledger')
     # Every candidate/reference cell in each embedded plan must be represented.
@@ -136,7 +154,8 @@ def campaign_report(manifest, ledgers):
                 for side in (0, 1):
                     totals[side][0] += entry['weight'] * sum(p[side][0] for p in sample) / sum(p[side][1] for p in sample)
                     totals[side][1] += entry['weight'] * sum(p[side][2] for p in sample) / len(sample)
-            return [totals[0][i] / totals[1][i] for i in (0, 1)]
+            weight = sum(entry['weight'] for entry, _ in items)
+            return [totals[0][i] / totals[1][i] for i in (0, 1)] + [1000 * totals[side][0] / weight for side in (0, 1)]
         rng = random.Random(seed)
         point = ratios([pairs for _, pairs in items])
         samples = [ratios([rng.choices(pairs, k=len(pairs)) for _, pairs in items]) for _ in range(resamples)]
@@ -145,8 +164,11 @@ def campaign_report(manifest, ledgers):
         eligible = not any(side[3] for _, pairs in items for pair in pairs for side in pair)
         return {'status': 'compared', 'cost_ratio': point[0], 'p95_ratio': point[1],
                 'cost_ratio_interval': intervals[0], 'p95_ratio_interval': intervals[1],
+                'candidate_cost_per_thousand': point[2], 'reference_cost_per_thousand': point[3],
                 'latency_gate_eligible': eligible,
                 'fidelity_evidence_bound': all(entry['fidelity_evidence_bound'] for entry, _ in items),
+                'cost_evidence_bound': all(entry['cost_evidence_bound'] for entry, _ in items),
+                'currency': next(iter(currencies)),
                 'thresholds_met': eligible and intervals[0][1] <= .8 and intervals[1][1] <= 1.0}
 
     return {'manifest_sha256': hashlib.sha256(canonical_json(manifest)).hexdigest(),

@@ -63,6 +63,15 @@ def _report_status(plan, item, report):
             or any(engine not in expected_engines or engine not in actual_engines or
                    expected_engines[engine] != actual_engines[engine] for engine in engines)):
         return unknown
+    for key, names in (("font_inventory", ("fontconfig", "bundled")),
+                       ("evidence_tools", ("pdftotext", "pdftoppm"))):
+        if key not in expected_pins:
+            continue
+        expected = expected_pins[key]
+        if (not isinstance(expected, dict) or expected != pins.get(key)
+                or any(not isinstance(expected.get(name), dict)
+                       or expected[name].get("status") != "available" for name in names)):
+            return unknown
     rows = report.get("results")
     if not isinstance(rows, list):
         return unknown

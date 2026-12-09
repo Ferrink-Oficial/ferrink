@@ -61,12 +61,14 @@ def parse(argv=None):
     init = commands.add_parser("corpus", help="Generate the deterministic HTML corpus")
     init.add_argument("--output", type=Path, default=Path("corpus"))
     init.add_argument("--extended", action="store_true", help="Include additional scale and coverage fixtures")
+    init.add_argument("--real-catalog", type=Path, help="Include a versioned real-document catalog")
     run = commands.add_parser("run", help="Measure warm throughput, resources and first render")
     add_engines(run)
     add_corpus(run)
     planning = run.add_mutually_exclusive_group()
     planning.add_argument("--write-plan", type=Path, help="Freeze the benchmark inputs and exit")
     planning.add_argument("--plan", type=Path, help="Require a matching frozen benchmark plan")
+    run.add_argument("--cost-policy", type=Path, help="JSON rates and units to embed in the frozen plan")
     run.add_argument("--fidelity-contract", type=Path, help="JSON fidelity expectations to embed in the plan")
     run.add_argument("--native-stage-timings", action="store_true",
                      help="Decode the native worker profile protocol for each measured candidate job")
@@ -97,6 +99,7 @@ def parse(argv=None):
     ledger.add_argument("results", type=Path)
     ledger.add_argument("costs", type=Path)
     ledger.add_argument("coverage", type=Path, nargs="?", help="Manual coverage for diagnostic ledgers")
+    ledger.add_argument("--usage", action="store_true", help="Read measured quantities using the frozen rate policy")
     ledger.add_argument("--fidelity-report", action="append", default=[], metavar="ID=JSON",
                         help="Strict fidelity report keyed by its frozen expectation ID")
     ledger.add_argument("--output", type=Path, required=True)
@@ -105,6 +108,11 @@ def parse(argv=None):
     campaign.add_argument("manifest", type=Path)
     campaign.add_argument("ledgers", type=Path, nargs="*")
     campaign.add_argument("--output", type=Path)
+
+    selection = commands.add_parser("select-reference", help="Select the lowest-cost compatible campaign reference")
+    selection.add_argument("manifest", type=Path)
+    selection.add_argument("ledgers", type=Path, nargs="*")
+    selection.add_argument("--output", type=Path)
 
     compare = commands.add_parser("compare", help="Compare paired audited runs with an explicit cost ledger")
     compare.add_argument("ledger", type=Path, help="JSON with records and coverage")
@@ -292,8 +300,8 @@ def audit_jobs(result, fixtures, settings):
 
 
 def run(args, fixtures, output):
-    if args.fidelity_contract and not (args.plan or args.write_plan):
-        raise ValueError("--fidelity-contract requires --write-plan or --plan")
+    if (args.fidelity_contract or args.cost_policy) and not (args.plan or args.write_plan):
+        raise ValueError("Fidelity and cost policies require --write-plan or --plan")
     if args.native_stage_timings and "candidate" not in args.engine:
         raise ValueError("--native-stage-timings requires the candidate engine")
     if args.arrival_rate is not None:
@@ -311,7 +319,7 @@ def run(args, fixtures, output):
     args.vcpus = cpu_allocation(args, info)
     options = vars(args).copy()
     parameters = {key: value for key, value in options.items()
-                  if key not in {"plan", "write_plan", "fidelity_contract", "output", "corpus"}}
+                  if key not in {"plan", "write_plan", "fidelity_contract", "cost_policy", "output", "corpus"}}
     context = {**provenance(args, fixtures, info), "parameters": parameters}
     scenarios = {} if args.mixed_only else {fixture.name: [fixture.html] for fixture in fixtures}
     if args.mixed or args.mixed_only:
@@ -331,6 +339,11 @@ def run(args, fixtures, output):
             key: info["cgroup"][key] for key in ("cpu_quota_cores", "memory_limit_bytes")
         }
         plan = make_plan(context["parameters"], cases, batches, fingerprints)
+        if args.cost_policy:
+            from .cost_policy import validate_policy
+
+            plan["cost_policy"] = json.loads(args.cost_policy.read_text(encoding="utf-8"))
+            validate_policy(plan["cost_policy"])
         if args.fidelity_contract:
             from .coverage import derive_coverage
 
@@ -400,7 +413,7 @@ def main():
                 or any(entry.name != "real" for entry in args.output.iterdir())
             ):
                 raise ValueError(f"Corpus directory already exists: {args.output}")
-            generate(args.output, extended=args.extended)
+            generate(args.output, extended=args.extended, real_catalog=args.real_catalog)
             print(f"Corpus: {args.output.resolve()}")
             return 0
         if args.command == "ledger":
@@ -410,6 +423,19 @@ def main():
             charges = json.loads(args.costs.read_text(encoding="utf-8"))
             if not isinstance(results, dict) or not isinstance(results.get("plan"), dict):
                 raise ValueError("Results must include a frozen plan")
+            has_policy = "cost_policy" in results["plan"]
+            if args.usage != has_policy:
+                raise ValueError("A frozen cost policy requires --usage, and --usage requires a frozen cost policy")
+            if args.usage:
+                from .cost_policy import derive_costs, validate_policy
+
+                policy = results["plan"]["cost_policy"]
+                validate_policy(policy)
+                if not isinstance(charges, list) or any(
+                    not isinstance(row, dict) or "costs" in row for row in charges
+                ):
+                    raise ValueError("Usage must be an array of batch records")
+                charges = [{**row, "costs": derive_costs(policy, row.get("usage"))} for row in charges]
             reports = None
             if "fidelity_expectations" in results["plan"]:
                 if args.coverage:
@@ -430,19 +456,25 @@ def main():
             report = build_ledger(results, charges, coverage)
             if reports is not None:
                 report["fidelity_reports"] = reports
+            if args.usage:
+                report["cost_policy"] = policy
+                report["usage"] = [{key: value for key, value in row.items() if key != "costs"}
+                                   for row in charges]
             args.output.parent.mkdir(parents=True, exist_ok=True)
             with args.output.open("x", encoding="utf-8") as handle:
                 json.dump(report, handle, indent=2, allow_nan=False)
                 handle.write("\n")
             return 0
-        if args.command == "campaign":
+        if args.command in {"campaign", "select-reference"}:
             from .campaign import campaign_report
+            from .reference_selection import select_reference
 
             manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
             ledgers = [json.loads(path.read_text(encoding="utf-8")) for path in args.ledgers]
-            report = campaign_report(manifest, ledgers)
+            report_builder = campaign_report if args.command == "campaign" else select_reference
+            report = report_builder(manifest, ledgers)
             output = output_dir(args)
-            (output / "campaign.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n",
+            (output / f"{args.command}.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n",
                                                  encoding="utf-8")
             print(f"Output: {output}", flush=True)
             return 0

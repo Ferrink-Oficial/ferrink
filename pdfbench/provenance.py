@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import shlex
+import subprocess
 import shutil
 import sys
 
@@ -68,6 +69,57 @@ def _executable(command):
     return {"argv": args, "executable": _file(executable), "file_arguments": arguments}
 
 
+
+def _tool(name):
+    """Pin the tool executable, without reading configuration or its contents."""
+    path = shutil.which(name)
+    if path is None:
+        return {"status": "unavailable"}
+    try:
+        return {"status": "available", "binary": _file(path)}
+    except OSError:
+        return {"status": "unavailable"}
+
+
+def _font_inventory():
+    # Fontconfig supplies actual configured font files, not its configuration
+    # files, which may contain user-specific or sensitive data.
+    tool = _tool("fc-list")
+    inventory = {"status": "unavailable", "fontconfig": tool, "files": {}}
+    if tool["status"] != "available":
+        return inventory
+    try:
+        output = subprocess.run(
+            [tool["binary"]["path"], "--format", "%{file}\\n"],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30,
+        ).stdout
+        paths = output.decode("utf-8").splitlines()
+        if not paths or any(not path for path in paths):
+            return inventory
+        files = {}
+        for path in sorted(set(paths)):
+            entry = _file(path)
+            files[entry["path"]] = entry["sha256"]
+        inventory.update(status="available", files=files)
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+        pass
+    return inventory
+
+
+def _bundled_fonts():
+    directory = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+    if not directory.is_dir():
+        return {"status": "unavailable", "files": {}}
+    try:
+        paths = sorted(directory.rglob("*"))
+        if any(path.is_symlink() for path in paths) or directory.is_symlink():
+            return {"status": "unavailable", "files": {}}
+        files = {path.relative_to(directory).as_posix(): _sha256(path) for path in paths
+                 if path.is_file() and path.suffix.lower() in (".ttf", ".otf", ".ttc")}
+    except OSError:
+        return {"status": "unavailable", "files": {}}
+    return {"status": "available" if files else "unavailable", "files": files}
+
 def collect_provenance(corpus_dir, engines):
     """Return JSON-serializable observations for a predeclared campaign.
 
@@ -88,7 +140,12 @@ def collect_provenance(corpus_dir, engines):
                 from playwright.sync_api import sync_playwright
                 with sync_playwright() as playwright:
                     command = playwright.chromium.executable_path
-            pins[name] = {"binary": _file(shutil.which(command) or command), "playwright": _package("playwright")}
+            executable = shutil.which(command) or command
+            version = subprocess.check_output([executable, "--version"], text=True, timeout=10).strip()
+            if not version:
+                raise ValueError("Chromium did not report its version")
+            pins[name] = {"binary": _file(executable), "version": version,
+                          "playwright": _package("playwright")}
         elif name == "weasyprint":
             version = _package("WeasyPrint")
             if version is None:
@@ -104,6 +161,8 @@ def collect_provenance(corpus_dir, engines):
         "corpus_files_sha256": _tree(corpus_dir),
         "pdfbench_files_sha256": _tree(Path(__file__).parent, python_sources_only=True),
         "engines": pins,
+        "font_inventory": {"fontconfig": _font_inventory(), "bundled": _bundled_fonts()},
+        "evidence_tools": {name: _tool(name) for name in ("pdftotext", "pdftoppm")},
         "environment": {
             "python": sys.version,
             "python_executable": _file(sys.executable),

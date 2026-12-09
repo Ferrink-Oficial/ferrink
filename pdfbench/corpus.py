@@ -2,6 +2,7 @@
 
 import base64
 from dataclasses import dataclass, field
+import hashlib
 from html import escape
 from io import BytesIO
 import json
@@ -96,7 +97,7 @@ def image_data():
         yield base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def generate(directory, *, extended=False):
+def generate(directory, *, extended=False, real_catalog=None):
     directory.mkdir(parents=True, exist_ok=True)
     definitions = []
 
@@ -190,9 +191,75 @@ def generate(directory, *, extended=False):
             '<p dir="rtl" lang="ar">مرحبا بالعالم</p>',
             required_text=["PORTUGUÊS", "中文", "日本語", "한국어", "😀"],
             tags=["extended", "fonts", "bidi"])
+        add("scripted-summary", "Script-generated summary",
+            '<p id="computed"></p><script>'
+            'document.getElementById("computed").textContent = ["SCRIPTED", 6 * 7].join(" ");'
+            '</script>',
+            max_pages=1, required_text=["SCRIPTED 42"], tags=["extended", "javascript"])
+    if real_catalog is not None:
+        definitions.extend(real_fixtures(real_catalog, directory))
     (directory / "manifest.json").write_text(
         json.dumps({"fixtures": definitions}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+
+
+def real_fixtures(catalog_path, destination):
+    """Import the catalog's versioned HTML and assets with hash verification."""
+    catalog_path = catalog_path.resolve(strict=True)
+    source = catalog_path.parent
+    output = destination / "real"
+    if output.is_symlink():
+        raise ValueError("Real corpus directory must not be a symlink")
+    output = output.resolve()
+    if not output.is_relative_to(destination.resolve()):
+        raise ValueError("Real corpus directory escapes the destination")
+    catalog_data = catalog_path.read_bytes()
+    catalog = json.loads(catalog_data)
+    templates = catalog["templates"]
+    staged = {Path("catalog.json"): catalog_data}
+    names = set()
+    for record in templates:
+        name = record.get("name")
+        if not isinstance(name, str) or not name or name in names:
+            raise ValueError("Real corpus template names must be nonempty and unique")
+        names.add(name)
+    entries = [(record, "path") for record in catalog["assets"]] + [(record, "html") for record in templates]
+    for record, field in entries:
+        value = record.get(field)
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"Real corpus entry requires {field}")
+        relative = Path(value)
+        if relative.is_absolute() or ".." in relative.parts or relative in staged:
+            raise ValueError(f"Invalid or duplicate real corpus path: {relative}")
+        path = (source / relative).resolve(strict=True)
+        if not path.is_relative_to(source) or not path.is_file():
+            raise ValueError(f"Real corpus path escapes the catalog: {relative}")
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != record["sha256"]:
+            raise ValueError(f"Real corpus hash mismatch: {relative}")
+        staged[relative] = data
+    for path in output.rglob("*"):
+        if path.is_symlink() or (not path.is_dir() and path.relative_to(output) not in staged):
+            raise ValueError(f"Unverified real corpus entry: {path.relative_to(output)}")
+    for relative, data in staged.items():
+        target = output / relative
+        if not target.resolve().is_relative_to(output):
+            raise ValueError(f"Real corpus output path escapes the destination: {relative}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            if not target.is_file() or target.read_bytes() != data:
+                raise ValueError(f"Real corpus output differs: {relative}")
+        else:
+            with target.open("xb") as handle:
+                handle.write(data)
+    return [
+        dict(name=f"real-{record['name']}", description=record["name"],
+             html=(Path("real") / record["html"]).as_posix(),
+             min_pages=record["min_pages"], max_pages=record["max_pages"],
+             required_text=record["required_text"], ordered_ids=record["ordered_ids"],
+             page_counter=False, tags=["real", record["category"]])
+        for record in templates
+    ]
 
 
 def load(directory):

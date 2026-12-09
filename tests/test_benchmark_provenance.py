@@ -4,6 +4,9 @@ import shlex
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+from pdfbench import provenance
 
 from pdfbench.provenance import collect_provenance
 
@@ -38,6 +41,31 @@ class ProvenanceTests(unittest.TestCase):
             (corpus / "link").symlink_to(corpus / "manifest.json")
             with self.assertRaisesRegex(ValueError, "Symlinks"):
                 collect_provenance(corpus, {"candidate": sys.executable})
+
+    def test_font_inventory_hashes_configured_files_and_tracks_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            font = Path(directory) / "font.ttf"
+            font.write_bytes(b"first font")
+            tool = {"status": "available", "binary": {"path": "/fc-list", "sha256": "pin"}}
+            with patch.object(provenance, "_tool", return_value=tool), \
+                    patch.object(provenance.subprocess, "run") as run:
+                run.return_value.stdout = (str(font) + "\n" + str(font) + "\n").encode()
+                first = provenance._font_inventory()
+                self.assertEqual(first["status"], "available")
+                self.assertEqual(len(first["files"]), 1)
+                font.write_bytes(b"changed font")
+                second = provenance._font_inventory()
+                self.assertNotEqual(first["files"], second["files"])
+                font.unlink()
+                self.assertEqual(provenance._font_inventory()["status"], "unavailable")
+
+    def test_unavailable_tools_are_explicit(self):
+        with patch.object(provenance.shutil, "which", return_value=None):
+            self.assertEqual(provenance._tool("pdftoppm"), {"status": "unavailable"})
+            inventory = provenance._font_inventory()
+            self.assertEqual(inventory["status"], "unavailable")
+            self.assertEqual(inventory["files"], {})
+
 
 
 if __name__ == "__main__":
