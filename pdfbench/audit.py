@@ -65,6 +65,8 @@ def audit_result(result, fixtures):
         job["audit_status"] = "invalid" if errors else "valid"
         valid += not errors
     return {
+        "mode": "full",
+        "sampling_rule": "100% of attempted jobs",
         "attempts": audited,
         "audited": audited,
         "valid": valid,

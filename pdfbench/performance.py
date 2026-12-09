@@ -50,11 +50,33 @@ def benchmark_renderer(stack, engine, candidate, chromium, options):
     return checked_render
 
 
+def execute_render(render, fallback_render, path, html):
+    """Run primary renderer, falling back once on failure when configured."""
+    try:
+        pdf, profile = render(path, html)
+        return pdf, profile, None, False, None
+    except Exception as exc:
+        primary_error = f"{type(exc).__name__}: {exc}"
+        if fallback_render is None:
+            return None, None, primary_error, False, primary_error
+        try:
+            pdf, _ = fallback_render(path, html)
+            return pdf, None, None, True, primary_error
+        except Exception as fallback_exc:
+            return None, None, f"Fallback failed: {type(fallback_exc).__name__}: {fallback_exc}", True, primary_error
+
+
 def worker(index, engine, candidate, chromium, paths, options, events, start, release):
     try:
         documents = [(path, read_html(path)) for path in paths]
-        with ExitStack() as stack:
+        fallback_engine = options.get("fallback_engine")
+        with ExitStack() as stack, ExitStack() as fallback_stack:
             render = benchmark_renderer(stack, engine, candidate, chromium, options)
+            fallback_render = (
+                benchmark_renderer(fallback_stack, fallback_engine, options.get("fallback_candidate"),
+                                   chromium, {"native_stage_timings": False})
+                if fallback_engine else None
+            )
             ready_at = time.perf_counter()
             if options.get("temperature", "warm") == "cold":
                 events.put(("initialized", index, ready_at))
@@ -70,30 +92,32 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
             job_count = 0
             for path, html in cycle(documents):
                 started = time.perf_counter()
-                artifact = error = profile = None
+                artifact = None
                 events.put(("started", index, {"worker": index, "job_id": f"{index}-{job_count}",
                     "attempt": 1, "phase": "measured", "source": str(path), "artifact": None,
-                    "error": "outcome unknown", "status": "started_unknown", "native_profile": None,
+                    "error": "outcome unknown", "primary_error": None, "fallback": False,
+                    "fallback_engine": None, "status": "started_unknown", "native_profile": None,
                     "arrival_s": started - began, "start_s": started - began, "end_s": None,
                     "queue_ms": 0.0, "service_ms": None, "pdf_bytes": 0, "renderer_restarts": None}))
-                restarts_before = render.restarts
-                try:
-                    pdf, profile = render(path, html)
-                except Exception as exc:
-                    error = f"{type(exc).__name__}: {exc}"
+                restarts_before = render.restarts + (fallback_render.restarts if fallback_render else 0)
+                pdf, profile, error, fallback_used, primary_error = execute_render(render, fallback_render, path, html)
                 finished = time.perf_counter()
                 if error is None:
                     if directory := options.get("audit_directory"):
                         artifact = str(Path(directory) / f"{index}-{job_count}.pdf")
                         Path(artifact).write_bytes(pdf)
+                restarts_after = render.restarts + (fallback_render.restarts if fallback_render else 0)
                 events.put(("job", index, {"job_id": f"{index}-{job_count}", "attempt": 1,
                              "phase": "measured", "source": str(path),
-                             "artifact": artifact, "error": error, "status": "completed" if error is None else "failed", "native_profile": profile,
+                             "artifact": artifact, "error": error, "primary_error": primary_error,
+                             "fallback": fallback_used,
+                             "fallback_engine": fallback_engine if fallback_used else None,
+                             "status": "completed" if error is None else "failed", "native_profile": profile,
                              "arrival_s": started - began, "start_s": started - began,
                              "end_s": finished - began, "queue_ms": 0.0,
                              "service_ms": (finished - started) * 1000,
                              "pdf_bytes": len(pdf) if error is None else 0,
-                             "renderer_restarts": render.restarts - restarts_before}))
+                             "renderer_restarts": restarts_after - restarts_before}))
                 job_count += 1
                 finished = time.perf_counter()
                 if job_count >= options["jobs"] and finished - began >= options["seconds"]:
@@ -290,6 +314,7 @@ def trial(engine, paths, concurrency, options):
             "pdfs": len(sizes),
             "attempts": len(jobs),
             "render_failures": len(jobs) - len(sizes),
+            "fallbacks": sum(job.get("fallback", False) for job in jobs),
             "observed_renderer_restarts": sum(job["renderer_restarts"] or 0 for job in jobs),
             "jobs": jobs,
             "elapsed_s": elapsed,
@@ -368,8 +393,14 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
     """Process externally scheduled jobs while preserving a persistent renderer."""
     try:
         documents = {str(path): (path, read_html(path)) for path in paths}
-        with ExitStack() as stack:
+        fallback_engine = options.get("fallback_engine")
+        with ExitStack() as stack, ExitStack() as fallback_stack:
             render = benchmark_renderer(stack, engine, candidate, chromium, options)
+            fallback_render = (
+                benchmark_renderer(fallback_stack, fallback_engine, options.get("fallback_candidate"),
+                                   chromium, {"native_stage_timings": False})
+                if fallback_engine else None
+            )
             first = next(iter(documents.values()))
             if options.get("temperature", "warm") == "cold":
                 events.put(("ready", index, (time.perf_counter(), None)))
@@ -386,29 +417,34 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
                     break
                 job_id, source, origin, arrival = task
                 started = time.perf_counter()
-                artifact = error = profile = None
+                artifact = None
                 events.put(("started", index, {"worker": index, "job_id": str(job_id), "attempt": 1,
                     "phase": "measured", "source": source, "artifact": None, "error": "outcome unknown",
+                    "primary_error": None, "fallback": False, "fallback_engine": None,
                     "status": "started_unknown", "native_profile": None, "arrival_s": arrival,
                     "start_s": started - origin, "end_s": None, "queue_ms": (started - origin - arrival) * 1000,
                     "service_ms": None, "pdf_bytes": 0, "renderer_restarts": None}))
-                restarts_before = render.restarts
+                restarts_before = render.restarts + (fallback_render.restarts if fallback_render else 0)
+                pdf, profile, error, fallback_used, primary_error = execute_render(
+                    render, fallback_render, *documents[source]
+                )
                 size = 0
-                try:
-                    pdf, profile = render(*documents[source])
+                if error is None:
                     size = len(pdf)
                     if directory := options.get("audit_directory"):
                         artifact = str(Path(directory) / f"open-{job_id}.pdf")
                         Path(artifact).write_bytes(pdf)
-                except Exception as exc:
-                    error = f"{type(exc).__name__}: {exc}"
                 finished = time.perf_counter()
+                restarts_after = render.restarts + (fallback_render.restarts if fallback_render else 0)
                 events.put(("job", index, {"worker": index, "job_id": str(job_id), "attempt": 1,
                     "phase": "measured", "source": source, "artifact": artifact,
-                    "error": error, "status": "completed" if error is None else "failed", "native_profile": profile if error is None else None, "arrival_s": arrival, "start_s": started - origin,
+                    "error": error, "primary_error": primary_error, "fallback": fallback_used,
+                    "fallback_engine": fallback_engine if fallback_used else None,
+                    "status": "completed" if error is None else "failed",
+                    "native_profile": profile if error is None else None, "arrival_s": arrival, "start_s": started - origin,
                     "end_s": finished - origin, "queue_ms": (started - origin - arrival) * 1000,
                     "service_ms": (finished - started) * 1000, "pdf_bytes": size,
-                    "renderer_restarts": render.restarts - restarts_before}))
+                    "renderer_restarts": restarts_after - restarts_before}))
             events.put(("done", index, time.perf_counter()))
             release.wait()
     except Exception:
@@ -519,7 +555,8 @@ def open_trial(engine, paths, concurrency, options):
                         jobs.setdefault(payload["job_id"], {
                             "worker": payload["worker"], "job_id": payload["job_id"], "attempt": 1,
                             "phase": "measured", "source": payload["source"], "artifact": None,
-                            "error": "outcome unknown", "status": "started_unknown", "native_profile": None,
+                            "error": "outcome unknown", "primary_error": None, "fallback": False,
+                            "fallback_engine": None, "status": "started_unknown", "native_profile": None,
                             "arrival_s": payload["arrival_s"], "start_s": payload["start_s"], "end_s": None,
                             "queue_ms": payload["queue_ms"], "service_ms": None, "pdf_bytes": 0,
                             "renderer_restarts": None,
@@ -532,6 +569,7 @@ def open_trial(engine, paths, concurrency, options):
                     jobs[key] = {"job_id": key, "attempt": 0,
                         "phase": "measured", "source": str(paths[job_id % len(paths)]),
                         "artifact": None, "native_profile": None,
+                        "primary_error": None, "fallback": False, "fallback_engine": None,
                         "status": "queued_unobserved" if dispatched else "not_dispatched",
                         "error": ("queued; start unobserved" if dispatched else
                                   "dispatch missed deadline" if arrival <= observed_elapsed else
@@ -573,6 +611,7 @@ def open_trial(engine, paths, concurrency, options):
             "not_arrived": sum(job["arrival_s"] > elapsed for job in jobs),
             "dispatch_missed": sum(job["error"] == "dispatch missed deadline" for job in jobs),
             "render_failures": sum(job["attempt"] and job["error"] is not None for job in jobs), "jobs": jobs,
+            "fallbacks": sum(job.get("fallback", False) for job in jobs),
             "observed_renderer_restarts": sum(job["renderer_restarts"] or 0 for job in jobs),
             "elapsed_s": elapsed, "pdf_per_s": throughput, "cpu_s": process_cpu,
             "cpu_ms_pdf": 1000 * process_cpu / len(successful) if successful and process_cpu is not None else None,

@@ -43,7 +43,8 @@ class AuditTests(unittest.TestCase):
                                             (str(corrupt), None), (None, None),
                                             (None, "timeout"))]
             report = audit_result({"jobs": jobs}, [fixture])
-            self.assertEqual(report, {"attempts": 6, "audited": 6, "valid": 1,
+            self.assertEqual(report, {"mode": "full", "sampling_rule": "100% of attempted jobs",
+                                      "attempts": 6, "audited": 6, "valid": 1,
                                       "fidelity_approved": False})
             self.assertEqual(jobs[0]["audit_status"], "valid")
             self.assertIn("pdf_size_breakdown", jobs[0])

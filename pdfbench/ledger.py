@@ -92,6 +92,8 @@ def build_ledger(results, costs, coverage):
                        dispatch_missed=result.get("dispatch_missed", 0))
             if "unobserved_workers" in result:
                 row["unobserved_workers"] = result["unobserved_workers"]
+            if "fallbacks" in result:
+                row["fallbacks"] = result["fallbacks"]
         if key in priced:
             components = priced[key].get("costs")
             if not isinstance(components, dict) or set(components) != set(COST_COMPONENTS):

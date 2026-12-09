@@ -72,6 +72,9 @@ def parse(argv=None):
     run.add_argument("--fidelity-contract", type=Path, help="JSON fidelity expectations to embed in the plan")
     run.add_argument("--native-stage-timings", action="store_true",
                      help="Decode the native worker profile protocol for each measured candidate job")
+    run.add_argument("--fallback-engine", choices=("weasyprint", "chromium", "candidate"),
+                     help="Optional secondary renderer used when the primary render fails")
+    run.add_argument("--fallback-candidate", help="Persistent candidate executable for --fallback-engine candidate")
     run.add_argument("--audit", action="store_true",
                      help="Save each timed PDF and independently validate its semantics after the batch")
     run.add_argument("--workers", type=positive, nargs="+", default=[1, 2, 4],
@@ -315,6 +318,10 @@ def run(args, fixtures, output):
         raise ValueError("Fidelity and cost policies require --write-plan or --plan")
     if args.native_stage_timings and "candidate" not in args.engine:
         raise ValueError("--native-stage-timings requires the candidate engine")
+    if args.fallback_engine == "candidate" and not args.fallback_candidate:
+        raise ValueError("--fallback-candidate is required when --fallback-engine is candidate")
+    if args.fallback_candidate and args.fallback_engine != "candidate":
+        raise ValueError("--fallback-candidate requires --fallback-engine candidate")
     if args.arrival_rate is not None:
         if args.arrival_rate == 0 or args.seconds:
             raise ValueError("Open workloads require a positive arrival rate and a fixed --jobs count")
