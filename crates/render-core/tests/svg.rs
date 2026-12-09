@@ -262,3 +262,34 @@ fn svg_negative_cycles_limits_dtd_and_external_refs() {
     assert!(parse_svg_path("Q 10 10").is_err());
     assert!(parse_svg_path("10 20").is_err());
 }
+
+#[test]
+fn svg_shape_opacity_is_scoped_between_siblings() {
+    let html = r##"<!doctype html><html><body>
+      <svg width="120" height="40" viewBox="0 0 120 40" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="20" cy="20" r="10" fill="#ffffff" fill-opacity="0.22"/>
+        <rect x="40" y="10" width="20" height="20" fill="#000000"/>
+        <text x="70" y="25" font-size="12" fill="#000000">OK</text>
+      </svg>
+    </body></html>"##;
+    let out = Engine::default()
+        .render(
+            &RenderInput::from_bytes(html.as_bytes()),
+            &RenderOptions::default(),
+        )
+        .unwrap();
+    let ops = &out.artifacts.display_list.pages[0].ops;
+    let gs_idx = ops
+        .iter()
+        .position(|op| matches!(op, DrawOp::SetExtGState { .. }))
+        .expect("expected SetExtGState for circle fill-opacity");
+    assert!(
+        matches!(ops.get(gs_idx.saturating_sub(1)), Some(DrawOp::SaveState)),
+        "SetExtGState must be preceded by SaveState"
+    );
+    assert!(
+        matches!(ops.get(gs_idx + 1), Some(DrawOp::DrawPath { .. }))
+            && matches!(ops.get(gs_idx + 2), Some(DrawOp::RestoreState)),
+        "SetExtGState must be restored immediately after the translucent shape"
+    );
+}

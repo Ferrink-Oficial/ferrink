@@ -259,6 +259,89 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
             }
         }
 
+        for rb in &page.rounded_borders {
+            let half = rb.width * 0.5;
+            let rw = rb.width_pt - rb.width;
+            let rh = rb.height_pt - rb.width;
+            if rb.width > 0.0 && rw > 0.0 && rh > 0.0 {
+                let needs_alpha = (rb.opacity - 1.0).abs() > 1e-3;
+                if needs_alpha {
+                    ops.push(DrawOp::SaveState);
+                    ops.push(DrawOp::SetExtGState {
+                        fill_alpha: rb.opacity,
+                        stroke_alpha: rb.opacity,
+                    });
+                }
+                let rx = rb.x_pt + half;
+                let ry = page.height_pt - rb.y_top_pt - rb.height_pt + half;
+                let rad = (rb.border_radius_pt - half)
+                    .max(0.0)
+                    .min(rw * 0.5)
+                    .min(rh * 0.5);
+                let segments = rounded_rect_segments(rx, ry, rw, rh, rad);
+                let emit_ring = |ops: &mut Vec<DrawOp>, w: f32, segs: Vec<PathSegment>| {
+                    let (line_cap, dash_array) = match rb.style {
+                        BorderStyle::Dashed => {
+                            (LineCap::Butt, vec![(w * 3.0).max(2.0), (w * 2.0).max(1.5)])
+                        }
+                        BorderStyle::Dotted => (LineCap::Round, vec![0.01, (w * 2.0).max(1.5)]),
+                        BorderStyle::Solid
+                        | BorderStyle::Double
+                        | BorderStyle::None
+                        | BorderStyle::Hidden => (LineCap::Butt, Vec::new()),
+                    };
+                    ops.push(DrawOp::DrawPath {
+                        segments: segs,
+                        fill: None,
+                        stroke: Some(VectorStroke {
+                            color: rb.color,
+                            width_pt: w,
+                            line_cap,
+                            line_join: LineJoin::Round,
+                            miter_limit: 4.0,
+                            dash_array,
+                            dash_offset: 0.0,
+                        }),
+                        even_odd: false,
+                    });
+                };
+                if rb.style == BorderStyle::Double {
+                    let third = (rb.width / 3.0).max(0.5);
+                    let inset = third * 2.0;
+                    emit_ring(
+                        &mut ops,
+                        third,
+                        rounded_rect_segments(
+                            rb.x_pt + third * 0.5,
+                            page.height_pt - rb.y_top_pt - rb.height_pt + third * 0.5,
+                            (rb.width_pt - third).max(0.5),
+                            (rb.height_pt - third).max(0.5),
+                            (rb.border_radius_pt - third * 0.5).max(0.0),
+                        ),
+                    );
+                    if rb.width_pt > inset * 2.0 && rb.height_pt > inset * 2.0 {
+                        emit_ring(
+                            &mut ops,
+                            third,
+                            rounded_rect_segments(
+                                rb.x_pt + rb.width - third * 0.5,
+                                page.height_pt - rb.y_top_pt - rb.height_pt + rb.width
+                                    - third * 0.5,
+                                (rb.width_pt - rb.width * 2.0 + third).max(0.5),
+                                (rb.height_pt - rb.width * 2.0 + third).max(0.5),
+                                (rb.border_radius_pt - rb.width + third * 0.5).max(0.0),
+                            ),
+                        );
+                    }
+                } else {
+                    emit_ring(&mut ops, rb.width, segments);
+                }
+                if needs_alpha {
+                    ops.push(DrawOp::RestoreState);
+                }
+            }
+        }
+
         for image in &page.images {
             if image.width_pt > 0.0 && image.height_pt > 0.0 {
                 ops.push(DrawOp::Image {

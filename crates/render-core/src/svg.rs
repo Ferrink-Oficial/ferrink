@@ -1088,7 +1088,9 @@ fn lower_element(
                 };
 
                 if fill.is_some() || stroke.is_some() {
-                    if fill_alpha < 1.0 - 1e-4 || stroke_alpha < 1.0 - 1e-4 {
+                    let has_opacity = fill_alpha < 1.0 - 1e-4 || stroke_alpha < 1.0 - 1e-4;
+                    if has_opacity {
+                        ctx.commands.push(SvgCommand::PushState);
                         ctx.commands.push(SvgCommand::SetOpacity {
                             fill_alpha,
                             stroke_alpha,
@@ -1100,6 +1102,9 @@ fn lower_element(
                         stroke,
                         even_odd: state.fill_even_odd,
                     });
+                    if has_opacity {
+                        ctx.commands.push(SvgCommand::PopState);
+                    }
                 }
             }
         }

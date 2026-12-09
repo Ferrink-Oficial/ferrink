@@ -235,6 +235,7 @@ pub struct LayoutBlock {
     pub border_radius_pt: f32,
     pub opacity: f32,
     pub lines: Vec<LayoutLine>,
+    pub children: Vec<LayoutBlock>,
     pub list_marker: Option<LayoutLine>,
     pub table: Option<LayoutTable>,
     pub columns: Option<LayoutColumns>,
@@ -379,14 +380,24 @@ enum RawItem {
         items: Vec<RawItem>,
         anchor_ids: Vec<String>,
     },
+    Container {
+        style: ComputedStyle,
+        extra_left_margin_pt: f32,
+        extra_right_margin_pt: f32,
+        items: Vec<RawItem>,
+        outside_marker: Option<(String, ComputedStyle)>,
+        anchor_ids: Vec<String>,
+        heading: Option<(u8, String)>,
+    },
 }
 
 impl RawItem {
     fn style_mut(&mut self) -> &mut ComputedStyle {
         match self {
-            Self::Block { style, .. } | Self::Table { style, .. } | Self::Columns { style, .. } => {
-                style
-            }
+            Self::Block { style, .. }
+            | Self::Table { style, .. }
+            | Self::Columns { style, .. }
+            | Self::Container { style, .. } => style,
         }
     }
 
@@ -394,7 +405,8 @@ impl RawItem {
         match self {
             Self::Block { anchor_ids, .. }
             | Self::Table { anchor_ids, .. }
-            | Self::Columns { anchor_ids, .. } => anchor_ids,
+            | Self::Columns { anchor_ids, .. }
+            | Self::Container { anchor_ids, .. } => anchor_ids,
         }
     }
 }
@@ -739,6 +751,7 @@ fn layout_raw_items(
                         border_radius_pt: style.border_radius_pt,
                         opacity: style.opacity,
                         lines,
+                        children: Vec::new(),
                         list_marker,
                         table: None,
                         columns: None,
@@ -815,6 +828,7 @@ fn layout_raw_items(
                             border_radius_pt: cap.style.border_radius_pt,
                             opacity: cap.style.opacity,
                             lines: cap_lines,
+                            children: Vec::new(),
                             list_marker: None,
                             table: None,
                             columns: None,
@@ -848,6 +862,7 @@ fn layout_raw_items(
                     border_radius_pt: style.border_radius_pt,
                     opacity: style.opacity,
                     lines: Vec::new(),
+                    children: Vec::new(),
                     list_marker: None,
                     table: Some(table),
                     columns: None,
@@ -934,6 +949,7 @@ fn layout_raw_items(
                     border_radius_pt: style.border_radius_pt,
                     opacity: style.opacity,
                     lines: Vec::new(),
+                    children: Vec::new(),
                     list_marker: None,
                     table: None,
                     columns: Some(LayoutColumns {
@@ -951,6 +967,96 @@ fn layout_raw_items(
                     anchor_ids,
                     heading: None,
                 });
+            }
+            RawItem::Container {
+                style,
+                extra_left_margin_pt,
+                extra_right_margin_pt,
+                items,
+                outside_marker,
+                anchor_ids,
+                heading,
+            } => {
+                if style.display == Display::None {
+                    continue;
+                }
+                let margin_top = style.margin_top.resolve(base_avail_width);
+                let margin_bottom = style.margin_bottom.resolve(base_avail_width);
+                let margin_left = style.margin_left.resolve(base_avail_width);
+                let margin_right = style.margin_right.resolve(base_avail_width);
+                let total_left = extra_left_margin_pt + margin_left;
+                let total_right = extra_right_margin_pt + margin_right;
+                let containing_w = (base_avail_width - total_left - total_right).max(1.0);
+
+                let pad_top = style.padding_top.resolve(containing_w);
+                let pad_right = style.padding_right.resolve(containing_w);
+                let pad_bottom = style.padding_bottom.resolve(containing_w);
+                let pad_left = style.padding_left.resolve(containing_w);
+                let borders = resolve_box_borders(&style);
+                let content_width = resolve_block_content_width(
+                    &style,
+                    containing_w,
+                    pad_left + pad_right,
+                    borders.left.width_pt + borders.right.width_pt,
+                );
+                let border_box_width = content_width
+                    + pad_left
+                    + pad_right
+                    + borders.left.width_pt
+                    + borders.right.width_pt;
+                let explicit_height = resolve_explicit_box_height(
+                    &style,
+                    pad_top + pad_bottom,
+                    borders.top.width_pt + borders.bottom.width_pt,
+                );
+                let list_marker = if let Some((marker_text, marker_style)) = outside_marker {
+                    Some(shape_margin_box_line(
+                        &marker_text,
+                        &marker_style,
+                        text.fonts,
+                        mode,
+                        limits,
+                        diagnostics,
+                    )?)
+                } else {
+                    None
+                };
+                let children =
+                    layout_raw_items(items, content_width, mode, limits, diagnostics, text)?;
+                if !children.is_empty()
+                    || element_has_box_chrome(&style)
+                    || list_marker.is_some()
+                    || !anchor_ids.is_empty()
+                {
+                    layout_blocks.push(LayoutBlock {
+                        margin_top_pt: margin_top,
+                        margin_bottom_pt: margin_bottom,
+                        margin_left_pt: total_left,
+                        available_width_pt: content_width,
+                        padding_top_pt: pad_top,
+                        padding_right_pt: pad_right,
+                        padding_bottom_pt: pad_bottom,
+                        padding_left_pt: pad_left,
+                        box_width_pt: border_box_width,
+                        box_height_pt: explicit_height,
+                        background_color: style.background_color,
+                        borders,
+                        border_radius_pt: style.border_radius_pt,
+                        opacity: style.opacity,
+                        lines: Vec::new(),
+                        children,
+                        list_marker,
+                        table: None,
+                        columns: None,
+                        break_before: style.break_before,
+                        break_after: style.break_after,
+                        break_inside: style.break_inside,
+                        orphans: style.orphans,
+                        widows: style.widows,
+                        anchor_ids,
+                        heading,
+                    });
+                }
             }
         }
     }
@@ -1545,68 +1651,124 @@ fn collect_blocks(
                     });
 
                     let child_list = ListCounterState::from_container(tag, attrs, children);
-                    let start = out.len();
-                    collect_inline_or_nested(
-                        children,
-                        style,
-                        extra_left,
-                        extra_right,
-                        child_list,
-                        active_href,
-                        &mut inner_inlines,
-                        &mut inner_ids,
-                        out,
-                    );
-                    let has_box_chrome = element_has_box_chrome(style) || outside_marker.is_some();
-                    if has_inline_content(&inner_inlines) || has_box_chrome {
-                        let emitted_before = out.len() > start;
-                        let block_style = if emitted_before {
-                            let mut s = anonymous_wrapper_style(style);
-                            s.margin_bottom = style.margin_bottom;
-                            s.margin_bottom_pt = style.margin_bottom_pt;
-                            s
-                        } else {
-                            ComputedStyle {
-                                break_before: BreakValue::Auto,
-                                break_after: BreakValue::Auto,
-                                ..style.clone()
+                    if element_has_box_chrome(style) {
+                        let mut container_items = Vec::new();
+                        let inner_style = anonymous_wrapper_style(style);
+                        let mut child_ids = Vec::new();
+                        collect_inline_or_nested(
+                            children,
+                            &inner_style,
+                            0.0,
+                            0.0,
+                            child_list,
+                            active_href,
+                            &mut inner_inlines,
+                            &mut child_ids,
+                            &mut container_items,
+                        );
+                        if container_items.is_empty() {
+                            if has_inline_content(&inner_inlines)
+                                || element_has_box_chrome(style)
+                                || outside_marker.is_some()
+                            {
+                                inner_ids.extend(child_ids);
+                                out.push(RawItem::Block {
+                                    style: style.clone(),
+                                    extra_left_margin_pt: extra_left,
+                                    extra_right_margin_pt: extra_right,
+                                    inlines: inner_inlines,
+                                    outside_marker,
+                                    anchor_ids: inner_ids,
+                                    heading,
+                                });
                             }
-                        };
-                        let (l, r) = if emitted_before {
-                            (
-                                extra_left
-                                    + style.margin_left.as_pt_or_zero()
-                                    + style.padding_left.as_pt_or_zero()
-                                    + style.border_left.effective_width_pt(),
-                                extra_right
-                                    + style.margin_right.as_pt_or_zero()
-                                    + style.padding_right.as_pt_or_zero()
-                                    + style.border_right.effective_width_pt(),
-                            )
                         } else {
-                            (extra_left, extra_right)
-                        };
-                        out.push(RawItem::Block {
-                            style: block_style,
-                            extra_left_margin_pt: l,
-                            extra_right_margin_pt: r,
-                            inlines: inner_inlines,
-                            outside_marker: if emitted_before {
-                                None
+                            if has_inline_content(&inner_inlines) || !child_ids.is_empty() {
+                                container_items.push(RawItem::Block {
+                                    style: inner_style,
+                                    extra_left_margin_pt: 0.0,
+                                    extra_right_margin_pt: 0.0,
+                                    inlines: inner_inlines,
+                                    outside_marker: None,
+                                    anchor_ids: child_ids,
+                                    heading: None,
+                                });
+                            }
+                            out.push(RawItem::Container {
+                                style: style.clone(),
+                                extra_left_margin_pt: extra_left,
+                                extra_right_margin_pt: extra_right,
+                                items: container_items,
+                                outside_marker,
+                                anchor_ids: inner_ids,
+                                heading,
+                            });
+                        }
+                    } else {
+                        let start = out.len();
+                        collect_inline_or_nested(
+                            children,
+                            style,
+                            extra_left,
+                            extra_right,
+                            child_list,
+                            active_href,
+                            &mut inner_inlines,
+                            &mut inner_ids,
+                            out,
+                        );
+                        let has_box_chrome =
+                            element_has_box_chrome(style) || outside_marker.is_some();
+                        if has_inline_content(&inner_inlines) || has_box_chrome {
+                            let emitted_before = out.len() > start;
+                            let block_style = if emitted_before {
+                                let mut s = anonymous_wrapper_style(style);
+                                s.margin_bottom = style.margin_bottom;
+                                s.margin_bottom_pt = style.margin_bottom_pt;
+                                s
                             } else {
-                                outside_marker.take()
-                            },
-                            anchor_ids: if emitted_before {
-                                Vec::new()
+                                ComputedStyle {
+                                    break_before: BreakValue::Auto,
+                                    break_after: BreakValue::Auto,
+                                    ..style.clone()
+                                }
+                            };
+                            let (l, r) = if emitted_before {
+                                (
+                                    extra_left
+                                        + style.margin_left.as_pt_or_zero()
+                                        + style.padding_left.as_pt_or_zero()
+                                        + style.border_left.effective_width_pt(),
+                                    extra_right
+                                        + style.margin_right.as_pt_or_zero()
+                                        + style.padding_right.as_pt_or_zero()
+                                        + style.border_right.effective_width_pt(),
+                                )
                             } else {
-                                std::mem::take(&mut inner_ids)
-                            },
-                            heading: if emitted_before { None } else { heading },
-                        });
+                                (extra_left, extra_right)
+                            };
+                            out.push(RawItem::Block {
+                                style: block_style,
+                                extra_left_margin_pt: l,
+                                extra_right_margin_pt: r,
+                                inlines: inner_inlines,
+                                outside_marker: if emitted_before {
+                                    None
+                                } else {
+                                    outside_marker.take()
+                                },
+                                anchor_ids: if emitted_before {
+                                    Vec::new()
+                                } else {
+                                    std::mem::take(&mut inner_ids)
+                                },
+                                heading: if emitted_before { None } else { heading },
+                            });
+                        }
+                        attach_outside_marker(&mut out[start..], outside_marker);
+                        attach_anchor_ids(&mut out[start..], &inner_ids);
+                        propagate_container_breaks(&mut out[start..], style);
                     }
-                    attach_outside_marker(&mut out[start..], outside_marker);
-                    attach_anchor_ids(&mut out[start..], &inner_ids);
-                    propagate_container_breaks(&mut out[start..], style);
                 } else {
                     if let Some(eid) = id {
                         pending_ids.push(eid.clone());
@@ -1818,68 +1980,124 @@ fn collect_inline_or_nested(
                     });
 
                     let child_list = ListCounterState::from_container(tag, attrs, children);
-                    let start = out_items.len();
-                    collect_inline_or_nested(
-                        children,
-                        style,
-                        child_extra_left,
-                        child_extra_right,
-                        child_list,
-                        active_href,
-                        &mut child_inlines,
-                        &mut child_ids,
-                        out_items,
-                    );
-                    let has_box_chrome = element_has_box_chrome(style) || outside_marker.is_some();
-                    if has_inline_content(&child_inlines) || has_box_chrome {
-                        let emitted_before = out_items.len() > start;
-                        let block_style_eff = if emitted_before {
-                            let mut s = anonymous_wrapper_style(style);
-                            s.margin_bottom = style.margin_bottom;
-                            s.margin_bottom_pt = style.margin_bottom_pt;
-                            s
-                        } else {
-                            ComputedStyle {
-                                break_before: BreakValue::Auto,
-                                break_after: BreakValue::Auto,
-                                ..style.clone()
+                    if element_has_box_chrome(style) {
+                        let mut container_items = Vec::new();
+                        let inner_style = anonymous_wrapper_style(style);
+                        let mut inner_child_ids = Vec::new();
+                        collect_inline_or_nested(
+                            children,
+                            &inner_style,
+                            0.0,
+                            0.0,
+                            child_list,
+                            active_href,
+                            &mut child_inlines,
+                            &mut inner_child_ids,
+                            &mut container_items,
+                        );
+                        if container_items.is_empty() {
+                            if has_inline_content(&child_inlines)
+                                || element_has_box_chrome(style)
+                                || outside_marker.is_some()
+                            {
+                                child_ids.extend(inner_child_ids);
+                                out_items.push(RawItem::Block {
+                                    style: style.clone(),
+                                    extra_left_margin_pt: child_extra_left,
+                                    extra_right_margin_pt: child_extra_right,
+                                    inlines: child_inlines,
+                                    outside_marker,
+                                    anchor_ids: child_ids,
+                                    heading,
+                                });
                             }
-                        };
-                        let (l, r) = if emitted_before {
-                            (
-                                child_extra_left
-                                    + style.margin_left.as_pt_or_zero()
-                                    + style.padding_left.as_pt_or_zero()
-                                    + style.border_left.effective_width_pt(),
-                                child_extra_right
-                                    + style.margin_right.as_pt_or_zero()
-                                    + style.padding_right.as_pt_or_zero()
-                                    + style.border_right.effective_width_pt(),
-                            )
                         } else {
-                            (child_extra_left, child_extra_right)
-                        };
-                        out_items.push(RawItem::Block {
-                            style: block_style_eff,
-                            extra_left_margin_pt: l,
-                            extra_right_margin_pt: r,
-                            inlines: child_inlines,
-                            outside_marker: if emitted_before {
-                                None
+                            if has_inline_content(&child_inlines) || !inner_child_ids.is_empty() {
+                                container_items.push(RawItem::Block {
+                                    style: inner_style,
+                                    extra_left_margin_pt: 0.0,
+                                    extra_right_margin_pt: 0.0,
+                                    inlines: child_inlines,
+                                    outside_marker: None,
+                                    anchor_ids: inner_child_ids,
+                                    heading: None,
+                                });
+                            }
+                            out_items.push(RawItem::Container {
+                                style: style.clone(),
+                                extra_left_margin_pt: child_extra_left,
+                                extra_right_margin_pt: child_extra_right,
+                                items: container_items,
+                                outside_marker,
+                                anchor_ids: child_ids,
+                                heading,
+                            });
+                        }
+                    } else {
+                        let start = out_items.len();
+                        collect_inline_or_nested(
+                            children,
+                            style,
+                            child_extra_left,
+                            child_extra_right,
+                            child_list,
+                            active_href,
+                            &mut child_inlines,
+                            &mut child_ids,
+                            out_items,
+                        );
+                        let has_box_chrome =
+                            element_has_box_chrome(style) || outside_marker.is_some();
+                        if has_inline_content(&child_inlines) || has_box_chrome {
+                            let emitted_before = out_items.len() > start;
+                            let block_style_eff = if emitted_before {
+                                let mut s = anonymous_wrapper_style(style);
+                                s.margin_bottom = style.margin_bottom;
+                                s.margin_bottom_pt = style.margin_bottom_pt;
+                                s
                             } else {
-                                outside_marker.take()
-                            },
-                            anchor_ids: if emitted_before {
-                                Vec::new()
+                                ComputedStyle {
+                                    break_before: BreakValue::Auto,
+                                    break_after: BreakValue::Auto,
+                                    ..style.clone()
+                                }
+                            };
+                            let (l, r) = if emitted_before {
+                                (
+                                    child_extra_left
+                                        + style.margin_left.as_pt_or_zero()
+                                        + style.padding_left.as_pt_or_zero()
+                                        + style.border_left.effective_width_pt(),
+                                    child_extra_right
+                                        + style.margin_right.as_pt_or_zero()
+                                        + style.padding_right.as_pt_or_zero()
+                                        + style.border_right.effective_width_pt(),
+                                )
                             } else {
-                                std::mem::take(&mut child_ids)
-                            },
-                            heading: if emitted_before { None } else { heading },
-                        });
+                                (child_extra_left, child_extra_right)
+                            };
+                            out_items.push(RawItem::Block {
+                                style: block_style_eff,
+                                extra_left_margin_pt: l,
+                                extra_right_margin_pt: r,
+                                inlines: child_inlines,
+                                outside_marker: if emitted_before {
+                                    None
+                                } else {
+                                    outside_marker.take()
+                                },
+                                anchor_ids: if emitted_before {
+                                    Vec::new()
+                                } else {
+                                    std::mem::take(&mut child_ids)
+                                },
+                                heading: if emitted_before { None } else { heading },
+                            });
+                        }
+                        attach_outside_marker(&mut out_items[start..], outside_marker);
+                        attach_anchor_ids(&mut out_items[start..], &child_ids);
+                        propagate_container_breaks(&mut out_items[start..], style);
                     }
-                    attach_outside_marker(&mut out_items[start..], outside_marker);
-                    attach_anchor_ids(&mut out_items[start..], &child_ids);
-                    propagate_container_breaks(&mut out_items[start..], style);
                 } else {
                     if let Some(eid) = id {
                         in_ids.push(eid.clone());

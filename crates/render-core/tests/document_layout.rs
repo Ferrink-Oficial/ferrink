@@ -222,3 +222,49 @@ fn lists_combinators_pseudo_selectors_and_text_effects() {
             .any(|op| matches!(op, DrawOp::DrawPath { .. }))
     );
 }
+
+#[test]
+fn container_box_chrome_and_rounded_borders_preserve_across_columns_and_pages() {
+    let html = r#"<!doctype html><html><head><style>
+        @page { size: 420pt 320pt; margin: 24pt; }
+        .cols { column-count: 2; column-gap: 12pt; }
+        .box-card {
+            background-color: #f1f5f9;
+            border: 1.5pt dashed #334155;
+            border-radius: 6pt;
+            padding: 8pt;
+            break-inside: avoid;
+        }
+    </style></head><body>
+      <div class="cols">
+        <div class="box-card">
+          <h3>Card Title</h3>
+          <p>Inside nested child block with padding and rounded dashed border.</p>
+        </div>
+        <p>Trailing paragraph inside multi-column container.</p>
+      </div>
+    </body></html>"#;
+
+    let out = render_strict(html);
+    let page = &out.artifacts.paginated.pages[0];
+    assert!(
+        !page.fills.is_empty(),
+        "expected container card background fill inside columns"
+    );
+    assert!(
+        !page.rounded_borders.is_empty(),
+        "expected rounded border rectangle on .box-card"
+    );
+    let card_fill = &page.fills[0];
+    let card_rb = &page.rounded_borders[0];
+    assert!((card_rb.border_radius_pt - 6.0).abs() < 1e-3);
+    assert!(card_fill.height_pt > 30.0);
+    // Heading inside container card must still produce an outline bookmark.
+    assert!(
+        out.artifacts
+            .paginated
+            .bookmarks
+            .iter()
+            .any(|b| b.title == "Card Title")
+    );
+}

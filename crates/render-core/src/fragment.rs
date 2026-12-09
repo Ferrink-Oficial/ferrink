@@ -10,7 +10,7 @@ use crate::diagnostics::{
 use crate::fonts::FontCatalog;
 use crate::layout::{
     LayoutBlock, LayoutColumns, LayoutDocument, LayoutLine, LayoutTable, LayoutTableCell,
-    LayoutTableRow, ResolvedBorders, shape_margin_box_line,
+    LayoutTableRow, ResolvedBorderEdge, ResolvedBorders, shape_margin_box_line,
 };
 use crate::options::RenderLimits;
 use crate::styles::{
@@ -39,6 +39,20 @@ pub struct PositionedStroke {
     pub x2_pt: f32,
     pub y2_top_pt: f32,
     pub width_pt: f32,
+    pub style: BorderStyle,
+    pub color: Color,
+    pub opacity: f32,
+}
+
+/// A uniform rounded border rectangle on a page (coordinates relative to page top-left).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PositionedRoundedBorder {
+    pub x_pt: f32,
+    pub y_top_pt: f32,
+    pub width_pt: f32,
+    pub height_pt: f32,
+    pub border_radius_pt: f32,
+    pub width: f32,
     pub style: BorderStyle,
     pub color: Color,
     pub opacity: f32,
@@ -115,6 +129,7 @@ pub struct PageFragment {
     pub height_pt: f32,
     pub fills: Vec<PositionedRect>,
     pub strokes: Vec<PositionedStroke>,
+    pub rounded_borders: Vec<PositionedRoundedBorder>,
     pub lines: Vec<PositionedLine>,
     pub images: Vec<PositionedImage>,
     pub svgs: Vec<PositionedSvg>,
@@ -223,6 +238,7 @@ pub fn paginate_document(
         height_pt: layout.page_height_pt,
         fills: Vec::new(),
         strokes: Vec::new(),
+        rounded_borders: Vec::new(),
         lines: Vec::new(),
         images: Vec::new(),
         svgs: Vec::new(),
@@ -335,6 +351,7 @@ pub fn paginate_document(
                 diagnostics,
                 &mut pages,
                 &mut cur_y,
+                &mut nav,
             )?;
         }
     }
@@ -433,6 +450,28 @@ fn block_height(block: &LayoutBlock) -> f32 {
             + block.padding_bottom_pt
             + block.borders.bottom.width_pt;
     }
+    if !block.children.is_empty() {
+        let pad_top = block.borders.top.width_pt + block.padding_top_pt;
+        let pad_bottom = block.borders.bottom.width_pt + block.padding_bottom_pt;
+        let mut inner_h = 0.0f32;
+        for (i, ch) in block.children.iter().enumerate() {
+            let gap = if i == 0 {
+                if pad_top > 0.0 { ch.margin_top_pt } else { 0.0 }
+            } else {
+                adjoining_margin(block.children[i - 1].margin_bottom_pt, ch.margin_top_pt)
+            };
+            inner_h += gap + block_height(ch);
+        }
+        if pad_bottom > 0.0
+            && let Some(last) = block.children.last()
+        {
+            inner_h += last.margin_bottom_pt;
+        }
+        return block
+            .box_height_pt
+            .unwrap_or(0.0)
+            .max(pad_top + inner_h + pad_bottom);
+    }
     let lines: f32 = block.lines.iter().map(|line| line.line_height_pt).sum();
     block.box_height_pt.unwrap_or(0.0).max(
         block.borders.top.width_pt
@@ -449,6 +488,24 @@ fn minimum_block_start(block: &LayoutBlock, full_height: f32, capacity: f32) -> 
         || (block.break_inside == BreakValue::Avoid && full_height <= capacity + 1e-4)
     {
         return full_height;
+    }
+    if !block.children.is_empty() {
+        let pad_top = block.borders.top.width_pt + block.padding_top_pt;
+        let first = &block.children[0];
+        let first_h = block_height(first);
+        let first_min = minimum_block_start(first, first_h, capacity);
+        let lead = pad_top
+            + if pad_top > 0.0 {
+                first.margin_top_pt
+            } else {
+                0.0
+            }
+            + first_min;
+        return if lead <= capacity + 1e-4 {
+            lead
+        } else {
+            full_height
+        };
     }
     if block.lines.is_empty() {
         return full_height;
@@ -478,7 +535,22 @@ fn paginate_block(
     diagnostics: &[Diagnostic],
     pages: &mut Vec<PageFragment>,
     y: &mut f32,
+    nav: &mut NavRecorder,
 ) -> Result<(), RenderError> {
+    if !block.children.is_empty() {
+        return paginate_container_block(
+            block,
+            x,
+            top,
+            bottom,
+            layout,
+            limits,
+            diagnostics,
+            pages,
+            y,
+            nav,
+        );
+    }
     let mut next = 0;
     let mut prefix = block.borders.top.width_pt + block.padding_top_pt;
     let mut suffix = (box_height
@@ -642,24 +714,14 @@ fn paginate_block(
                     opacity: block.opacity,
                 });
             }
-            let mut borders = block.borders;
-            borders.top.width_pt = if first {
-                borders.top.width_pt.min(height)
-            } else {
-                0.0
-            };
-            borders.bottom.width_pt = if last {
-                borders.bottom.width_pt.min(height)
-            } else {
-                0.0
-            };
-            emit_box_border_strokes(
-                &mut page.strokes,
+            emit_box_border_for_page(
+                page,
                 x,
                 start,
                 block.box_width_pt,
                 height,
-                borders,
+                borders_for_slice(block.borders, first, last, height),
+                block.border_radius_pt,
                 block.opacity,
             );
             first = false;
@@ -672,12 +734,317 @@ fn paginate_block(
     }
 }
 
+fn borders_for_slice(
+    mut borders: ResolvedBorders,
+    first: bool,
+    last: bool,
+    height: f32,
+) -> ResolvedBorders {
+    borders.top.width_pt = if first {
+        borders.top.width_pt.min(height)
+    } else {
+        0.0
+    };
+    borders.bottom.width_pt = if last {
+        borders.bottom.width_pt.min(height)
+    } else {
+        0.0
+    };
+    borders
+}
+
+#[allow(clippy::too_many_arguments)]
+fn flush_container_slice_chrome(
+    page: &mut PageFragment,
+    block: &LayoutBlock,
+    x: f32,
+    y_start: f32,
+    y_end: f32,
+    fill_idx: usize,
+    is_first: bool,
+    is_last: bool,
+) {
+    let h = y_end - y_start;
+    if h <= 0.0 {
+        return;
+    }
+    if let Some(color) = block.background_color {
+        let idx = fill_idx.min(page.fills.len());
+        page.fills.insert(
+            idx,
+            PositionedRect {
+                x_pt: x,
+                y_top_pt: y_start,
+                width_pt: block.box_width_pt,
+                height_pt: h,
+                color,
+                border_radius_pt: block.border_radius_pt,
+                opacity: block.opacity,
+            },
+        );
+    }
+    let borders = borders_for_slice(block.borders, is_first, is_last, h);
+    emit_box_border_for_page(
+        page,
+        x,
+        y_start,
+        block.box_width_pt,
+        h,
+        borders,
+        block.border_radius_pt,
+        block.opacity,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paginate_container_block(
+    block: &LayoutBlock,
+    x: f32,
+    top: f32,
+    bottom: f32,
+    layout: &LayoutDocument,
+    limits: &RenderLimits,
+    diagnostics: &[Diagnostic],
+    pages: &mut Vec<PageFragment>,
+    y: &mut f32,
+    nav: &mut NavRecorder,
+) -> Result<(), RenderError> {
+    let start_page_idx = pages.len() - 1;
+    let mut slice_page = start_page_idx;
+    let mut slice_y_start = *y;
+    let mut slice_fill_idx = pages[slice_page].fills.len();
+
+    let pad_top = block.borders.top.width_pt + block.padding_top_pt;
+    let pad_bottom = block.borders.bottom.width_pt + block.padding_bottom_pt;
+    let prefix_here = pad_top.min((bottom - *y).max(0.0));
+    *y += prefix_here;
+    let child_x = x + block.borders.left.width_pt + block.padding_left_pt;
+
+    if let Some(marker) = &block.list_marker {
+        let marker_x = (child_x - marker.width_pt - 5.0).max(0.0);
+        emit_line_to_page(
+            &mut pages[slice_page],
+            marker_x,
+            *y,
+            marker.width_pt,
+            marker,
+        );
+    }
+
+    let capacity = bottom - top;
+    let heights: Vec<_> = block.children.iter().map(block_height).collect();
+    for (ci, child) in block.children.iter().enumerate() {
+        let prev = ci.checked_sub(1).map(|i| &block.children[i]);
+        let after = prev.map_or(BreakValue::Auto, |b| b.break_after);
+        let occupied = *y > top + 1e-4 || page_has_content(pages.last().unwrap());
+        let forced = occupied && forced_boundary(after, child.break_before);
+        let gap = match prev {
+            None => {
+                if pad_top > 0.0 {
+                    child.margin_top_pt
+                } else {
+                    0.0
+                }
+            }
+            Some(p) => {
+                if occupied {
+                    adjoining_margin(p.margin_bottom_pt, child.margin_top_pt)
+                } else {
+                    child.margin_top_pt
+                }
+            }
+        };
+        let mut keep_h = if child.break_inside == BreakValue::Avoid {
+            heights[ci]
+        } else {
+            0.0
+        };
+        if let Some(next_ch) = block.children.get(ci + 1)
+            && avoided_boundary(child.break_after, next_ch.break_before)
+        {
+            let next_start = minimum_block_start(next_ch, heights[ci + 1], capacity);
+            let pair = heights[ci]
+                + adjoining_margin(child.margin_bottom_pt, next_ch.margin_top_pt)
+                + next_start;
+            if pair <= capacity + 1e-4 {
+                keep_h = keep_h.max(pair);
+            }
+        }
+        let move_group =
+            keep_h > 0.0 && keep_h <= capacity + 1e-4 && *y + gap + keep_h > bottom + 1e-4;
+        if forced || (occupied && move_group) {
+            flush_container_slice_chrome(
+                &mut pages[slice_page],
+                block,
+                x,
+                slice_y_start,
+                (*y).max(slice_y_start),
+                slice_fill_idx,
+                slice_page == start_page_idx,
+                false,
+            );
+            push_new_page(pages, layout, limits, diagnostics)?;
+            slice_page = pages.len() - 1;
+            slice_y_start = top;
+            slice_fill_idx = 0;
+            *y = top + if forced { child.margin_top_pt } else { 0.0 };
+        } else {
+            *y += gap;
+        }
+
+        let mut glyphs_remaining = usize::MAX;
+        nav.record_block(child, pages.len() - 1, *y);
+        if let Some(table) = &child.table {
+            paginate_table(
+                table,
+                child_x,
+                top,
+                bottom,
+                layout,
+                limits,
+                diagnostics,
+                pages,
+                y,
+                &mut glyphs_remaining,
+                nav,
+            )?;
+        } else if let Some(cols) = &child.columns {
+            paginate_columns(
+                child,
+                cols,
+                child_x,
+                top,
+                bottom,
+                layout,
+                limits,
+                diagnostics,
+                pages,
+                y,
+                nav,
+            )?;
+        } else {
+            paginate_block(
+                child,
+                heights[ci],
+                child_x,
+                top,
+                bottom,
+                layout,
+                limits,
+                diagnostics,
+                pages,
+                y,
+                nav,
+            )?;
+        }
+
+        if pages.len() - 1 > slice_page {
+            flush_container_slice_chrome(
+                &mut pages[slice_page],
+                block,
+                x,
+                slice_y_start,
+                bottom,
+                slice_fill_idx,
+                slice_page == start_page_idx,
+                false,
+            );
+            for mid in (slice_page + 1)..(pages.len() - 1) {
+                flush_container_slice_chrome(
+                    &mut pages[mid],
+                    block,
+                    x,
+                    top,
+                    bottom,
+                    0,
+                    false,
+                    false,
+                );
+            }
+            slice_page = pages.len() - 1;
+            slice_y_start = top;
+            slice_fill_idx = 0;
+        }
+    }
+
+    let last_mb = if pad_bottom > 0.0 {
+        block.children.last().map_or(0.0, |c| c.margin_bottom_pt)
+    } else {
+        0.0
+    };
+    *y += (last_mb + pad_bottom).min((bottom - *y).max(0.0));
+    if slice_page == start_page_idx
+        && let Some(min_h) = block.box_height_pt
+    {
+        *y = (*y).max(slice_y_start + min_h.min((bottom - slice_y_start).max(0.0)));
+    }
+    flush_container_slice_chrome(
+        &mut pages[slice_page],
+        block,
+        x,
+        slice_y_start,
+        *y,
+        slice_fill_idx,
+        slice_page == start_page_idx,
+        true,
+    );
+    Ok(())
+}
+
 fn page_has_content(page: &PageFragment) -> bool {
     !page.lines.is_empty()
         || !page.fills.is_empty()
         || !page.strokes.is_empty()
+        || !page.rounded_borders.is_empty()
         || !page.images.is_empty()
         || !page.svgs.is_empty()
+}
+
+fn uniform_rounded_edge(borders: ResolvedBorders) -> Option<ResolvedBorderEdge> {
+    let top = borders.top;
+    if top.width_pt <= 0.0 || matches!(top.style, BorderStyle::None | BorderStyle::Hidden) {
+        return None;
+    }
+    let edges = [borders.right, borders.bottom, borders.left];
+    if edges.iter().all(|e| {
+        (e.width_pt - top.width_pt).abs() < 1e-3 && e.style == top.style && e.color == top.color
+    }) {
+        Some(top)
+    } else {
+        None
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_box_border_for_page(
+    page: &mut PageFragment,
+    x: f32,
+    y_top: f32,
+    width: f32,
+    height: f32,
+    borders: ResolvedBorders,
+    border_radius_pt: f32,
+    opacity: f32,
+) {
+    if border_radius_pt > 0.0
+        && let Some(edge) = uniform_rounded_edge(borders)
+        && width > edge.width_pt
+        && height > edge.width_pt
+    {
+        page.rounded_borders.push(PositionedRoundedBorder {
+            x_pt: x,
+            y_top_pt: y_top,
+            width_pt: width,
+            height_pt: height,
+            border_radius_pt,
+            width: edge.width_pt,
+            style: edge.style,
+            color: edge.color,
+            opacity,
+        });
+        return;
+    }
+    emit_box_border_strokes(&mut page.strokes, x, y_top, width, height, borders, opacity);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -711,13 +1078,14 @@ fn emit_replaced_chrome(
             opacity,
         });
     }
-    emit_box_border_strokes(
-        &mut page.strokes,
+    emit_box_border_for_page(
+        page,
         border_x,
         border_y,
         border_box_width_pt,
         border_box_height_pt,
         borders,
+        border_radius_pt,
         opacity,
     );
 }
@@ -727,6 +1095,8 @@ fn emit_block_non_paginating(
     block: &LayoutBlock,
     x: f32,
     y_top: f32,
+    page_idx: usize,
+    nav: Option<&mut NavRecorder>,
 ) -> f32 {
     if let Some(table) = &block.table {
         let mut cy = y_top;
@@ -746,18 +1116,45 @@ fn emit_block_non_paginating(
                 opacity: block.opacity,
             });
         }
-        emit_box_border_strokes(
-            &mut page.strokes,
+        emit_box_border_for_page(
+            page,
             x,
             y_top,
             block.box_width_pt,
             bh,
             block.borders,
+            block.border_radius_pt,
             block.opacity,
         );
     }
     let text_x = x + block.borders.left.width_pt + block.padding_left_pt;
     let mut ly = y_top + block.borders.top.width_pt + block.padding_top_pt;
+    if !block.children.is_empty() {
+        if let Some(marker) = &block.list_marker {
+            let marker_x = (text_x - marker.width_pt - 5.0).max(0.0);
+            emit_line_to_page(page, marker_x, ly, marker.width_pt, marker);
+        }
+        let pad_top = block.borders.top.width_pt + block.padding_top_pt;
+        let mut nav = nav;
+        for (idx, sub) in block.children.iter().enumerate() {
+            let gap = if idx == 0 {
+                if pad_top > 0.0 {
+                    sub.margin_top_pt
+                } else {
+                    0.0
+                }
+            } else {
+                adjoining_margin(block.children[idx - 1].margin_bottom_pt, sub.margin_top_pt)
+            };
+            ly += gap;
+            if let Some(ref mut n) = nav {
+                n.record_block(sub, page_idx, ly);
+            }
+            let h = emit_block_non_paginating(page, sub, text_x, ly, page_idx, nav.as_deref_mut());
+            ly += h;
+        }
+        return bh;
+    }
     for (idx, line) in block.lines.iter().enumerate() {
         if idx == 0
             && let Some(marker) = &block.list_marker
@@ -880,13 +1277,14 @@ fn emit_line_to_page(
                 opacity: ib.opacity,
             });
         }
-        emit_box_border_strokes(
-            &mut page.strokes,
+        emit_box_border_for_page(
+            page,
             bx,
             by,
             ib.border_box_width_pt,
             ib.border_box_height_pt,
             ib.borders,
+            ib.border_radius_pt,
             ib.opacity,
         );
         let inner_x = bx + ib.borders.left.width_pt + ib.padding_left_pt;
@@ -898,7 +1296,7 @@ fn emit_line_to_page(
             } else {
                 inner_y += sub.margin_top_pt;
             }
-            let h = emit_block_non_paginating(page, sub, inner_x, inner_y);
+            let h = emit_block_non_paginating(page, sub, inner_x, inner_y, 0, None);
             inner_y += h;
         }
     }
@@ -949,6 +1347,7 @@ fn push_new_page(
         height_pt: layout.page_height_pt,
         fills: Vec::new(),
         strokes: Vec::new(),
+        rounded_borders: Vec::new(),
         lines: Vec::new(),
         images: Vec::new(),
         svgs: Vec::new(),
@@ -1052,13 +1451,14 @@ fn paginate_columns(
                     opacity: block.opacity,
                 });
             }
-            emit_box_border_strokes(
-                &mut page.strokes,
+            emit_box_border_for_page(
+                page,
                 x_left,
                 *cur_y,
                 block.box_width_pt,
                 bh,
                 block.borders,
+                block.border_radius_pt,
                 block.opacity,
             );
             *cur_y += bh;
@@ -1177,13 +1577,14 @@ fn paginate_columns(
             } else {
                 0.0
             };
-            emit_box_border_strokes(
-                &mut page.strokes,
+            emit_box_border_for_page(
+                page,
                 x_left,
                 start_y,
                 block.box_width_pt,
                 frag_h,
                 borders,
+                block.border_radius_pt,
                 block.opacity,
             );
             first_fragment = false;
@@ -1237,7 +1638,14 @@ fn pack_columns_step(
                 }
                 if let Some((ref mut page, ref mut nav)) = out {
                     nav.record_block(b, page_idx, y_top + cy + gap);
-                    emit_block_non_paginating(page, b, col_x, y_top + cy + gap);
+                    emit_block_non_paginating(
+                        page,
+                        b,
+                        col_x,
+                        y_top + cy + gap,
+                        page_idx,
+                        Some(*nav),
+                    );
                 }
                 cy += gap + bh;
                 prev_mb = b.margin_bottom_pt;
@@ -1363,13 +1771,14 @@ fn pack_columns_step(
                 if !finished_block {
                     borders.bottom.width_pt = 0.0;
                 }
-                emit_box_border_strokes(
-                    &mut page.strokes,
+                emit_box_border_for_page(
+                    page,
                     fx,
                     fy,
                     b.box_width_pt,
                     frag_h,
                     borders,
+                    b.border_radius_pt,
                     b.opacity,
                 );
                 let text_x = fx + b.borders.left.width_pt + b.padding_left_pt;
