@@ -14,6 +14,7 @@ use crate::normalize::{NormalizedDocument, NormalizedElement, NormalizedNode};
 use crate::options::{
     Margins, PageOptions, PageSize, RenderLimits, ResourceError, ResourceResolver,
 };
+use crate::svg::SvgTree;
 
 /// Computed text whitespace behavior.
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
@@ -421,6 +422,7 @@ pub enum StyledNode {
         style: ComputedStyle,
         attrs: BTreeMap<String, String>,
         image: Option<Arc<DecodedImage>>,
+        svg: Option<Arc<SvgTree>>,
         children: Vec<StyledNode>,
     },
     Text(String),
@@ -894,6 +896,7 @@ fn style_node(
                 style: computed,
                 attrs: elem.attrs.clone(),
                 image: elem.image.clone(),
+                svg: elem.svg.clone(),
                 children,
             })
         }

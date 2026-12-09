@@ -15,6 +15,9 @@ use crate::diagnostics::{ErrorCode, PipelineStage, RenderError};
 use crate::draw::{DisplayList, DrawOp};
 use crate::fonts::{FontCatalog, FontFaceData, FontId};
 use crate::options::{PdfTimestamp, RenderLimits};
+use crate::svg::{
+    GradientStop, LineCap, LineJoin, PathSegment, Transform2D, VectorPaint, VectorStroke,
+};
 
 struct UsedFontInfo {
     pdf_name: String,
@@ -30,6 +33,7 @@ pub fn serialize_pdf(
 ) -> Result<Pdf, RenderError> {
     let mut used_fonts: BTreeMap<FontId, UsedFontInfo> = BTreeMap::new();
     let mut used_images: BTreeMap<ContentHash, (String, Arc<DecodedImage>)> = BTreeMap::new();
+    let mut used_ext_gstates: BTreeMap<(u16, u16), String> = BTreeMap::new();
     for page in &display_list.pages {
         for op in &page.ops {
             match op {
@@ -52,6 +56,16 @@ pub fn serialize_pdf(
                     if !used_images.contains_key(&image.hash) {
                         let pdf_name = format!("Im{}", used_images.len());
                         used_images.insert(image.hash, (pdf_name, image.clone()));
+                    }
+                }
+                DrawOp::SetExtGState {
+                    fill_alpha,
+                    stroke_alpha,
+                } => {
+                    let key = ext_gstate_key(*fill_alpha, *stroke_alpha);
+                    if !used_ext_gstates.contains_key(&key) {
+                        let name = format!("GS{}", used_ext_gstates.len());
+                        used_ext_gstates.insert(key, name);
                     }
                 }
                 _ => {}
@@ -181,14 +195,50 @@ pub fn serialize_pdf(
         image_obj_ids.insert(*hash, (img_id, pdf_name.clone()));
     }
 
+    let mut ext_gstate_obj_ids: BTreeMap<(u16, u16), (usize, String)> = BTreeMap::new();
+    for (&key, pdf_name) in &used_ext_gstates {
+        let gs_id = objects.len() + 1;
+        let ca = f32::from(key.0) / 1000.0;
+        let big_ca = f32::from(key.1) / 1000.0;
+        objects.push(
+            format!(
+                "<< /Type /ExtGState /ca {} /CA {} >>",
+                fmt_f32(ca),
+                fmt_f32(big_ca)
+            )
+            .into_bytes(),
+        );
+        ext_gstate_obj_ids.insert(key, (gs_id, pdf_name.clone()));
+    }
+
     let mut page_obj_ids = Vec::with_capacity(display_list.pages.len());
     for page in &display_list.pages {
+        let mut page_shadings: Vec<(String, usize)> = Vec::new();
+        let mut op_shading_names: Vec<Option<String>> = vec![None; page.ops.len()];
+        for (op_idx, op) in page.ops.iter().enumerate() {
+            if let DrawOp::DrawPath {
+                fill:
+                    Some(
+                        paint @ (VectorPaint::LinearGradient { .. }
+                        | VectorPaint::RadialGradient { .. }),
+                    ),
+                ..
+            } = op
+                && let Some(sh_id) = build_shading_object(paint, &mut objects)
+            {
+                let sh_name = format!("Sh{}", page_shadings.len());
+                page_shadings.push((sh_name.clone(), sh_id));
+                op_shading_names[op_idx] = Some(sh_name);
+            }
+        }
+
         let page_id = objects.len() + 1;
         let content_id = page_id + 1;
         page_obj_ids.push(page_id);
 
         let mut page_fonts = BTreeSet::new();
         let mut page_images = BTreeSet::new();
+        let mut page_gs = BTreeSet::new();
         for op in &page.ops {
             match op {
                 DrawOp::TextRun { font_id, .. } => {
@@ -196,6 +246,12 @@ pub fn serialize_pdf(
                 }
                 DrawOp::Image { image, .. } => {
                     page_images.insert(image.hash);
+                }
+                DrawOp::SetExtGState {
+                    fill_alpha,
+                    stroke_alpha,
+                } => {
+                    page_gs.insert(ext_gstate_key(*fill_alpha, *stroke_alpha));
                 }
                 _ => {}
             }
@@ -217,15 +273,42 @@ pub fn serialize_pdf(
         } else {
             format!(" /XObject << {xobject_res}>>")
         };
+        let mut gs_res = String::new();
+        for key in page_gs {
+            if let Some((obj_id, pdf_name)) = ext_gstate_obj_ids.get(&key) {
+                let _ = write!(gs_res, "/{pdf_name} {obj_id} 0 R ");
+            }
+        }
+        let gs_entry = if gs_res.is_empty() {
+            String::new()
+        } else {
+            format!(" /ExtGState << {gs_res}>>")
+        };
+        let mut sh_res = String::new();
+        for (sh_name, sh_id) in &page_shadings {
+            let _ = write!(sh_res, "/{sh_name} {sh_id} 0 R ");
+        }
+        let sh_entry = if sh_res.is_empty() {
+            String::new()
+        } else {
+            format!(" /Shading << {sh_res}>>")
+        };
 
         let page_dict = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_res}>>{xobject_entry} >> /Contents {content_id} 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_res}>>{xobject_entry}{gs_entry}{sh_entry} >> /Contents {content_id} 0 R >>",
             fmt_f32(page.width_pt),
             fmt_f32(page.height_pt),
         );
         objects.push(page_dict.into_bytes());
 
-        let raw_content = build_page_content(page, fonts, &font_obj_ids, &image_obj_ids);
+        let raw_content = build_page_content(
+            page,
+            fonts,
+            &font_obj_ids,
+            &image_obj_ids,
+            &ext_gstate_obj_ids,
+            &op_shading_names,
+        );
         let compressed_content = deflate_bytes(&raw_content)?;
         objects.push(build_stream_object(
             &compressed_content,
@@ -327,17 +410,366 @@ pub fn serialize_pdf(
     })
 }
 
+fn ext_gstate_key(fill_alpha: f32, stroke_alpha: f32) -> (u16, u16) {
+    (
+        (fill_alpha.clamp(0.0, 1.0) * 1000.0).round() as u16,
+        (stroke_alpha.clamp(0.0, 1.0) * 1000.0).round() as u16,
+    )
+}
+
+fn build_gradient_function(stops: &[GradientStop], objects: &mut Vec<Vec<u8>>) -> Option<usize> {
+    if stops.is_empty() {
+        return None;
+    }
+    let blend = |s: &GradientStop| -> (f32, f32, f32) {
+        let a = s.opacity.clamp(0.0, 1.0);
+        (
+            s.color.r * a + (1.0 - a),
+            s.color.g * a + (1.0 - a),
+            s.color.b * a + (1.0 - a),
+        )
+    };
+    let mut norm: Vec<(f32, (f32, f32, f32))> = stops
+        .iter()
+        .map(|s| (s.offset.clamp(0.0, 1.0), blend(s)))
+        .collect();
+    if norm[0].0 > 0.0 {
+        norm.insert(0, (0.0, norm[0].1));
+    }
+    if norm.last().unwrap().0 < 1.0 {
+        let c = norm.last().unwrap().1;
+        norm.push((1.0, c));
+    }
+    // Deduplicate consecutive identical offsets keeping small strict increments for PDF Type 3 Bounds.
+    let mut clean: Vec<(f32, (f32, f32, f32))> = Vec::with_capacity(norm.len());
+    for (off, col) in norm {
+        if let Some(prev) = clean.last()
+            && (off - prev.0).abs() < 1e-5
+        {
+            if clean.len() == 1 {
+                continue;
+            }
+            let adjusted = (prev.0 + 1e-4).min(1.0);
+            if adjusted > prev.0 {
+                clean.push((adjusted, col));
+            }
+        } else {
+            clean.push((off, col));
+        }
+    }
+    if clean.len() < 2 {
+        let c = clean[0].1;
+        clean = vec![(0.0, c), (1.0, c)];
+    }
+
+    if clean.len() == 2 {
+        let (r0, g0, b0) = clean[0].1;
+        let (r1, g1, b1) = clean[1].1;
+        let fn_id = objects.len() + 1;
+        objects.push(
+            format!(
+                "<< /FunctionType 2 /Domain [0 1] /C0 [{} {} {}] /C1 [{} {} {}] /N 1 >>",
+                fmt_f32(r0),
+                fmt_f32(g0),
+                fmt_f32(b0),
+                fmt_f32(r1),
+                fmt_f32(g1),
+                fmt_f32(b1),
+            )
+            .into_bytes(),
+        );
+        return Some(fn_id);
+    }
+
+    let mut sub_ids = Vec::with_capacity(clean.len() - 1);
+    for pair in clean.windows(2) {
+        let (r0, g0, b0) = pair[0].1;
+        let (r1, g1, b1) = pair[1].1;
+        let id = objects.len() + 1;
+        objects.push(
+            format!(
+                "<< /FunctionType 2 /Domain [0 1] /C0 [{} {} {}] /C1 [{} {} {}] /N 1 >>",
+                fmt_f32(r0),
+                fmt_f32(g0),
+                fmt_f32(b0),
+                fmt_f32(r1),
+                fmt_f32(g1),
+                fmt_f32(b1),
+            )
+            .into_bytes(),
+        );
+        sub_ids.push(id);
+    }
+    let funcs_str = sub_ids
+        .iter()
+        .map(|id| format!("{id} 0 R"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let bounds_str = clean[1..clean.len() - 1]
+        .iter()
+        .map(|(off, _)| fmt_f32(*off))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let encode_str = vec!["0 1"; sub_ids.len()].join(" ");
+    let stitch_id = objects.len() + 1;
+    objects.push(
+        format!(
+            "<< /FunctionType 3 /Domain [0 1] /Functions [{funcs_str}] /Bounds [{bounds_str}] /Encode [{encode_str}] >>"
+        )
+        .into_bytes(),
+    );
+    Some(stitch_id)
+}
+
+fn build_shading_object(paint: &VectorPaint, objects: &mut Vec<Vec<u8>>) -> Option<usize> {
+    match paint {
+        VectorPaint::Solid(_) => None,
+        VectorPaint::LinearGradient {
+            x1,
+            y1,
+            x2,
+            y2,
+            stops,
+            ..
+        } => {
+            let fn_id = build_gradient_function(stops, objects)?;
+            let sh_id = objects.len() + 1;
+            objects.push(
+                format!(
+                    "<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [{} {} {} {}] /Function {fn_id} 0 R /Extend [true true] >>",
+                    fmt_f32(*x1),
+                    fmt_f32(*y1),
+                    fmt_f32(*x2),
+                    fmt_f32(*y2),
+                )
+                .into_bytes(),
+            );
+            Some(sh_id)
+        }
+        VectorPaint::RadialGradient {
+            cx,
+            cy,
+            r,
+            fx,
+            fy,
+            stops,
+            ..
+        } => {
+            let fn_id = build_gradient_function(stops, objects)?;
+            let sh_id = objects.len() + 1;
+            objects.push(
+                format!(
+                    "<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [{} {} 0 {} {} {}] /Function {fn_id} 0 R /Extend [true true] >>",
+                    fmt_f32(*fx),
+                    fmt_f32(*fy),
+                    fmt_f32(*cx),
+                    fmt_f32(*cy),
+                    fmt_f32(*r),
+                )
+                .into_bytes(),
+            );
+            Some(sh_id)
+        }
+    }
+}
+
+fn write_path_segments(out: &mut String, segments: &[PathSegment]) {
+    for seg in segments {
+        match *seg {
+            PathSegment::MoveTo(x, y) => {
+                let _ = writeln!(out, "{} {} m", fmt_f32(x), fmt_f32(y));
+            }
+            PathSegment::LineTo(x, y) => {
+                let _ = writeln!(out, "{} {} l", fmt_f32(x), fmt_f32(y));
+            }
+            PathSegment::CurveTo(x1, y1, x2, y2, x, y) => {
+                let _ = writeln!(
+                    out,
+                    "{} {} {} {} {} {} c",
+                    fmt_f32(x1),
+                    fmt_f32(y1),
+                    fmt_f32(x2),
+                    fmt_f32(y2),
+                    fmt_f32(x),
+                    fmt_f32(y),
+                );
+            }
+            PathSegment::Close => {
+                out.push_str("h\n");
+            }
+        }
+    }
+}
+
+fn write_stroke_style(out: &mut String, stroke: &VectorStroke) {
+    let cap = match stroke.line_cap {
+        LineCap::Butt => 0,
+        LineCap::Round => 1,
+        LineCap::Square => 2,
+    };
+    let join = match stroke.line_join {
+        LineJoin::Miter => 0,
+        LineJoin::Round => 1,
+        LineJoin::Bevel => 2,
+    };
+    let _ = writeln!(
+        out,
+        "{} {} {} RG {} w {cap} J {join} j {} M",
+        fmt_f32(stroke.color.r),
+        fmt_f32(stroke.color.g),
+        fmt_f32(stroke.color.b),
+        fmt_f32(stroke.width_pt),
+        fmt_f32(stroke.miter_limit),
+    );
+    if !stroke.dash_array.is_empty() {
+        let dashes = stroke
+            .dash_array
+            .iter()
+            .map(|d| fmt_f32(*d))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let _ = writeln!(out, "[{dashes}] {} d", fmt_f32(stroke.dash_offset));
+    }
+}
+
+fn gradient_matrix(paint: &VectorPaint) -> Option<Transform2D> {
+    let (object_bbox, transform, bbox) = match *paint {
+        VectorPaint::Solid(_) => return None,
+        VectorPaint::LinearGradient {
+            object_bbox,
+            transform,
+            bbox,
+            ..
+        }
+        | VectorPaint::RadialGradient {
+            object_bbox,
+            transform,
+            bbox,
+            ..
+        } => (object_bbox, transform, bbox),
+    };
+    if object_bbox {
+        if bbox[2].abs() < 1e-6 || bbox[3].abs() < 1e-6 {
+            return None;
+        }
+        let bbox_m = Transform2D([bbox[2], 0.0, 0.0, bbox[3], bbox[0], bbox[1]]);
+        Some(bbox_m.concat(transform))
+    } else {
+        Some(transform)
+    }
+}
+
 fn build_page_content(
     page: &crate::draw::PageDisplayList,
     fonts: &FontCatalog,
     font_obj_ids: &BTreeMap<FontId, (usize, String)>,
     image_obj_ids: &BTreeMap<ContentHash, (usize, String)>,
+    ext_gstate_obj_ids: &BTreeMap<(u16, u16), (usize, String)>,
+    op_shading_names: &[Option<String>],
 ) -> Vec<u8> {
     let mut out = String::new();
     let mut current_fill_color: Option<(f32, f32, f32)> = None;
 
-    for op in &page.ops {
+    for (op_idx, op) in page.ops.iter().enumerate() {
         match op {
+            DrawOp::SaveState => {
+                out.push_str("q\n");
+                current_fill_color = None;
+            }
+            DrawOp::RestoreState => {
+                out.push_str("Q\n");
+                current_fill_color = None;
+            }
+            DrawOp::ConcatMatrix(m) => {
+                let _ = writeln!(
+                    out,
+                    "{} {} {} {} {} {} cm",
+                    fmt_f32(m[0]),
+                    fmt_f32(m[1]),
+                    fmt_f32(m[2]),
+                    fmt_f32(m[3]),
+                    fmt_f32(m[4]),
+                    fmt_f32(m[5]),
+                );
+            }
+            DrawOp::SetExtGState {
+                fill_alpha,
+                stroke_alpha,
+            } => {
+                let key = ext_gstate_key(*fill_alpha, *stroke_alpha);
+                if let Some((_, gs_name)) = ext_gstate_obj_ids.get(&key) {
+                    let _ = writeln!(out, "/{gs_name} gs");
+                }
+            }
+            DrawOp::ClipPath { segments, even_odd } => {
+                write_path_segments(&mut out, segments);
+                out.push_str(if *even_odd { "W* n\n" } else { "W n\n" });
+            }
+            DrawOp::DrawPath {
+                segments,
+                fill,
+                stroke,
+                even_odd,
+            } => {
+                current_fill_color = None;
+                match (fill, stroke) {
+                    (Some(VectorPaint::Solid(c)), Some(st)) => {
+                        let _ = writeln!(
+                            out,
+                            "q {} {} {} rg",
+                            fmt_f32(c.r),
+                            fmt_f32(c.g),
+                            fmt_f32(c.b)
+                        );
+                        write_stroke_style(&mut out, st);
+                        write_path_segments(&mut out, segments);
+                        out.push_str(if *even_odd { "B*\nQ\n" } else { "B\nQ\n" });
+                    }
+                    (Some(VectorPaint::Solid(c)), None) => {
+                        let _ =
+                            writeln!(out, "{} {} {} rg", fmt_f32(c.r), fmt_f32(c.g), fmt_f32(c.b));
+                        write_path_segments(&mut out, segments);
+                        out.push_str(if *even_odd { "f*\n" } else { "f\n" });
+                    }
+                    (Some(grad), maybe_st) => {
+                        if let Some(sh_name) =
+                            op_shading_names.get(op_idx).and_then(|s| s.as_deref())
+                            && let Some(gm) = gradient_matrix(grad)
+                            && gm.det().abs() > 1e-9
+                        {
+                            out.push_str("q\n");
+                            write_path_segments(&mut out, segments);
+                            out.push_str(if *even_odd { "W* n\n" } else { "W n\n" });
+                            if gm != Transform2D::IDENTITY {
+                                let _ = writeln!(
+                                    out,
+                                    "{} {} {} {} {} {} cm",
+                                    fmt_f32(gm.0[0]),
+                                    fmt_f32(gm.0[1]),
+                                    fmt_f32(gm.0[2]),
+                                    fmt_f32(gm.0[3]),
+                                    fmt_f32(gm.0[4]),
+                                    fmt_f32(gm.0[5]),
+                                );
+                            }
+                            let _ = writeln!(out, "/{sh_name} sh\nQ");
+                        }
+                        if let Some(st) = maybe_st {
+                            out.push_str("q\n");
+                            write_stroke_style(&mut out, st);
+                            write_path_segments(&mut out, segments);
+                            out.push_str("S\nQ\n");
+                        }
+                    }
+                    (None, Some(st)) => {
+                        out.push_str("q\n");
+                        write_stroke_style(&mut out, st);
+                        write_path_segments(&mut out, segments);
+                        out.push_str("S\nQ\n");
+                    }
+                    (None, None) => {}
+                }
+            }
             DrawOp::FillRect {
                 x_pt,
                 y_pt,
@@ -411,6 +843,7 @@ fn build_page_content(
                 font_size_pt,
                 color,
                 glyphs,
+                y_flip,
             } => {
                 if glyphs.is_empty() {
                     continue;
@@ -433,9 +866,10 @@ fn build_page_content(
                     current_fill_color = Some(rgb);
                 }
 
+                let y_scale = if *y_flip { -1 } else { 1 };
                 let _ = writeln!(
                     out,
-                    "BT /{pdf_font_name} {} Tf 1 0 0 1 {} {} Tm",
+                    "BT /{pdf_font_name} {} Tf 1 0 0 {y_scale} {} {} Tm",
                     fmt_f32(*font_size_pt),
                     fmt_f32(*x_pt),
                     fmt_f32(*baseline_y_pt),

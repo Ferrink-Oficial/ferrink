@@ -8,10 +8,30 @@ use crate::fragment::PaginatedDocument;
 use crate::layout::ShapedGlyph;
 use crate::options::PageOptions;
 use crate::styles::{Color, TextAlign};
+use crate::svg::{
+    PathSegment, SvgCommand, Transform2D, VectorPaint, VectorStroke, viewbox_to_box_transform,
+};
 
 /// A single drawing operation on a PDF page (in PDF bottom-left coordinates).
 #[derive(Debug, Clone, PartialEq)]
 pub enum DrawOp {
+    SaveState,
+    RestoreState,
+    ConcatMatrix([f32; 6]),
+    SetExtGState {
+        fill_alpha: f32,
+        stroke_alpha: f32,
+    },
+    ClipPath {
+        segments: Vec<PathSegment>,
+        even_odd: bool,
+    },
+    DrawPath {
+        segments: Vec<PathSegment>,
+        fill: Option<VectorPaint>,
+        stroke: Option<VectorStroke>,
+        even_odd: bool,
+    },
     FillRect {
         x_pt: f32,
         y_pt: f32,
@@ -41,6 +61,7 @@ pub enum DrawOp {
         font_size_pt: f32,
         color: Color,
         glyphs: Vec<ShapedGlyph>,
+        y_flip: bool,
     },
 }
 
@@ -69,7 +90,7 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
     for page in &paginated.pages {
         let mut ops = Vec::new();
 
-        // Paint order per CSS 2.1 Appendix E: backgrounds, then borders, then text.
+        // Paint order per CSS 2.1 Appendix E: backgrounds, then borders, then replaced/vector, then text.
         for fill in &page.fills {
             if fill.width_pt > 0.0 && fill.height_pt > 0.0 {
                 ops.push(DrawOp::FillRect {
@@ -107,6 +128,80 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
             }
         }
 
+        for svg in &page.svgs {
+            if svg.width_pt > 0.0 && svg.height_pt > 0.0 {
+                let box_top_pdf = page.height_pt - svg.y_top_pt;
+                let box_bottom_pdf = box_top_pdf - svg.height_pt;
+                ops.push(DrawOp::SaveState);
+                ops.push(DrawOp::ClipPath {
+                    segments: vec![
+                        PathSegment::MoveTo(svg.x_pt, box_bottom_pdf),
+                        PathSegment::LineTo(svg.x_pt + svg.width_pt, box_bottom_pdf),
+                        PathSegment::LineTo(svg.x_pt + svg.width_pt, box_top_pdf),
+                        PathSegment::LineTo(svg.x_pt, box_top_pdf),
+                        PathSegment::Close,
+                    ],
+                    even_odd: false,
+                });
+                let pdf_box_transform = Transform2D([1.0, 0.0, 0.0, -1.0, svg.x_pt, box_top_pdf]);
+                let vb_transform = viewbox_to_box_transform(
+                    svg.picture.view_box,
+                    &svg.picture.preserve_aspect_ratio,
+                    svg.width_pt,
+                    svg.height_pt,
+                );
+                let root_matrix = pdf_box_transform.concat(vb_transform);
+                ops.push(DrawOp::ConcatMatrix(root_matrix.0));
+
+                for cmd in &svg.picture.commands {
+                    match cmd {
+                        SvgCommand::PushState => ops.push(DrawOp::SaveState),
+                        SvgCommand::PopState => ops.push(DrawOp::RestoreState),
+                        SvgCommand::Transform(t) => ops.push(DrawOp::ConcatMatrix(t.0)),
+                        SvgCommand::SetOpacity {
+                            fill_alpha,
+                            stroke_alpha,
+                        } => ops.push(DrawOp::SetExtGState {
+                            fill_alpha: *fill_alpha,
+                            stroke_alpha: *stroke_alpha,
+                        }),
+                        SvgCommand::ClipPath { segments, even_odd } => ops.push(DrawOp::ClipPath {
+                            segments: segments.clone(),
+                            even_odd: *even_odd,
+                        }),
+                        SvgCommand::Path {
+                            segments,
+                            fill,
+                            stroke,
+                            even_odd,
+                        } => ops.push(DrawOp::DrawPath {
+                            segments: segments.clone(),
+                            fill: fill.clone(),
+                            stroke: stroke.clone(),
+                            even_odd: *even_odd,
+                        }),
+                        SvgCommand::TextRun {
+                            x,
+                            y,
+                            font_id,
+                            font_size,
+                            color,
+                            glyphs,
+                        } => ops.push(DrawOp::TextRun {
+                            x_pt: *x,
+                            baseline_y_pt: *y,
+                            font_id: *font_id,
+                            font_size_pt: *font_size,
+                            color: *color,
+                            glyphs: glyphs.clone(),
+                            y_flip: true,
+                        }),
+                    }
+                }
+                ops.push(DrawOp::RestoreState);
+            }
+        }
+
         for item in &page.lines {
             let align_offset = match item.line.text_align {
                 TextAlign::Left => 0.0,
@@ -130,6 +225,7 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
                         font_size_pt: run.font_size_pt,
                         color: run.color,
                         glyphs: run.glyphs.clone(),
+                        y_flip: false,
                     });
                 }
             }

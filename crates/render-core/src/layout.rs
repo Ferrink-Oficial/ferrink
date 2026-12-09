@@ -19,6 +19,7 @@ use crate::styles::{
     Dimension, Display, LengthOrPercent, PageStyle, StyledDocument, StyledNode, TableLayout,
     TextAlign, VerticalAlign, WhiteSpace,
 };
+use crate::svg::{SvgPicture, SvgTree};
 
 /// A single shaped glyph in Stage 4 IR.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,11 +61,28 @@ pub struct InlineImagePlacement {
     pub image: Arc<DecodedImage>,
 }
 
+/// A positioned inline SVG placed within a [`LayoutLine`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct InlineSvgPlacement {
+    pub x_offset_pt: f32,
+    pub y_offset_pt: f32,
+    pub width_pt: f32,
+    pub height_pt: f32,
+    pub border_box_x_offset_pt: f32,
+    pub border_box_y_offset_pt: f32,
+    pub border_box_width_pt: f32,
+    pub border_box_height_pt: f32,
+    pub background_color: Option<Color>,
+    pub borders: ResolvedBorders,
+    pub picture: Arc<SvgPicture>,
+}
+
 /// A single laid-out line within a block or table cell.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutLine {
     pub runs: Vec<ShapedRun>,
     pub images: Vec<InlineImagePlacement>,
+    pub svgs: Vec<InlineSvgPlacement>,
     pub width_pt: f32,
     pub line_height_pt: f32,
     pub ascent_pt: f32,
@@ -187,6 +205,10 @@ enum InlineContent {
         image: Arc<DecodedImage>,
         attrs: BTreeMap<String, String>,
     },
+    Svg {
+        svg: Arc<SvgTree>,
+        attrs: BTreeMap<String, String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -196,8 +218,14 @@ struct InlinePiece {
 }
 
 #[derive(Debug, Clone)]
-struct ResolvedImageBox {
-    image: Arc<DecodedImage>,
+enum ReplacedContent {
+    Image(Arc<DecodedImage>),
+    Svg(Arc<SvgPicture>),
+}
+
+#[derive(Debug, Clone)]
+struct ResolvedReplacedBox {
+    content: ReplacedContent,
     content_width_pt: f32,
     content_height_pt: f32,
     margin_top_pt: f32,
@@ -212,7 +240,7 @@ struct ResolvedImageBox {
     background_color: Option<Color>,
 }
 
-impl ResolvedImageBox {
+impl ResolvedReplacedBox {
     fn outer_width_pt(&self) -> f32 {
         self.margin_left_pt
             + self.borders.left.width_pt
@@ -338,7 +366,7 @@ struct RawTableCell {
 #[derive(Debug, Clone)]
 enum ResolvedUnitKind {
     Cluster { text: String, font_id: FontId },
-    Image(ResolvedImageBox),
+    Replaced(ResolvedReplacedBox),
 }
 
 #[derive(Debug, Clone)]
@@ -672,7 +700,7 @@ fn resolve_explicit_box_height(
 
 fn has_inline_content(inlines: &[InlinePiece]) -> bool {
     inlines.iter().any(|piece| match &piece.content {
-        InlineContent::HardBreak | InlineContent::Image { .. } => true,
+        InlineContent::HardBreak | InlineContent::Image { .. } | InlineContent::Svg { .. } => true,
         InlineContent::Text(text) => {
             !text.is_empty()
                 && (matches!(
@@ -754,22 +782,32 @@ fn replaced_inner_style(img_style: &ComputedStyle) -> ComputedStyle {
     }
 }
 
-fn img_inline_piece(
+fn replaced_inline_piece(
     image: Option<&Arc<DecodedImage>>,
+    svg: Option<&Arc<SvgTree>>,
     attrs: &BTreeMap<String, String>,
     style: &ComputedStyle,
 ) -> Option<InlinePiece> {
-    if let Some(img) = image {
+    let inner_style = if style.display.is_block_like() {
+        replaced_inner_style(style)
+    } else {
+        style.clone()
+    };
+    if let Some(svg_tree) = svg {
+        Some(InlinePiece {
+            content: InlineContent::Svg {
+                svg: svg_tree.clone(),
+                attrs: attrs.clone(),
+            },
+            style: inner_style,
+        })
+    } else if let Some(img) = image {
         Some(InlinePiece {
             content: InlineContent::Image {
                 image: img.clone(),
                 attrs: attrs.clone(),
             },
-            style: if style.display.is_block_like() {
-                replaced_inner_style(style)
-            } else {
-                style.clone()
-            },
+            style: inner_style,
         })
     } else {
         attrs
@@ -822,13 +860,16 @@ fn collect_blocks(
                 style,
                 attrs,
                 image,
+                svg,
                 children,
             } => {
                 if style.display == Display::None {
                     continue;
                 }
-                if tag == "img" {
-                    if let Some(piece) = img_inline_piece(image.as_ref(), attrs, style) {
+                if tag == "img" || tag == "svg" {
+                    if let Some(piece) =
+                        replaced_inline_piece(image.as_ref(), svg.as_ref(), attrs, style)
+                    {
                         if style.display.is_block_like() {
                             flush_pending(&mut pending_inlines, out, current_style);
                             out.push(RawItem::Block {
@@ -935,13 +976,16 @@ fn collect_inline_or_nested(
                 style,
                 attrs,
                 image,
+                svg,
                 children,
             } => {
                 if style.display == Display::None {
                     continue;
                 }
-                if tag == "img" {
-                    if let Some(piece) = img_inline_piece(image.as_ref(), attrs, style) {
+                if tag == "img" || tag == "svg" {
+                    if let Some(piece) =
+                        replaced_inline_piece(image.as_ref(), svg.as_ref(), attrs, style)
+                    {
                         if style.display.is_block_like() {
                             if has_inline_content(inlines) {
                                 out_items.push(RawItem::Block {
@@ -1064,25 +1108,17 @@ fn collect_inline_into(
                 style: child_style,
                 attrs,
                 image,
+                svg,
                 children,
             } => {
                 if child_style.display == Display::None {
                     continue;
                 }
-                if tag == "img" {
-                    if let Some(img) = image {
-                        inlines.push(InlinePiece {
-                            content: InlineContent::Image {
-                                image: img.clone(),
-                                attrs: attrs.clone(),
-                            },
-                            style: child_style.clone(),
-                        });
-                    } else if let Some(alt) = attrs.get("alt").filter(|s| !s.is_empty()) {
-                        inlines.push(InlinePiece {
-                            content: InlineContent::Text(alt.clone()),
-                            style: child_style.clone(),
-                        });
+                if tag == "img" || tag == "svg" {
+                    if let Some(piece) =
+                        replaced_inline_piece(image.as_ref(), svg.as_ref(), attrs, child_style)
+                    {
+                        inlines.push(piece);
                     }
                 } else {
                     collect_inline_into(children, child_style, inlines);
@@ -1639,6 +1675,7 @@ fn layout_text(
                 lines_out.push(LayoutLine {
                     runs: Vec::new(),
                     images: Vec::new(),
+                    svgs: Vec::new(),
                     width_pt: 0.0,
                     line_height_pt: block_style.line_height.resolve_pt(block_style.font_size_pt),
                     ascent_pt: ascent,
@@ -1684,7 +1721,7 @@ fn normalize_inline_whitespace(inlines: &[InlinePiece]) -> Vec<Vec<InlinePiece>>
                 hard_lines.push(Vec::new());
                 prev_was_space = true;
             }
-            InlineContent::Image { .. } => {
+            InlineContent::Image { .. } | InlineContent::Svg { .. } => {
                 hard_lines.last_mut().unwrap().push(piece.clone());
                 prev_was_space = false;
             }
@@ -1795,12 +1832,14 @@ fn parse_html_dimension_attr(raw: &str, containing_pt: f32) -> Option<f32> {
         .map(|px| px * 0.75)
 }
 
-fn resolve_image_box(
-    image: &Arc<DecodedImage>,
+fn resolve_replaced_box(
+    content: ReplacedContent,
+    intr_w_pt: f32,
+    intr_h_pt: f32,
     style: &ComputedStyle,
     attrs: &BTreeMap<String, String>,
     containing_w: f32,
-) -> ResolvedImageBox {
+) -> ResolvedReplacedBox {
     let margin_top_pt = style.margin_top.resolve(containing_w);
     let margin_right_pt = style.margin_right.resolve(containing_w);
     let margin_bottom_pt = style.margin_bottom.resolve(containing_w);
@@ -1836,8 +1875,8 @@ fn resolve_image_box(
             .and_then(|v| parse_html_dimension_attr(v, 0.0)),
     };
 
-    let intr_w = image.intrinsic_width_pt().max(1.0);
-    let intr_h = image.intrinsic_height_pt().max(1.0);
+    let intr_w = intr_w_pt.max(1.0);
+    let intr_h = intr_h_pt.max(1.0);
     let ratio = intr_w / intr_h;
 
     let (mut w, mut h) = match (spec_w, spec_h) {
@@ -1896,8 +1935,8 @@ fn resolve_image_box(
         h = h.clamp(min_h, max_h.max(min_h));
     }
 
-    ResolvedImageBox {
-        image: image.clone(),
+    ResolvedReplacedBox {
+        content,
         content_width_pt: w.max(0.0),
         content_height_pt: h.max(0.0),
         margin_top_pt,
@@ -1927,9 +1966,32 @@ fn resolve_units_and_fonts(
         match &piece.content {
             InlineContent::HardBreak => {}
             InlineContent::Image { image, attrs } => {
-                let resolved_box = resolve_image_box(image, &piece.style, attrs, avail_width);
+                let resolved_box = resolve_replaced_box(
+                    ReplacedContent::Image(image.clone()),
+                    image.intrinsic_width_pt(),
+                    image.intrinsic_height_pt(),
+                    &piece.style,
+                    attrs,
+                    avail_width,
+                );
                 units.push(ResolvedUnit {
-                    kind: ResolvedUnitKind::Image(resolved_box),
+                    kind: ResolvedUnitKind::Replaced(resolved_box),
+                    style: piece.style.clone(),
+                });
+            }
+            InlineContent::Svg { svg, attrs } => {
+                let picture = Arc::new(svg.lower(&piece.style, fonts)?);
+                let (intr_w, intr_h) = svg.intrinsic_size_pt();
+                let resolved_box = resolve_replaced_box(
+                    ReplacedContent::Svg(picture),
+                    intr_w,
+                    intr_h,
+                    &piece.style,
+                    attrs,
+                    avail_width,
+                );
+                units.push(ResolvedUnit {
+                    kind: ResolvedUnitKind::Replaced(resolved_box),
                     style: piece.style.clone(),
                 });
             }
@@ -2067,7 +2129,7 @@ fn wrap_resolved_units(
     for u in units {
         match &u.kind {
             ResolvedUnitKind::Cluster { text, .. } => full_text.push_str(text),
-            ResolvedUnitKind::Image(_) => full_text.push('\u{FFFC}'),
+            ResolvedUnitKind::Replaced(_) => full_text.push('\u{FFFC}'),
         }
         unit_end_bytes.push(full_text.len());
     }
@@ -2107,7 +2169,7 @@ fn wrap_resolved_units(
         }
         if !allow_soft_wrap {
             let line = build_shaped_line(&units[line_start..next_end], fonts);
-            text.glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+            text.glyphs += line_glyph_count(&line);
             check_glyph_limit(text.glyphs, limits, diagnostics)?;
             lines.push(line);
             line_start = next_end;
@@ -2135,7 +2197,7 @@ fn wrap_resolved_units(
                     }
                     let slice = trim_slice_end(&units[pos..fit_end], preserve_trailing_ws);
                     let line = build_shaped_line(slice, fonts);
-                    text.glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+                    text.glyphs += line_glyph_count(&line);
                     check_glyph_limit(text.glyphs, limits, diagnostics)?;
                     lines.push(line);
                     pos = fit_end;
@@ -2153,7 +2215,7 @@ fn wrap_resolved_units(
         } else {
             let emit_slice = trim_slice_end(&units[line_start..prev_end], preserve_trailing_ws);
             let line = build_shaped_line(emit_slice, fonts);
-            text.glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+            text.glyphs += line_glyph_count(&line);
             check_glyph_limit(text.glyphs, limits, diagnostics)?;
             lines.push(line);
 
@@ -2184,7 +2246,7 @@ fn wrap_resolved_units(
                     }
                     let slice = trim_slice_end(&units[pos..fit_end], preserve_trailing_ws);
                     let line = build_shaped_line(slice, fonts);
-                    text.glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+                    text.glyphs += line_glyph_count(&line);
                     check_glyph_limit(text.glyphs, limits, diagnostics)?;
                     lines.push(line);
                     pos = fit_end;
@@ -2206,13 +2268,19 @@ fn wrap_resolved_units(
         let slice = trim_slice_end(&units[line_start..], preserve_trailing_ws);
         if !slice.is_empty() {
             let line = build_shaped_line(slice, fonts);
-            text.glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+            text.glyphs += line_glyph_count(&line);
             check_glyph_limit(text.glyphs, limits, diagnostics)?;
             lines.push(line);
         }
     }
 
     Ok(lines)
+}
+
+fn line_glyph_count(line: &LayoutLine) -> usize {
+    let run_g: usize = line.runs.iter().map(|r| r.glyphs.len()).sum();
+    let svg_g: usize = line.svgs.iter().map(|s| s.picture.glyph_count()).sum();
+    run_g + svg_g
 }
 
 fn check_glyph_limit(
@@ -2252,7 +2320,7 @@ enum GroupedSegment {
         style: ComputedStyle,
         text: String,
     },
-    Image(ResolvedImageBox),
+    Replaced(ResolvedReplacedBox),
 }
 
 fn measure_units_width(units: &[ResolvedUnit], work: &mut TextWork<'_>) -> f32 {
@@ -2264,7 +2332,7 @@ fn measure_units_width(units: &[ResolvedUnit], work: &mut TextWork<'_>) -> f32 {
                 style,
                 text,
             } => work.width(font_id, style.font_size_pt, text),
-            GroupedSegment::Image(img) => img.outer_width_pt(),
+            GroupedSegment::Replaced(rep) => rep.outer_width_pt(),
         })
         .sum()
 }
@@ -2272,12 +2340,12 @@ fn measure_units_width(units: &[ResolvedUnit], work: &mut TextWork<'_>) -> f32 {
 fn build_shaped_line(units: &[ResolvedUnit], fonts: &FontCatalog) -> LayoutLine {
     let grouped = group_segments(units);
     let mut runs = Vec::new();
-    let mut raw_images: Vec<(f32, ResolvedImageBox)> = Vec::new();
+    let mut raw_replaced: Vec<(f32, ResolvedReplacedBox)> = Vec::new();
     let mut width_pt = 0.0f32;
     let mut text_line_height_pt = 0.0f32;
     let mut ascent_pt = 0.0f32;
     let mut descent_pt = 0.0f32;
-    let mut max_img_outer_h = 0.0f32;
+    let mut max_rep_outer_h = 0.0f32;
     let mut text_align = TextAlign::Left;
 
     for seg in grouped {
@@ -2301,24 +2369,24 @@ fn build_shaped_line(units: &[ResolvedUnit], fonts: &FontCatalog) -> LayoutLine 
                 width_pt += run.width_pt;
                 runs.push(run);
             }
-            GroupedSegment::Image(img) => {
+            GroupedSegment::Replaced(rep) => {
                 text_align = units
                     .first()
                     .map_or(TextAlign::Left, |u| u.style.text_align);
-                let outer_h = img.outer_height_pt();
-                max_img_outer_h = max_img_outer_h.max(outer_h);
+                let outer_h = rep.outer_height_pt();
+                max_rep_outer_h = max_rep_outer_h.max(outer_h);
                 ascent_pt = ascent_pt.max(outer_h);
                 let start_x = width_pt;
-                width_pt += img.outer_width_pt();
-                raw_images.push((start_x, img));
+                width_pt += rep.outer_width_pt();
+                raw_replaced.push((start_x, rep));
             }
         }
     }
 
     let content_height = (ascent_pt - descent_pt).max(1.0);
-    let line_height_pt = if runs.is_empty() && !raw_images.is_empty() {
-        max_img_outer_h.max(1.0)
-    } else if raw_images.is_empty() {
+    let line_height_pt = if runs.is_empty() && !raw_replaced.is_empty() {
+        max_rep_outer_h.max(1.0)
+    } else if raw_replaced.is_empty() {
         if text_line_height_pt == 0.0 {
             14.0
         } else {
@@ -2330,34 +2398,51 @@ fn build_shaped_line(units: &[ResolvedUnit], fonts: &FontCatalog) -> LayoutLine 
     let leading_top = ((line_height_pt - content_height) * 0.5).max(0.0);
     let baseline_from_top = leading_top + ascent_pt;
 
-    let images = raw_images
-        .into_iter()
-        .map(|(outer_x, img)| {
-            let outer_h = img.outer_height_pt();
-            let outer_top = (baseline_from_top - outer_h).max(0.0);
-            let border_box_x_offset_pt = outer_x + img.margin_left_pt;
-            let border_box_y_offset_pt = outer_top + img.margin_top_pt;
-            let x_offset_pt = border_box_x_offset_pt + img.borders.left.width_pt + img.pad_left_pt;
-            let y_offset_pt = border_box_y_offset_pt + img.borders.top.width_pt + img.pad_top_pt;
-            InlineImagePlacement {
+    let mut images = Vec::new();
+    let mut svgs = Vec::new();
+    for (outer_x, rep) in raw_replaced {
+        let outer_h = rep.outer_height_pt();
+        let outer_top = (baseline_from_top - outer_h).max(0.0);
+        let border_box_x_offset_pt = outer_x + rep.margin_left_pt;
+        let border_box_y_offset_pt = outer_top + rep.margin_top_pt;
+        let x_offset_pt = border_box_x_offset_pt + rep.borders.left.width_pt + rep.pad_left_pt;
+        let y_offset_pt = border_box_y_offset_pt + rep.borders.top.width_pt + rep.pad_top_pt;
+        let border_box_width_pt = rep.border_box_width_pt();
+        let border_box_height_pt = rep.border_box_height_pt();
+        match rep.content {
+            ReplacedContent::Image(image) => images.push(InlineImagePlacement {
                 x_offset_pt,
                 y_offset_pt,
-                width_pt: img.content_width_pt,
-                height_pt: img.content_height_pt,
+                width_pt: rep.content_width_pt,
+                height_pt: rep.content_height_pt,
                 border_box_x_offset_pt,
                 border_box_y_offset_pt,
-                border_box_width_pt: img.border_box_width_pt(),
-                border_box_height_pt: img.border_box_height_pt(),
-                background_color: img.background_color,
-                borders: img.borders,
-                image: img.image,
-            }
-        })
-        .collect();
+                border_box_width_pt,
+                border_box_height_pt,
+                background_color: rep.background_color,
+                borders: rep.borders,
+                image,
+            }),
+            ReplacedContent::Svg(picture) => svgs.push(InlineSvgPlacement {
+                x_offset_pt,
+                y_offset_pt,
+                width_pt: rep.content_width_pt,
+                height_pt: rep.content_height_pt,
+                border_box_x_offset_pt,
+                border_box_y_offset_pt,
+                border_box_width_pt,
+                border_box_height_pt,
+                background_color: rep.background_color,
+                borders: rep.borders,
+                picture,
+            }),
+        }
+    }
 
     LayoutLine {
         runs,
         images,
+        svgs,
         width_pt,
         line_height_pt,
         ascent_pt,
@@ -2390,8 +2475,8 @@ fn group_segments(units: &[ResolvedUnit]) -> Vec<GroupedSegment> {
                     });
                 }
             }
-            ResolvedUnitKind::Image(img) => {
-                segments.push(GroupedSegment::Image(img.clone()));
+            ResolvedUnitKind::Replaced(rep) => {
+                segments.push(GroupedSegment::Replaced(rep.clone()));
             }
         }
     }

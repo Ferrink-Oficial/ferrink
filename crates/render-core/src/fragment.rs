@@ -14,6 +14,7 @@ use crate::styles::{
     BorderCollapse, BreakValue, Color, PageMarginBoxStyle, PageMarginContentPart, TextAlign,
     VerticalAlign,
 };
+use crate::svg::SvgPicture;
 
 /// A filled rectangle on a page (coordinates relative to page top-left).
 #[derive(Debug, Clone, PartialEq)]
@@ -55,6 +56,16 @@ pub struct PositionedImage {
     pub image: Arc<DecodedImage>,
 }
 
+/// A positioned vector SVG fragment on a page (coordinates relative to page top-left).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PositionedSvg {
+    pub x_pt: f32,
+    pub y_top_pt: f32,
+    pub width_pt: f32,
+    pub height_pt: f32,
+    pub picture: Arc<SvgPicture>,
+}
+
 /// A single page fragment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageFragment {
@@ -65,6 +76,7 @@ pub struct PageFragment {
     pub strokes: Vec<PositionedStroke>,
     pub lines: Vec<PositionedLine>,
     pub images: Vec<PositionedImage>,
+    pub svgs: Vec<PositionedSvg>,
 }
 
 /// Stage 5 intermediate representation snapshot.
@@ -125,6 +137,7 @@ pub fn paginate_document(
         strokes: Vec::new(),
         lines: Vec::new(),
         images: Vec::new(),
+        svgs: Vec::new(),
     }];
 
     let mut cur_y = content_top;
@@ -380,6 +393,44 @@ fn page_has_content(page: &PageFragment) -> bool {
         || !page.fills.is_empty()
         || !page.strokes.is_empty()
         || !page.images.is_empty()
+        || !page.svgs.is_empty()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_replaced_chrome(
+    page: &mut PageFragment,
+    x_pt: f32,
+    y_top_pt: f32,
+    align_offset: f32,
+    border_box_x_offset_pt: f32,
+    border_box_y_offset_pt: f32,
+    border_box_width_pt: f32,
+    border_box_height_pt: f32,
+    background_color: Option<Color>,
+    borders: crate::layout::ResolvedBorders,
+) {
+    let border_x = x_pt + align_offset + border_box_x_offset_pt;
+    let border_y = y_top_pt + border_box_y_offset_pt;
+    if let Some(bg) = background_color
+        && border_box_width_pt > 0.0
+        && border_box_height_pt > 0.0
+    {
+        page.fills.push(PositionedRect {
+            x_pt: border_x,
+            y_top_pt: border_y,
+            width_pt: border_box_width_pt,
+            height_pt: border_box_height_pt,
+            color: bg,
+        });
+    }
+    emit_box_border_strokes(
+        &mut page.strokes,
+        border_x,
+        border_y,
+        border_box_width_pt,
+        border_box_height_pt,
+        borders,
+    );
 }
 
 fn emit_line_to_page(
@@ -395,26 +446,16 @@ fn emit_line_to_page(
         TextAlign::Right => (available_width_pt - line.width_pt).max(0.0),
     };
     for img in &line.images {
-        let border_x = x_pt + align_offset + img.border_box_x_offset_pt;
-        let border_y = y_top_pt + img.border_box_y_offset_pt;
-        if let Some(bg) = img.background_color
-            && img.border_box_width_pt > 0.0
-            && img.border_box_height_pt > 0.0
-        {
-            page.fills.push(PositionedRect {
-                x_pt: border_x,
-                y_top_pt: border_y,
-                width_pt: img.border_box_width_pt,
-                height_pt: img.border_box_height_pt,
-                color: bg,
-            });
-        }
-        emit_box_border_strokes(
-            &mut page.strokes,
-            border_x,
-            border_y,
+        emit_replaced_chrome(
+            page,
+            x_pt,
+            y_top_pt,
+            align_offset,
+            img.border_box_x_offset_pt,
+            img.border_box_y_offset_pt,
             img.border_box_width_pt,
             img.border_box_height_pt,
+            img.background_color,
             img.borders,
         );
         page.images.push(PositionedImage {
@@ -423,6 +464,27 @@ fn emit_line_to_page(
             width_pt: img.width_pt,
             height_pt: img.height_pt,
             image: img.image.clone(),
+        });
+    }
+    for svg in &line.svgs {
+        emit_replaced_chrome(
+            page,
+            x_pt,
+            y_top_pt,
+            align_offset,
+            svg.border_box_x_offset_pt,
+            svg.border_box_y_offset_pt,
+            svg.border_box_width_pt,
+            svg.border_box_height_pt,
+            svg.background_color,
+            svg.borders,
+        );
+        page.svgs.push(PositionedSvg {
+            x_pt: x_pt + align_offset + svg.x_offset_pt,
+            y_top_pt: y_top_pt + svg.y_offset_pt,
+            width_pt: svg.width_pt,
+            height_pt: svg.height_pt,
+            picture: svg.picture.clone(),
         });
     }
     page.lines.push(PositionedLine {
@@ -455,6 +517,7 @@ fn push_new_page(
         strokes: Vec::new(),
         lines: Vec::new(),
         images: Vec::new(),
+        svgs: Vec::new(),
     });
     Ok(())
 }

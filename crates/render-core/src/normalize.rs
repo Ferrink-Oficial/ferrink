@@ -10,6 +10,7 @@ use crate::diagnostics::{
 };
 use crate::options::{RenderLimits, ResourceError, ResourceResolver};
 use crate::parse::{DomNode, DomNodeKind, ParsedDom};
+use crate::svg::{SvgChild, SvgElement, SvgTree};
 
 /// Inline CSS extracted from a `<style>` or `<link rel="stylesheet">` element.
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -19,7 +20,7 @@ pub struct StyleSheetBlock {
 }
 
 /// Normalized element node in Stage 2 IR.
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct NormalizedElement {
     pub tag: String,
     pub id: Option<String>,
@@ -27,12 +28,13 @@ pub struct NormalizedElement {
     pub inline_style: Option<String>,
     pub attrs: BTreeMap<String, String>,
     pub image: Option<Arc<DecodedImage>>,
+    pub svg: Option<Arc<SvgTree>>,
     pub line: usize,
     pub children: Vec<NormalizedNode>,
 }
 
 /// Normalized DOM node.
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum NormalizedNode {
     Element(NormalizedElement),
     Text(String),
@@ -40,7 +42,7 @@ pub enum NormalizedNode {
 }
 
 /// Stage 2 intermediate representation snapshot.
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct NormalizedDocument {
     pub title: Option<String>,
     pub lang: Option<String>,
@@ -82,6 +84,7 @@ const SUPPORTED_HTML_TAGS: &[&str] = &[
     "figure",
     "figcaption",
     "img",
+    "svg",
     "table",
     "colgroup",
     "col",
@@ -97,7 +100,6 @@ const KNOWN_UNIMPLEMENTED_HTML_TAGS: &[&str] = &[
     "caption",
     "picture",
     "source",
-    "svg",
     "script",
     "noscript",
     "iframe",
@@ -215,6 +217,28 @@ fn normalize_children(
             }
             DomNodeKind::Element { tag, attrs } => {
                 let loc = make_location(node.line, 1, doc.source_label.as_deref());
+                if tag == "svg" {
+                    if in_body {
+                        let svg_tree = SvgTree::from_dom_node(node, limits)?;
+                        validate_svg_security(
+                            &svg_tree.root,
+                            doc.base_uri.as_deref(),
+                            resolver,
+                            limits,
+                            &loc,
+                            diagnostics,
+                        )?;
+                        out_nodes.push(NormalizedNode::Element(build_element(
+                            tag,
+                            attrs,
+                            node.line,
+                            None,
+                            Some(Arc::new(svg_tree)),
+                            Vec::new(),
+                        )));
+                    }
+                    continue;
+                }
                 check_attributes(tag, attrs, &loc, diagnostics)?;
 
                 if tag == "html" {
@@ -357,7 +381,7 @@ fn normalize_children(
                         &mut body_children,
                         diagnostics,
                     )?;
-                    let elem = build_element(tag, attrs, node.line, None, body_children);
+                    let elem = build_element(tag, attrs, node.line, None, None, body_children);
                     doc.body.push(NormalizedNode::Element(elem));
                     continue;
                 }
@@ -402,6 +426,7 @@ fn normalize_children(
                             attrs,
                             node.line,
                             None,
+                            None,
                             Vec::new(),
                         )));
                     }
@@ -410,7 +435,7 @@ fn normalize_children(
 
                 if tag == "img" {
                     if in_body {
-                        let image = resolve_img_element(
+                        let (image, svg) = match resolve_img_element(
                             attrs,
                             doc.base_uri.as_deref(),
                             resolver,
@@ -419,12 +444,27 @@ fn normalize_children(
                             state,
                             &loc,
                             diagnostics,
-                        )?;
+                        )? {
+                            ImgResolved::None => (None, None),
+                            ImgResolved::Raster(img) => (Some(img), None),
+                            ImgResolved::Svg(svg_tree) => (None, Some(svg_tree)),
+                        };
+                        if let Some(svg_tree) = &svg {
+                            validate_svg_security(
+                                &svg_tree.root,
+                                doc.base_uri.as_deref(),
+                                resolver,
+                                limits,
+                                &loc,
+                                diagnostics,
+                            )?;
+                        }
                         out_nodes.push(NormalizedNode::Element(build_element(
                             tag,
                             attrs,
                             node.line,
                             image,
+                            svg,
                             Vec::new(),
                         )));
                     }
@@ -448,6 +488,7 @@ fn normalize_children(
                         tag,
                         attrs,
                         node.line,
+                        None,
                         None,
                         elem_children,
                     )));
@@ -520,6 +561,69 @@ fn resolve_asset_with_diagnostics(
     }
 }
 
+fn looks_like_svg(bytes: &[u8]) -> bool {
+    let trimmed = std::str::from_utf8(bytes)
+        .ok()
+        .map(|s| s.trim_start_matches('\u{FEFF}').trim_start());
+    let Some(s) = trimmed else {
+        return false;
+    };
+    let lower = s[..s.len().min(512)].to_ascii_lowercase();
+    lower.starts_with("<svg") || (lower.starts_with("<?xml") && lower.contains("<svg"))
+}
+
+fn validate_svg_security(
+    elem: &SvgElement,
+    base_uri: Option<&str>,
+    resolver: &dyn ResourceResolver,
+    limits: &RenderLimits,
+    loc: &SourceLocation,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<(), RenderError> {
+    if elem.tag == "script" {
+        diagnostics.push(
+            Diagnostic::new(
+                DiagnosticKind::Unsupported,
+                "unsupported-html-element",
+                PipelineStage::Normalization,
+                "<script>",
+                "<script> inside <svg> is not supported",
+            )
+            .with_location(Some(loc.clone()))
+            .with_affects_layout(true),
+        );
+    }
+    for attr_name in ["href", "xlink:href", "src"] {
+        if let Some(uri) = elem.attrs.get(attr_name).map(|s| s.trim())
+            && !uri.is_empty()
+            && !uri.starts_with('#')
+        {
+            let _ = resolve_asset_with_diagnostics(
+                &elem.tag,
+                attr_name,
+                uri,
+                base_uri,
+                resolver,
+                limits.max_resource_bytes,
+                loc,
+                diagnostics,
+            )?;
+        }
+    }
+    for child in &elem.children {
+        if let SvgChild::Element(sub) = child {
+            validate_svg_security(sub, base_uri, resolver, limits, loc, diagnostics)?;
+        }
+    }
+    Ok(())
+}
+
+enum ImgResolved {
+    None,
+    Raster(Arc<DecodedImage>),
+    Svg(Arc<SvgTree>),
+}
+
 #[allow(clippy::too_many_arguments)]
 fn resolve_img_element(
     attrs: &[crate::parse::RawAttribute],
@@ -530,7 +634,7 @@ fn resolve_img_element(
     state: &mut NormalizeState,
     loc: &SourceLocation,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Result<Option<Arc<DecodedImage>>, RenderError> {
+) -> Result<ImgResolved, RenderError> {
     let Some(src) = attr_value(attrs, "src")
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -546,7 +650,7 @@ fn resolve_img_element(
             .with_location(Some(loc.clone()))
             .with_affects_layout(true),
         );
-        return Ok(None);
+        return Ok(ImgResolved::None);
     };
 
     state.image_count += 1;
@@ -573,8 +677,13 @@ fn resolve_img_element(
         diagnostics,
     )?
     else {
-        return Ok(None);
+        return Ok(ImgResolved::None);
     };
+
+    if asset.mime.as_deref() == Some("image/svg+xml") || looks_like_svg(&asset.bytes) {
+        let svg_tree = SvgTree::from_xml_bytes(&asset.bytes, limits)?;
+        return Ok(ImgResolved::Svg(Arc::new(svg_tree)));
+    }
 
     if let Some(cached) = cache.get_image(asset.content_hash) {
         let pixels = (cached.width_px as usize).saturating_mul(cached.height_px as usize);
@@ -603,7 +712,7 @@ fn resolve_img_element(
             ));
         }
         state.total_decoded_image_bytes = state.total_decoded_image_bytes.saturating_add(needed);
-        return Ok(Some(cached));
+        return Ok(ImgResolved::Raster(cached));
     }
 
     let decoded = Arc::new(decode_image(
@@ -612,7 +721,7 @@ fn resolve_img_element(
         &mut state.total_decoded_image_bytes,
     )?);
     cache.insert_image(decoded.clone());
-    Ok(Some(decoded))
+    Ok(ImgResolved::Raster(decoded))
 }
 
 fn check_attributes(
@@ -683,6 +792,7 @@ fn build_element(
     attrs: &[crate::parse::RawAttribute],
     line: usize,
     image: Option<Arc<DecodedImage>>,
+    svg: Option<Arc<SvgTree>>,
     children: Vec<NormalizedNode>,
 ) -> NormalizedElement {
     let mut id = None;
@@ -714,6 +824,7 @@ fn build_element(
         inline_style,
         attrs: attr_map,
         image,
+        svg,
         line,
         children,
     }

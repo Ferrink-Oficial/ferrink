@@ -12,6 +12,7 @@ pub mod options;
 pub mod parse;
 pub mod pdf;
 pub mod styles;
+pub mod svg;
 
 use std::error::Error;
 use std::fmt;

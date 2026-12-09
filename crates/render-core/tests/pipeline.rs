@@ -226,7 +226,8 @@ fn diagnostics_distinguish_standard_ignored_from_unsupported_and_unapplied() {
 
     // Unknown HTML element, unimplemented table/script, unknown attribute, and RTL Arabic fail Strict mode.
     for (html, expected_feature) in [
-        ("<svg><rect></rect></svg>", "<svg>"),
+        ("<script>alert(1)</script>", "<script>"),
+        ("<canvas></canvas>", "<canvas>"),
         ("<foobar>x</foobar>", "<foobar>"),
         ("<p data-x=\"1\">x</p>", "<p data-x>"),
         ("<p>مرحبا</p>", "unicode-bidi"),
