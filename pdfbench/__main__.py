@@ -18,11 +18,12 @@ import statistics
 import subprocess
 import sys
 
+from .audit import audit_result
+from .comparison import comparison_report
 from .corpus import generate, load
 from .engines import check_pdf, read_html, renderer
-from .fidelity import Page, normalize, render_manifest, semantic_errors, verify
-from .performance import machine, rate_cost, trial
-from .pdf_size import stored_pdf_bytes
+from .fidelity import render_manifest, verify
+from .performance import machine, open_trial, rate_cost, trial
 from .wpt import run_wpt
 
 
@@ -69,8 +70,11 @@ def parse(argv=None):
     run.add_argument("--workers", type=positive, nargs="+", default=[1, 2, 4],
                      help="Process concurrency levels")
     run.add_argument("--cpus", type=positive, help="Limit CPU affinity to N available logical CPUs")
-    run.add_argument("--jobs", type=positive, default=20, help="Minimum PDF renders per worker")
+    run.add_argument("--jobs", type=positive, default=20, help="Minimum renders per worker in closed load, or total scheduled arrivals in open load")
     run.add_argument("--seconds", type=nonnegative, default=0, help="Minimum measured seconds per worker")
+    run.add_argument("--arrival-rate", type=nonnegative,
+                     help="Enable open load and set the Poisson rate or ramp acceleration")
+    run.add_argument("--arrival-pattern", choices=("poisson", "burst", "ramp"), default="poisson")
     run.add_argument("--warmup", type=int, choices=range(0, 11), default=2)
     run.add_argument("--repeat", type=positive, default=3)
     run.add_argument("--sample-ms", type=positive, default=50)
@@ -81,6 +85,13 @@ def parse(argv=None):
     run.add_argument("--memory-rate", type=nonnegative, default=.0000025, help="USD per allocated GiB-second")
     run.add_argument("--vcpus", type=nonnegative, help="Allocated vCPU for modeled cost")
     run.add_argument("--memory-gib", type=nonnegative, default=1, help="Allocated GiB for modeled cost")
+
+    compare = commands.add_parser("compare", help="Compare paired audited runs with an explicit cost ledger")
+    compare.add_argument("ledger", type=Path, help="JSON with records and coverage")
+    compare.add_argument("--output", type=Path)
+    compare.add_argument("--seed", type=int, required=True)
+    compare.add_argument("--resamples", type=positive, required=True)
+    compare.add_argument("--confidence", type=nonnegative, required=True)
 
     fidelity = commands.add_parser("verify", help="Check semantics, pagination and visual differences")
     add_engines(fidelity)
@@ -176,7 +187,8 @@ def write_report(output, records, context):
         key = row["case"], row["engine"], row["workers"]
         groups.setdefault(key, []).append(row)
     has_audit = any("audited_valid_pdfs" in row for row in records)
-    has_failures = any("batch_error" in row or row.get("render_failures", 0) for row in records)
+    has_failures = any(row.get("batch_error") or row.get("timed_out") or row.get("render_failures", 0)
+                       for row in records)
     lines = [
         "# HTML to PDF Benchmark", "",
         "Throughput, latency, CPU and cost below are medians across repetitions.",
@@ -243,26 +255,11 @@ def write_report(output, records, context):
 
 
 def audit_jobs(result, fixtures, settings):
-    from pypdf import PdfReader
-
-    sources = {str(fixture.html): fixture for fixture in fixtures}
-    valid = 0
-    for job in result["jobs"]:
-        if job["error"] is not None:
-            continue
-        try:
-            pdf = PdfReader(job["artifact"], strict=True)
-            job["pdf_size_breakdown"] = stored_pdf_bytes(pdf, Path(job["artifact"]).stat().st_size)
-            pages = [
-                Page((float(page.mediabox.width), float(page.mediabox.height)),
-                     normalize(page.extract_text() or ""), {})
-                for page in pdf.pages
-            ]
-            errors = semantic_errors(sources[job["source"]], pages)
-        except Exception as error:
-            errors = [str(error)]
-        job["audit_errors"] = errors
-        valid += not errors
+    audit = audit_result(result, fixtures)
+    if result["attempts"] != audit["attempts"]:
+        raise ValueError("Audit job count differs from reported attempts")
+    result["audit"] = audit
+    valid = audit["valid"]
     result["audited_valid_pdfs"] = valid
     result["audit_failures"] = result["pdfs"] - valid
     result["valid_pdf_per_s"] = valid / result["elapsed_s"]
@@ -273,6 +270,12 @@ def audit_jobs(result, fixtures, settings):
 
 
 def run(args, fixtures, output):
+    if args.arrival_rate is not None:
+        if args.arrival_rate == 0 or args.seconds:
+            raise ValueError("Open workloads require a positive arrival rate and a fixed --jobs count")
+    elif args.arrival_pattern != "poisson":
+        raise ValueError("--arrival-pattern requires --arrival-rate")
+    execute_trial = trial if args.arrival_rate is None else open_trial
     if args.cpus:
         cores = sorted(os.sched_getaffinity(0))
         if args.cpus > len(cores):
@@ -294,28 +297,32 @@ def run(args, fixtures, output):
         randomizer.shuffle(matrix)
         for case, engine, workers in matrix:
             paths = scenarios[case]
-            settings = {**options, "jobs": max(args.jobs, len(paths))}
+            settings = {**options,
+                        "seed": args.seed + repeat - 1,
+                        "jobs": args.jobs if args.arrival_rate is not None else max(args.jobs, len(paths))}
+            if args.arrival_rate is not None and args.jobs < len(paths):
+                raise ValueError("Open workload must schedule at least one arrival for every selected fixture")
             if args.audit:
                 directory = (output / "audited-pdfs" / f"batch-{len(records) + 1}").resolve()
                 directory.mkdir(parents=True)
                 settings["audit_directory"] = str(directory)
             try:
-                result = trial(engine, paths, workers, settings)
+                result = execute_trial(engine, paths, workers, settings)
             except (RuntimeError, TimeoutError) as error:
                 records.append(dict(case=case, engine=engine, workers=workers, repeat=repeat,
-                                    batch_error=str(error)))
+                                    batch_error=str(error), workload_seed=settings["seed"]))
                 write_report(output, records, context)
                 print(f"{case} {engine} workers={workers}: {error}", file=sys.stderr, flush=True)
                 continue
             if args.audit:
                 audit_jobs(result, fixtures, settings)
-            else:
-                result.pop("jobs")
-            row = dict(case=case, engine=engine, workers=workers, repeat=repeat, **result)
+            row = dict(case=case, engine=engine, workers=workers, repeat=repeat,
+                       workload_seed=settings["seed"], **result)
             records.append(row)
             write_report(output, records, context)
+            p95 = "unavailable" if row["p95_ms"] is None else f"{row['p95_ms']:.1f} ms"
             print(f"{case:16} {engine:12} workers={workers} repeat={repeat} "
-                  f"{row['pdf_per_s']:8.2f} PDFs/s p95={row['p95_ms']:.1f} ms", flush=True)
+                  f"{row['pdf_per_s']:8.2f} PDFs/s p95={p95}", flush=True)
 
 
 def profile(args, fixtures, output):
@@ -348,6 +355,18 @@ def main():
                 raise ValueError(f"Corpus directory already exists: {args.output}")
             generate(args.output, extended=args.extended)
             print(f"Corpus: {args.output.resolve()}")
+            return 0
+        if args.command == "compare":
+            ledger = json.loads(args.ledger.read_text(encoding="utf-8"))
+            report = comparison_report(
+                ledger["records"], candidate="candidate", references=("weasyprint", "chromium"),
+                coverage=ledger["coverage"], seed=args.seed, resamples=args.resamples,
+                confidence=args.confidence,
+            )
+            output = output_dir(args)
+            (output / "comparison.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n",
+                                                   encoding="utf-8")
+            print(f"Output: {output}", flush=True)
             return 0
         if args.command == "wpt":
             args.engine = list(dict.fromkeys(args.engine or ["weasyprint", "chromium"]))
@@ -382,7 +401,7 @@ def main():
             return int(verify(fixtures, args.engine, options, output))
         elif args.command == "profile":
             profile(args, fixtures, output)
-    except (ValueError, RuntimeError, OSError, TimeoutError, subprocess.SubprocessError) as error:
+    except (ValueError, KeyError, RuntimeError, OSError, TimeoutError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Error: {error}\n")
     return 0
 

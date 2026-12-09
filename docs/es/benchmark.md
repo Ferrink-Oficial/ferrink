@@ -122,9 +122,26 @@ La muestra aislada muestra menor latencia en serie en el equipo medido. Las comp
 
 Use la referencia versionada de la API de WeasyPrint como modelo para documentar opciones de renderizado y estabilidad. La separación entre tutoriales ejecutables y cobertura CSS en Vivliostyle facilita identificar qué plantillas se pueden renderizar de forma nativa. [WeasyPrint API](https://doc.courtbouillon.org/weasyprint/stable/api_reference.html) · [Vivliostyle documentation](https://vivliostyle.org/documents/)
 
-Use `run --audit` para guardar los PDF medidos y verificar su paginación y texto con pypdf después de cada lote. El rendimiento del lote incluye la escritura de los PDF. Use `valid_pdf_per_s` y `modeled_usd_per_1000_valid` para los resultados auditados. Cuando una ejecución incluye `--audit` o errores de lote, `summary.md` informa `PDF/s` y `Valid PDF/s` junto con `Audit Failures` y `Batch Errors`.
+Use `run --audit` para guardar los PDF medidos y verificar su paginación y texto con pypdf y PDFium después de cada lote. El rendimiento del lote incluye la escritura de los PDF. Use `valid_pdf_per_s` y `modeled_usd_per_1000_valid` para los resultados auditados. Cuando una ejecución incluye `--audit` o errores de lote, `summary.md` informa `PDF/s` y `Valid PDF/s` junto con `Audit Failures` y `Batch Errors`.
 
 Genere las cargas opcionales con `corpus --extended`. Incluyen una tabla de 10.000 filas, 50 capítulos de texto denso, un diseño Grid/Flex y varios sistemas de escritura. El informe conserva los lotes fallidos y continúa la matriz. La auditoría separa los bytes almacenados de fuentes, imágenes y contenido de página de los demás streams accesibles y del resto del PDF. El resto incluye la sintaxis y los datos de referencias cruzadas.
+
+## Cargas abiertas y comparación emparejada
+
+El primer comando ejecuta una carga exploratoria de Poisson. En modo abierto, `--jobs` es el total de llegadas programadas por lote. Use `--arrival-pattern burst` para llegadas simultáneas o `--arrival-pattern ramp` para carga creciente, con `--arrival-rate` en llegadas/s² en la rampa. `--warmup 0` omite calentamientos adicionales después del primer PDF medido. Varíe tasas, procesos y trabajos para explorar saturación y carga sostenida. El informe conserva datos de llegada, cola y servicio, fallos, tiempos límite y trabajos aún no llegados al vencer el plazo. Los percentiles de latencia de extremo a extremo en carga abierta usan renderizados completados con éxito. La memoria del cgroup corresponde al grupo visible cuando hay métricas disponibles. Su pico puede incluir otras cargas o lotes anteriores.
+
+```sh
+cargo build --locked --release -p pdf-worker
+python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \
+  --candidate './target/release/pdf-worker --native' --workers 1 2 --jobs 8 --repeat 2 \
+  --arrival-rate 8 --audit --output runs/open-invoice
+python -m pdfbench compare ledger.json --seed 31 --resamples 10000 --confidence .95 \
+  --output runs/paired-comparison
+```
+
+Para el segundo comando, proporcione un registro JSON con `records` y `coverage`. Cada registro tiene `case`, `workers`, `repeat`, `engine`, `attempts`, `audited`, `valid`, `p95_ms` y `costs`. Use `batch_error` para un fallo del lote. Los costes son importes en la misma moneda y requieren `startup`, `idle`, `queue`, `processing`, `storage` y `other`. Asigne cada cargo una vez, incluidos los de intentos fallidos. Use la misma carga, política de recursos y definición de latencia en cada registro de comparación. Establezca `coverage[case][engine]` en true solo si hay evidencia de fidelidad, false para entradas incompatibles o null si se desconoce.
+
+El informe compara cada referencia de forma independiente con intervalos percentiles bootstrap emparejados para la razón de costes agregados por PDF válido y la razón de las medias de los p95 de las repeticiones. Conserve los registros, resultados brutos, informes de fidelidad y parámetros predefinidos. La comparación no aprueba el hito. El [contrato de validación](roadmap/validation.md) exige un ejecutor dedicado, una matriz de carga fijada y evidencia de fidelidad para cada documento incluido.
 
 ### Pruebas de impresión de WPT
 

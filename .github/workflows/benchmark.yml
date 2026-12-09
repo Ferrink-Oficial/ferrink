@@ -56,6 +56,12 @@ jobs:
           python -m pdfbench run --cpus 2 --workers 1 2 --tag quick --mixed-only \
             --chromium "$PDFBENCH_CHROMIUM" --jobs 20 --seconds 5 --repeat 2 \
             --output runs/nightly/mixed
+      - name: Capture audited open-load sample
+        run: |
+          python -m pdfbench run --engine weasyprint --engine chromium --engine candidate \
+            --candidate './target/release/pdf-worker --native' --chromium "$PDFBENCH_CHROMIUM" \
+            --case invoice --workers 1 2 --jobs 8 --repeat 2 --warmup 0 --arrival-rate 8 \
+            --audit --output runs/nightly/open-load
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -64,5 +70,6 @@ jobs:
             runs/nightly/fidelity/fidelity.json
             runs/nightly/worker/fidelity.json
             runs/nightly/mixed/
+            runs/nightly/open-load/
             runs/nightly/tables/table-benchmark.json
           if-no-files-found: ignore

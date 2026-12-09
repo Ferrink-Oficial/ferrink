@@ -8,6 +8,7 @@ import multiprocessing as mp
 import os
 from pathlib import Path
 from queue import Empty
+from random import Random
 import statistics
 import threading
 import time
@@ -42,7 +43,7 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
                     pdf = render(path, html)
                     check_pdf(pdf)
                 except Exception as exc:
-                    error = str(exc)
+                    error = f"{type(exc).__name__}: {exc}"
                 finished = time.perf_counter()
                 if error is None:
                     durations.append(finished - started)
@@ -55,7 +56,12 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
                     # respawn cleanly so subsequent jobs in a mixed batch do not cascade.
                     stack.close()
                     render = stack.enter_context(renderer(engine, candidate, chromium))
-                jobs.append({"source": str(path), "artifact": artifact, "error": error})
+                jobs.append({"job_id": f"{index}-{len(jobs)}", "attempt": 1,
+                             "phase": "measured", "source": str(path),
+                             "artifact": artifact, "error": error,
+                             "arrival_s": started - began, "start_s": started - began,
+                             "end_s": finished - began, "queue_ms": 0.0,
+                             "service_ms": (finished - started) * 1000})
                 finished = time.perf_counter()
                 if len(jobs) >= options["jobs"] and finished - began >= options["seconds"]:
                     break
@@ -241,3 +247,211 @@ def machine():
         "architecture": os.uname().machine,
         "cgroup": info,
     }
+
+
+def arrival_schedule(count, rate, seed, pattern="poisson"):
+    """Return reproducible Poisson arrival offsets in seconds, starting at zero."""
+    if count < 1 or not math.isfinite(rate) or rate <= 0:
+        raise ValueError("count and arrival rate must be positive and finite")
+    if pattern == "burst":
+        return [0.0] * count
+    if pattern == "ramp":
+        return [math.sqrt(2 * index / rate) for index in range(count)]
+    if pattern != "poisson":
+        raise ValueError("unknown arrival pattern")
+    randomizer = Random(seed)
+    offsets = [0.0]
+    for _ in range(count - 1):
+        offsets.append(offsets[-1] + randomizer.expovariate(rate))
+    return offsets
+
+
+def open_worker(index, engine, candidate, chromium, paths, options, tasks, events, release):
+    """Process externally scheduled jobs while preserving a persistent renderer."""
+    try:
+        documents = {str(path): (path, read_html(path)) for path in paths}
+        with ExitStack() as stack:
+            render = stack.enter_context(renderer(engine, candidate, chromium))
+            first = next(iter(documents.values()))
+            began = time.perf_counter()
+            check_pdf(render(*first))
+            first_end = time.perf_counter()
+            for _ in range(options["warmup"]):
+                check_pdf(render(*first))
+            events.put(("ready", index, (first_end, first_end - began)))
+            while True:
+                task = tasks.get()
+                if task is None:
+                    break
+                job_id, source, origin, arrival = task
+                started = time.perf_counter()
+                artifact = error = None
+                size = 0
+                try:
+                    pdf = render(*documents[source])
+                    check_pdf(pdf)
+                    size = len(pdf)
+                    if directory := options.get("audit_directory"):
+                        artifact = str(Path(directory) / f"open-{job_id}.pdf")
+                        Path(artifact).write_bytes(pdf)
+                except Exception as exc:
+                    error = f"{type(exc).__name__}: {exc}"
+                finished = time.perf_counter()
+                events.put(("job", index, {"job_id": str(job_id), "attempt": 1,
+                    "phase": "measured", "source": source, "artifact": artifact,
+                    "error": error, "arrival_s": arrival, "start_s": started - origin,
+                    "end_s": finished - origin, "queue_ms": (started - origin - arrival) * 1000,
+                    "service_ms": (finished - started) * 1000, "pdf_bytes": size}))
+                if error is not None and engine == "candidate":
+                    stack.close()
+                    render = stack.enter_context(renderer(engine, candidate, chromium))
+            events.put(("done", index, time.perf_counter()))
+            release.wait()
+    except Exception:
+        events.put(("error", index, traceback.format_exc()))
+
+
+def open_trial(engine, paths, concurrency, options):
+    """Run a finite Poisson-arrival workload; ``jobs`` is the total arrival count.
+
+    ``arrival_rate`` is arrivals/second and ``seed`` fixes the schedule. A phase
+    timeout aborts the batch; this does not impose per-job render deadlines.
+    """
+    schedule = arrival_schedule(options["jobs"], options["arrival_rate"], options["seed"], options.get("arrival_pattern", "poisson"))
+    ctx = mp.get_context("spawn")
+    events, tasks, release = ctx.Queue(), ctx.Queue(), ctx.Event()
+    workers, launches = [], {}
+    stop = threading.Event()
+    samples = deque(maxlen=1)
+    failures = []
+
+    def sample_memory():
+        peak_pss = peak_rss = 0
+        try:
+            while not stop.is_set():
+                _, pss, rss = snapshot(workers)
+                peak_pss, peak_rss = max(peak_pss, pss), max(peak_rss, rss)
+                samples.append((peak_pss, peak_rss))
+                stop.wait(options["sample_ms"] / 1000)
+        except Exception as exc:
+            failures.append(exc)
+
+    sampler = threading.Thread(target=sample_memory)
+    completed = False
+    try:
+        for index in range(concurrency):
+            process = ctx.Process(target=open_worker, args=(index, engine, options["candidate"],
+                options["chromium"], paths, options, tasks, events, release))
+            launches[index] = time.perf_counter()
+            process.start()
+            workers.append(process)
+        warm = collect(events, workers, "ready", concurrency, options["timeout"])
+        baseline_cpu, warm_pss, warm_rss = snapshot(workers)
+        sampler.start()
+        origin = time.perf_counter()
+        deadline = origin + options["timeout"]
+        jobs = []
+        next_job = 0
+        done = 0
+        sent_stop = False
+        timed_out = False
+        while done < concurrency:
+            now = time.perf_counter()
+            if now >= deadline:
+                timed_out = True
+                break
+            while next_job < len(schedule) and now - origin >= schedule[next_job]:
+                tasks.put((next_job, str(paths[next_job % len(paths)]), origin, schedule[next_job]))
+                next_job += 1
+            if next_job == len(schedule) and not sent_stop:
+                for _ in workers:
+                    tasks.put(None)
+                sent_stop = True
+            delay = min(.05, deadline - now)
+            if next_job < len(schedule):
+                delay = min(delay, max(0, origin + schedule[next_job] - now))
+            try:
+                kind, index, payload = events.get(timeout=delay)
+            except Empty:
+                failed = [process for process in workers if process.exitcode is not None]
+                if failed:
+                    raise RuntimeError(f"Worker exited during open load: {failed[0].exitcode}")
+                continue
+            if kind == "error":
+                raise RuntimeError(f"Worker {index} failed:\n{payload}")
+            if kind == "job":
+                jobs.append(payload)
+            elif kind == "done":
+                done += 1
+            else:
+                raise RuntimeError(f"Unexpected worker event: {kind} from {index}")
+        if timed_out:
+            reported = {int(job["job_id"]) for job in jobs}
+            for job_id, arrival in enumerate(schedule):
+                if job_id not in reported:
+                    jobs.append({"job_id": str(job_id), "attempt": 1 if job_id < next_job else 0,
+                        "phase": "measured", "source": str(paths[job_id % len(paths)]),
+                        "artifact": None, "error": "phase timeout" if job_id < next_job else "not arrived before phase timeout",
+                        "arrival_s": arrival, "start_s": None, "end_s": None,
+                        "queue_ms": None, "service_ms": None, "pdf_bytes": 0})
+        elapsed = options["timeout"] if timed_out else max(job["end_s"] for job in jobs)
+        cpu, final_pss, final_rss = snapshot(workers)
+        stop.set()
+        sampler.join()
+        if failures:
+            raise failures[0]
+        peak_pss, peak_rss = samples[-1] if samples else (0, 0)
+        jobs.sort(key=lambda job: int(job["job_id"]))
+        successful = [job for job in jobs if job["error"] is None]
+        service = [job["service_ms"] for job in successful]
+        end_to_end = [(job["end_s"] - job["arrival_s"]) * 1000 for job in successful]
+        throughput = len(successful) / elapsed
+        completed = not timed_out
+        queue = [job["queue_ms"] for job in jobs if job["queue_ms"] is not None]
+        cgroup = {}
+        for name in ("memory.current", "memory.peak", "memory.max"):
+            path = Path("/sys/fs/cgroup") / name
+            if path.exists():
+                cgroup[name] = path.read_text().strip()
+        return {"timed_out": timed_out, "cgroup_memory": cgroup, "pdfs": len(successful),
+            "scheduled": len(jobs), "attempts": sum(job["attempt"] for job in jobs),
+            "not_arrived": sum(job["attempt"] == 0 for job in jobs),
+            "render_failures": sum(job["attempt"] and job["error"] is not None for job in jobs), "jobs": jobs,
+            "elapsed_s": elapsed, "pdf_per_s": throughput, "cpu_s": cpu - baseline_cpu,
+            "cpu_ms_pdf": 1000 * (cpu - baseline_cpu) / len(successful) if successful else None,
+            "p50_ms": percentile(end_to_end, .50) if end_to_end else None,
+            "p95_ms": percentile(end_to_end, .95) if end_to_end else None,
+            "p99_ms": percentile(end_to_end, .99) if end_to_end else None,
+            "max_ms": max(end_to_end) if end_to_end else None,
+            **{f"service_p{int(q * 100)}_ms": percentile(service, q) if service else None
+               for q in (.50, .95, .99)},
+            **{f"queue_p{int(q * 100)}_ms": percentile(queue, q) if queue else None
+               for q in (.50, .95, .99)},
+            "warm_pss_mib": warm_pss, "warm_rss_mib": warm_rss,
+            "peak_pss_mib": max(warm_pss, peak_pss, final_pss),
+            "peak_rss_mib": max(warm_rss, peak_rss, final_rss),
+            "first_pdf_ms_median": 1000 * statistics.median(end - launches[index] for index, (end, _) in warm.items()),
+            "first_render_ms_median": 1000 * statistics.median(duration for _, duration in warm.values()),
+            "pdf_bytes_mean": statistics.mean(job["pdf_bytes"] for job in successful) if successful else None,
+            "modeled_usd_per_1000": rate_cost(throughput, options["vcpus"], options["memory_gib"],
+                options["cpu_rate"], options["memory_rate"]) if throughput else None}
+    finally:
+        stop.set()
+        if sampler.ident is not None:
+            sampler.join()
+        if completed:
+            release.set()
+            deadline = time.monotonic() + 5
+            for process in workers:
+                process.join(max(0, deadline - time.monotonic()))
+        for child in reversed(processes(workers)):
+            try:
+                child.kill()
+            except (psutil.NoSuchProcess, ProcessLookupError):
+                pass
+        for process in workers:
+            process.join()
+            process.close()
+        tasks.cancel_join_thread()
+        tasks.close()
+        events.close()

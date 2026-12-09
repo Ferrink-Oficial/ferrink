@@ -122,9 +122,26 @@ The isolated table sample shows lower serial latency on the measured host. Produ
 
 Use WeasyPrint’s versioned API reference as a model for documenting render options and stability. Follow Vivliostyle’s separation of runnable tutorials and CSS support to make it easier to identify which templates can render natively. [WeasyPrint API](https://doc.courtbouillon.org/weasyprint/stable/api_reference.html) · [Vivliostyle documentation](https://vivliostyle.org/documents/)
 
-Use `run --audit` to save timed worker outputs and audit their page counts and text after each batch with pypdf. Batch throughput includes saving the artifacts. Use `valid_pdf_per_s` and `modeled_usd_per_1000_valid` for audited results. When a run includes `--audit` or batch errors, `summary.md` reports both `PDF/s` and `Valid PDF/s` alongside `Audit Failures` and `Batch Errors`.
+Use `run --audit` to save timed worker outputs and audit their page counts and text after each batch with pypdf and PDFium. Batch throughput includes saving the artifacts. Use `valid_pdf_per_s` and `modeled_usd_per_1000_valid` for audited results. When a run includes `--audit` or batch errors, `summary.md` reports both `PDF/s` and `Valid PDF/s` alongside `Audit Failures` and `Batch Errors`.
 
 Generate the optional workloads with `corpus --extended`. They add a 10,000-row table, 50 chapters of dense text, a Grid/Flex layout and mixed scripts. The report retains failed batches and continues the matrix. Audited PDF reports separate stored font, image and page-content streams from other reachable streams and the file remainder. The remainder includes PDF syntax and cross-reference data.
+
+## Open workloads and paired comparison
+
+The first command captures an exploratory Poisson workload. `--jobs` is the total number of scheduled arrivals per batch in open mode. Use `--arrival-pattern burst` for simultaneous arrivals or `--arrival-pattern ramp` for increasing load, with `--arrival-rate` in arrivals/s² for the ramp. `--warmup 0` skips additional warmups after the measured first PDF. Vary rates, worker counts and job counts to explore saturation and sustained load. The report retains arrival, queue and service data, render failures, phase timeouts and jobs that never arrived before the timeout. Open-load end-to-end latency percentiles use completed successful renders. Cgroup memory fields describe the visible cgroup when its metrics are available. Its peak can include other workloads or previous batches.
+
+```sh
+cargo build --locked --release -p pdf-worker
+python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \
+  --candidate './target/release/pdf-worker --native' --workers 1 2 --jobs 8 --repeat 2 \
+  --arrival-rate 8 --audit --output runs/open-invoice
+python -m pdfbench compare ledger.json --seed 31 --resamples 10000 --confidence .95 \
+  --output runs/paired-comparison
+```
+
+For the second command, supply a JSON ledger with `records` and `coverage`. Each record has `case`, `workers`, `repeat`, `engine`, `attempts`, `audited`, `valid`, `p95_ms`, and `costs`. Use `batch_error` for a failed batch. Costs are monetary amounts in one currency and require `startup`, `idle`, `queue`, `processing`, `storage` and `other`. Allocate charges once, including charges for failed attempts. Use the same load, resource policy and latency definition within each ledger. Set `coverage[case][engine]` to true only with fidelity evidence, false for incompatible inputs or null when unknown.
+
+The report compares each reference independently using paired percentile bootstrap intervals for the ratio of pooled cost per valid PDF and the ratio of mean repetition p95. Keep the ledger, raw results, fidelity reports and predeclared parameters. The comparison does not grant milestone approval. A dedicated runner, frozen workload matrix and fidelity evidence for every included document are required by the [validation contract](roadmap/validation.md).
 
 ### WPT print reftests
 

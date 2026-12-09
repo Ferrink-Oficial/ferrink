@@ -122,9 +122,26 @@ A amostra isolada mostra menor latência serial na máquina medida. Comparaçõe
 
 Use a referência versionada da API do WeasyPrint como modelo para documentar opções de renderização e estabilidade. A separação entre tutoriais executáveis e cobertura CSS no Vivliostyle ajuda a identificar quais modelos podem ser renderizados nativamente. [WeasyPrint API](https://doc.courtbouillon.org/weasyprint/stable/api_reference.html) · [Vivliostyle documentation](https://vivliostyle.org/documents/)
 
-Use `run --audit` para salvar os PDFs medidos e verificar paginação e texto após cada lote com pypdf. A vazão do lote inclui a gravação dos PDFs. Use `valid_pdf_per_s` e `modeled_usd_per_1000_valid` para resultados auditados. Quando uma execução inclui `--audit` ou erros de lote, `summary.md` apresenta `PDF/s` e `Valid PDF/s` ao lado de `Audit Failures` e `Batch Errors`.
+Use `run --audit` para salvar os PDFs medidos e verificar paginação e texto após cada lote com pypdf e PDFium. A vazão do lote inclui a gravação dos PDFs. Use `valid_pdf_per_s` e `modeled_usd_per_1000_valid` para resultados auditados. Quando uma execução inclui `--audit` ou erros de lote, `summary.md` apresenta `PDF/s` e `Valid PDF/s` ao lado de `Audit Failures` e `Batch Errors`.
 
 Gere as cargas opcionais com `corpus --extended`. Elas incluem uma tabela de 10 mil linhas, 50 capítulos de texto denso, um layout Grid/Flex e vários sistemas de escrita. O relatório preserva os lotes com falha e continua a matriz. A auditoria separa os bytes armazenados de fontes, imagens e conteúdo de página dos demais streams acessíveis e do restante do PDF. O restante inclui a sintaxe e os dados de referência cruzada.
+
+## Carga aberta e comparação pareada
+
+O primeiro comando executa uma carga exploratória de Poisson. No modo aberto, `--jobs` é o total de chegadas programadas por lote. Use `--arrival-pattern burst` para chegadas simultâneas ou `--arrival-pattern ramp` para carga crescente, com `--arrival-rate` em chegadas/s² na rampa. `--warmup 0` pula aquecimentos adicionais após o primeiro PDF medido. Varie taxas, processos e trabalhos para explorar saturação e carga sustentada. O relatório registra chegada, fila, serviço, falhas, tempos limite e trabalhos que ainda não haviam chegado no tempo limite. Os percentis de latência ponta a ponta em carga aberta usam renderizações concluídas com êxito. Os dados de memória do cgroup descrevem o grupo visível quando disponíveis. Seu pico pode incluir outras cargas ou lotes anteriores.
+
+```sh
+cargo build --locked --release -p pdf-worker
+python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \
+  --candidate './target/release/pdf-worker --native' --workers 1 2 --jobs 8 --repeat 2 \
+  --arrival-rate 8 --audit --output runs/open-invoice
+python -m pdfbench compare ledger.json --seed 31 --resamples 10000 --confidence .95 \
+  --output runs/paired-comparison
+```
+
+Para o segundo comando, forneça um registro JSON com `records` e `coverage`. Cada registro contém `case`, `workers`, `repeat`, `engine`, `attempts`, `audited`, `valid`, `p95_ms` e `costs`. Use `batch_error` para indicar falha do lote. Os custos são valores monetários na mesma moeda e exigem `startup`, `idle`, `queue`, `processing`, `storage` e `other`. Aloque cada custo uma vez, inclusive os de tentativas malsucedidas. Use a mesma carga, política de recursos e definição de latência em cada registro de comparação. Defina `coverage[case][engine]` como true apenas com evidência de fidelidade, false para entradas incompatíveis ou null quando desconhecida.
+
+O relatório compara cada referência de forma independente com intervalos percentis de bootstrap pareado para a razão entre custos agregados por PDF válido e a razão entre as médias dos p95 das repetições. Guarde os registros, resultados brutos, relatórios de fidelidade e parâmetros definidos previamente. A comparação não aprova o marco. O [contrato de validação](roadmap/validation.md) exige executor dedicado, matriz de carga congelada e evidência de fidelidade para todos os documentos incluídos.
 
 ### Testes de impressão do WPT
 
