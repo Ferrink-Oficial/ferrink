@@ -234,7 +234,7 @@ fn image_dimensions_aspect_ratio_and_block_layout() {
 
 #[test]
 fn relative_paths_authorized_dir_link_css_and_font_face() {
-    let dir = temp_dir("render-core-m4-assets");
+    let dir = temp_dir("render-core-assets-assets");
     let sub = dir.join("sub");
     fs::create_dir_all(&sub).unwrap();
 
@@ -424,8 +424,8 @@ fn image_corruption_zero_dimensions_limits_and_security_boundaries() {
     );
 
     // 6. Missing local file fails Strict mode
-    let dir = temp_dir("render-core-m4-sec");
-    let outside_dir = temp_dir("render-core-m4-outside");
+    let dir = temp_dir("render-core-assets-sec");
+    let outside_dir = temp_dir("render-core-assets-outside");
     let secret = outside_dir.join("secret.png");
     fs::write(&secret, &png_4x4).unwrap();
 

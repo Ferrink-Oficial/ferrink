@@ -4,7 +4,7 @@
 
 Esta matriz resume las funciones admitidas por el motor nativo `render-core`, las funciones ignoradas según los estándares CSS (`IgnoredByStandard`) y las funciones que permanecen planificadas para hitos posteriores (`CompatibilityMode::Strict` falla de forma cerrada cuando encuentra una función no admitida que afecta al diseño o un recurso no autorizado). Quienes integran la biblioteca pueden consultar la lista versionada que devuelve `render_core::coverage_matrix()`.
 
-> **Salvedad sobre Bidi (M8):** La aprobación completa del fixture `typography` del corpus requiere ordenamiento bidireccional árabe de derecha a izquierda (`dir="rtl"`, caracteres árabes). La reordenación bidireccional de escritura está planificada para el hito M8 de compatibilidad web; en `CompatibilityMode::Strict`, `dir="rtl"` y los scripts RTL fallan de forma cerrada con `bidi-rtl-unsupported`. Todas las funciones tipográficas latinas, cirílicas y griegas en `typography_ltr` están admitidas y verificadas frente a WeasyPrint 70.0.
+> **Salvedad sobre Bidi:** La aprobación completa del fixture `typography` del corpus requiere ordenamiento bidireccional árabe de derecha a izquierda (`dir="rtl"`, caracteres árabes). La reordenación bidireccional de escritura está planificada para el elemento de compatibilidad web; en `CompatibilityMode::Strict`, `dir="rtl"` y los scripts RTL fallan de forma cerrada con `bidi-rtl-unsupported`. Todas las funciones tipográficas latinas, cirílicas y griegas en `typography_ltr` están admitidas y verificadas frente a WeasyPrint 70.0.
 
 ## Estado de soporte
 
@@ -21,19 +21,19 @@ Esta matriz resume las funciones admitidas por el motor nativo `render-core`, la
 | Funciones CSS ignoradas | Propiedades CSS desconocidas y valores no válidos | IgnoredByStandard | Registradas como diagnósticos sin hacer fallar el modo `Strict` |
 | Navegación y salida PDF | Enlaces, marcadores, metadatos, fuentes | Admitido | Anotaciones internas `#id` (`/Dest`) y externas `https://`, `http://`, `mailto:` (`/URI`); `/Outlines` jerárquico desde `h1`–`h6`; metadatos `/Info`; Type0/CIDFontType2 + `/ToUnicode`; `javascript:` y `#id` roto fallan en modo `Strict` |
 | Seguridad y límites | Política de recursos y límites cooperativos | Admitido | `DenyAllResolver` por defecto; `AuthorizedFileResolver::with_directory` con confinamiento canónico de directorio; bloqueo de traversal, límites para imágenes descomprimidas, recursión SVG, DOM, CSS, glifos y páginas |
-| CSS Flexbox y Grid | `display: flex`, `display: grid` | Planificado (M8) | Diagnosticado como `Unsupported`; falla de forma cerrada en modo `Strict` |
-| Bidi / RTL complejo | `dir="rtl"`, ordenamiento bidireccional árabe/hebreo | Planificado (M8) | Diagnosticado como `bidi-rtl-unsupported`; falla de forma cerrada en modo `Strict` |
-| Scripting y medios interactivos | `<script>`, `<canvas>`, `<video>`, `<audio>`, `<form>`, `<input>`, `<iframe>` | Planificado (M8) | Diagnosticado como `Unsupported`; falla de forma cerrada en modo `Strict` |
-| Perfiles PDF especializados | Conformidad PDF/A (1–4) y PDF/UA (1–2) | Planificado (M7) | El archivado y el árbol estructurado de accesibilidad siguen planificados |
+| CSS Flexbox y Grid | `display: flex`, `display: grid` | Planificado | Diagnosticado como `Unsupported`; falla de forma cerrada en modo `Strict` |
+| Bidi / RTL complejo | `dir="rtl"`, ordenamiento bidireccional árabe/hebreo | Planificado | Diagnosticado como `bidi-rtl-unsupported`; falla de forma cerrada en modo `Strict` |
+| Scripting y medios interactivos | `<script>`, `<canvas>`, `<video>`, `<audio>`, `<form>`, `<input>`, `<iframe>` | Planificado | Diagnosticado como `Unsupported`; falla de forma cerrada en modo `Strict` |
+| Perfiles PDF especializados | Conformidad PDF/A (1–4) y PDF/UA (1–2) | Planificado | El archivado y el árbol estructurado de accesibilidad siguen planificados |
 
 ## Evidencias de validación
 
-Las capacidades de M1 a M4 se verifican con dos lectores PDF independientes (`pypdf` 7.3.1 en modo estricto y `pypdfium2` 5.15.2) y se calibran frente a WeasyPrint 70.0:
+Las capacidades nativas se verifican con dos lectores PDF independientes (`pypdf` 7.3.1 en modo estricto y `pypdfium2` 5.15.2) y se calibran frente a WeasyPrint 70.0:
 
 - `python tests/native_pdf_validation.py`
 - `python tests/invoice_validation.py --output runs/invoice/report.json`
 - `python tests/table_validation.py --output runs/tables`
 - `python tests/table_fidelity.py --output runs/table-fidelity`
-- `python tests/m4_validation.py --output runs/m4/report.json`
+- `python tests/real_document_validation.py --output runs/real-documents/report.json`
 
-El catálogo versionado de documentos reales M4 se encuentra en [corpus/real/catalog.json](../../corpus/real/catalog.json) con sus umbrales diferenciales y pruebas negativas congelados en [tests/m4_thresholds.json](../../tests/m4_thresholds.json).
+El catálogo versionado de documentos reales se encuentra en [corpus/real/catalog.json](../../corpus/real/catalog.json) con sus umbrales diferenciales y pruebas negativas congelados en [tests/real_document_thresholds.json](../../tests/real_document_thresholds.json).

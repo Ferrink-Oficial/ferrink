@@ -41,7 +41,7 @@ jobs:
           python tests/invoice_validation.py --output runs/ci/invoice/report.json
           python tests/table_validation.py --output runs/ci/tables
           python tests/table_fidelity.py --output runs/ci/table-fidelity
-          python tests/m4_validation.py --output runs/ci/m4/report.json
+          python tests/real_document_validation.py --output runs/ci/real-documents/report.json
           python -m pdfbench corpus
           python -m pdfbench verify --engine candidate \
             --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker' \
@@ -55,7 +55,7 @@ jobs:
             runs/ci/invoice/report.json
             runs/ci/tables/
             runs/ci/table-fidelity/
-            runs/ci/m4/report.json
+            runs/ci/real-documents/report.json
           if-no-files-found: ignore
 
   dependency-policy:

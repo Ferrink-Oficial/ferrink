@@ -80,7 +80,7 @@ fn invoice_literal_inventory_and_parser_correction() {
     assert!(extracted.contains("ROW000001"));
     assert!(extracted.contains("Valor <100>"));
 
-    // Valid colspan > 1 and rowspan > 1 succeed in M4.
+    // Valid colspan > 1 and rowspan > 1 succeed.
     for span_html in [
         "<table><tr><th colspan=\"3\">Hdr</th></tr></table>",
         "<table><tr><td rowspan=\"2\">Cell</td></tr></table>",

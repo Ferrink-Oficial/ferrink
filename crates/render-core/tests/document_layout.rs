@@ -268,3 +268,32 @@ fn container_box_chrome_and_rounded_borders_preserve_across_columns_and_pages() 
             .any(|b| b.title == "Card Title")
     );
 }
+
+#[test]
+fn list_margin_is_preserved_inside_a_bordered_container() {
+    let html = r#"<!doctype html><html><head><style>
+        @page { size: 300pt 300pt; margin: 20pt; }
+        .toc { border: 1pt solid #888888; padding: 6pt; }
+        .toc ol { margin: 4pt 0 0 20pt; padding: 0; }
+    </style></head><body>
+      <div class="toc"><h2>Contents</h2><ol><li>First</li><li>Second</li></ol></div>
+    </body></html>"#;
+    let out = render_strict(html);
+    let page = &out.artifacts.paginated.pages[0];
+    let heading_x = page
+        .lines
+        .iter()
+        .find(|l| l.line.runs.iter().any(|r| r.text.contains("Contents")))
+        .unwrap()
+        .x_pt;
+    let item_x = page
+        .lines
+        .iter()
+        .find(|l| l.line.runs.iter().any(|r| r.text.contains("First")))
+        .unwrap()
+        .x_pt;
+    assert!(
+        (item_x - heading_x - 20.0).abs() < 0.01,
+        "list item text must be indented by the list margin (heading {heading_x}, item {item_x})"
+    );
+}

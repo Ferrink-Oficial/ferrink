@@ -3178,7 +3178,7 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
             }
             "flex" | "inline-flex" | "grid" | "inline-grid" | "contents" => {
                 PropertyParse::UnsupportedFeature(format!(
-                    "display: {} is outside M4 scope",
+                    "display: {} is outside supported scope",
                     val.to_ascii_lowercase()
                 ))
             }

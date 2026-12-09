@@ -1,11 +1,11 @@
-"""Independent M4 real-document fidelity and navigation gate:
-python tests/m4_validation.py [--output report.json].
+"""Independent real-document fidelity and navigation gate:
+python tests/real_document_validation.py [--output report.json].
 
-Validates all M4 corpus fixtures (`images`, `svg`, `contract`, `page-breaks`, `table-spans`,
+Validates all corpus fixtures (`images`, `svg`, `contract`, `page-breaks`, `table-spans`,
 `columns`, `labels`, `typography_ltr`) and the versioned real-document catalog (`corpus/real/`)
 through `target/release/pdf-worker --native` against WeasyPrint 70.0 using frozen thresholds in
-`tests/m4_thresholds.json`, two independent PDF readers (`pypdf` + `pypdfium2`), plus negative
-security, link, SVG, image, and M8 bidi-strict rejection checks.
+`tests/real_document_thresholds.json`, two independent PDF readers (`pypdf` + `pypdfium2`), plus negative
+security, link, SVG, image, and web-compatibility bidi-strict rejection checks.
 """
 import argparse
 from collections import Counter
@@ -31,7 +31,7 @@ if str(ROOT) not in sys.path:
 from pdfbench import corpus
 
 WORKER = str(ROOT / "target/release/pdf-worker")
-THRESHOLDS_PATH = ROOT / "tests/m4_thresholds.json"
+THRESHOLDS_PATH = ROOT / "tests/real_document_thresholds.json"
 
 
 def normalize_text(text: str) -> str:
@@ -360,7 +360,7 @@ def run_negative_checks(cdir: Path, bl_pdf: bytes, bl_weasy: bytes, spec: dict, 
 
     # 7. Gate itself catches a mutated missing-text regression.
     mut_spec = dict(spec)
-    mut_spec["required_text"] = ["NON_EXISTENT_SENTINEL_M4"]
+    mut_spec["required_text"] = ["NON_EXISTENT_SENTINEL"]
     try:
         validate_rendered_document("mutated_negative", bl_pdf, bl_weasy, mut_spec, thresholds)
     except AssertionError:
@@ -439,7 +439,7 @@ def main() -> None:
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
     print(
-        f"M4 validation OK: {len(report['corpus_fixtures'])} corpus fixtures, "
+        f"Real-document validation OK: {len(report['corpus_fixtures'])} corpus fixtures, "
         f"{len(report['real_templates'])} real templates, "
         f"{len(report['negative_checks_caught'])} negative checks caught"
     )

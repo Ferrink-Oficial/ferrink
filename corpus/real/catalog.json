@@ -20,7 +20,7 @@
     {
       "path": "assets/badge-vector.svg",
       "mime": "image/svg+xml",
-      "sha256": "8a4b5f11e19ac0cea6a1753d605155f74118a76099088668a610f2ad009c576a",
+      "sha256": "f4250e5d36151444c5a23a42d595872efc0eca2c5478ea9544ff05c9f7a52c8b",
       "provenance": "synthetic-generated",
       "notes": "Vector SVG seal with linearGradient, clipPath, path, circle, and text"
     },
@@ -83,7 +83,7 @@
         "Quarterly Telemetry and Structural Audit",
         "Table of Contents",
         "Synthetic Throughput Index",
-        "VERIFIED M4",
+        "VERIFIED",
         "Quarterly Control Audit with Rowspan and Colspan",
         "Asset Isolation",
         "Media Fidelity",
@@ -108,7 +108,7 @@
     {
       "name": "product-brochure",
       "html": "product-brochure.html",
-      "sha256": "1ba0d73a5f08ab2cb01af565d2c62b8158634806e652e43325f6f70e5931e1a0",
+      "sha256": "c5457c30ebb9b0e381d95cc2d4f653f392c621957a196ae6dc8e7aa0d943b89c",
       "category": "graphical",
       "assets": [
         "assets/shared.css",
@@ -122,7 +122,7 @@
         "Design Highlights",
         "Key Package Contents",
         "Integration Standards",
-        "VERIFIED M4",
+        "VERIFIED",
         "Page 1 of 1"
       ],
       "ordered_ids": [],

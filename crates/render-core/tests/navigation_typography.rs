@@ -181,7 +181,7 @@ fn hierarchical_pdf_outlines_and_metadata() {
             title: Some("Override Title".to_string()),
             author: Some("Override Author".to_string()),
             subject: Some("Override Subject".to_string()),
-            keywords: vec!["rust".to_string(), "m4".to_string()],
+            keywords: vec!["rust".to_string(), "pdf".to_string()],
             generate_bookmarks: false,
             ..Default::default()
         },
@@ -192,7 +192,7 @@ fn hierarchical_pdf_outlines_and_metadata() {
     assert!(custom_pdf.contains("/Title (Override Title)"));
     assert!(custom_pdf.contains("/Author (Override Author)"));
     assert!(custom_pdf.contains("/Subject (Override Subject)"));
-    assert!(custom_pdf.contains("/Keywords (rust, m4)"));
+    assert!(custom_pdf.contains("/Keywords (rust, pdf)"));
     assert!(!custom_pdf.contains("/Type /Outlines"));
 }
 

@@ -818,10 +818,10 @@ fn paginate_container_block(
     let pad_bottom = block.borders.bottom.width_pt + block.padding_bottom_pt;
     let prefix_here = pad_top.min((bottom - *y).max(0.0));
     *y += prefix_here;
-    let child_x = x + block.borders.left.width_pt + block.padding_left_pt;
+    let child_x_base = x + block.borders.left.width_pt + block.padding_left_pt;
 
     if let Some(marker) = &block.list_marker {
-        let marker_x = (child_x - marker.width_pt - 5.0).max(0.0);
+        let marker_x = (child_x_base - marker.width_pt - 5.0).max(0.0);
         emit_line_to_page(
             &mut pages[slice_page],
             marker_x,
@@ -893,6 +893,7 @@ fn paginate_container_block(
         }
 
         let mut glyphs_remaining = usize::MAX;
+        let child_x = child_x_base + child.margin_left_pt;
         nav.record_block(child, pages.len() - 1, *y);
         if let Some(table) = &child.table {
             paginate_table(
@@ -1150,7 +1151,14 @@ fn emit_block_non_paginating(
             if let Some(ref mut n) = nav {
                 n.record_block(sub, page_idx, ly);
             }
-            let h = emit_block_non_paginating(page, sub, text_x, ly, page_idx, nav.as_deref_mut());
+            let h = emit_block_non_paginating(
+                page,
+                sub,
+                text_x + sub.margin_left_pt,
+                ly,
+                page_idx,
+                nav.as_deref_mut(),
+            );
             ly += h;
         }
         return bh;
@@ -1296,7 +1304,14 @@ fn emit_line_to_page(
             } else {
                 inner_y += sub.margin_top_pt;
             }
-            let h = emit_block_non_paginating(page, sub, inner_x, inner_y, 0, None);
+            let h = emit_block_non_paginating(
+                page,
+                sub,
+                inner_x + sub.margin_left_pt,
+                inner_y,
+                0,
+                None,
+            );
             inner_y += h;
         }
     }
@@ -1641,7 +1656,7 @@ fn pack_columns_step(
                     emit_block_non_paginating(
                         page,
                         b,
-                        col_x,
+                        col_x + b.margin_left_pt,
                         y_top + cy + gap,
                         page_idx,
                         Some(*nav),
@@ -1748,7 +1763,7 @@ fn pack_columns_step(
             };
             let frag_h = top_pad + acc_h + bottom_pad;
             if let Some((ref mut page, ref mut nav)) = out {
-                let fx = col_x;
+                let fx = col_x + b.margin_left_pt;
                 let fy = y_top + cy + gap;
                 if l_idx == 0 {
                     nav.record_block(b, page_idx, fy);
