@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `--fallback-engine`/`--fallback-candidate` tracking, `started_unknown` timeout/crash accounting, full-audit metadata (`mode`, `sampling_rule`), and `python -m pdfbench archive` SHA-256 evidence indexing.
 - Add opt-in per-job native pipeline timings to the worker protocol and benchmark.
 - Add seeded open workloads, dual-reader PDF auditing and paired cost and latency comparison for M5.
 - Add real-document capabilities: PNG/JPEG images (`/SMask` alpha), content-addressed `AssetCache`, `@font-face` and relative stylesheet/asset loading under `AuthorizedFileResolver::with_directory` (`pdf-worker --native --allow-asset-dir DIR`), keeping `DenyAllResolver` as the default.

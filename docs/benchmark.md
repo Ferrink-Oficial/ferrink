@@ -140,6 +140,8 @@ Execute com `--temperature cold` para incluir a inicialização dos processos e 
 
 Use `--native-stage-timings` com `--candidate "./target/release/pdf-worker --native --profile-protocol"` para registrar um `native_profile` por renderização nativa medida. Referências e renderizações com falha ou tempo limite não têm perfil. A instrumentação pode alterar o desempenho medido. Mantenha as execuções instrumentadas separadas das comparações de aceitação.
 
+Passe `--fallback-engine` (e `--fallback-candidate` ao usar um worker candidato de fallback) para registrar o uso de fallback por trabalho (`fallback`, `fallback_engine`, `primary_error`) e a contagem `fallbacks` do lote sem excluir tentativas ou custos de fallback dos denominadores. Auditorias completas pós-execução (`--audit`) registram `mode: "full"` e `sampling_rule: "100% of attempted jobs"`.
+
 ```sh
 cargo build --locked --release -p pdf-worker
 python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \

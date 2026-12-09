@@ -2,6 +2,7 @@
 
 ## Não lançado
 
+- Adiciona rastreamento `--fallback-engine`/`--fallback-candidate`, contabilização `started_unknown` em timeout/encerramento de worker, metadados de auditoria completa (`mode`, `sampling_rule`) e indexação SHA-256 de evidências com `python -m pdfbench archive`.
 - Adiciona tempos opcionais das etapas nativas por trabalho ao protocolo do worker e ao benchmark.
 - Adiciona carga aberta com semente, auditoria de PDF com dois leitores e comparação pareada de custo e latência para M5.
 - Adiciona os recursos de documentos reais: imagens PNG/JPEG (canal alfa `/SMask`), cache endereçado por conteúdo (`AssetCache`), `@font-face` e resolução relativa de folhas de estilo/assets via `AuthorizedFileResolver::with_directory` (`pdf-worker --native --allow-asset-dir DIR`), mantendo `DenyAllResolver` como padrão.
