@@ -289,6 +289,10 @@ fn relative_paths_authorized_dir_link_css_and_font_face() {
     let mut nr = NativeRenderer::with_asset_dir(dir);
     let nr_pdf = nr.render_pdf(&html_path).unwrap();
     assert_eq!(out.pdf.as_bytes(), nr_pdf.as_bytes());
+    let (profiled_pdf, profile) = nr.render_profiled(&html_path).unwrap();
+    assert_eq!(nr_pdf.as_bytes(), profiled_pdf.as_bytes());
+    assert_eq!(profile.stages.len(), 7);
+    assert!(NativeRenderer.render_profiled(&html_path).is_err());
 }
 
 #[test]

@@ -1,8 +1,10 @@
 use std::io::{self, BufRead, Read, Write};
 use std::path::PathBuf;
 
-use render_core::{Pdf, Renderer};
+use render_core::{Pdf, RenderProfile, Renderer};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::Path;
 
 const MAX_REQUEST_BYTES: usize = 16 * 1024;
 const MAX_LENGTH_BYTES: usize = 128;
@@ -90,6 +92,46 @@ pub fn serve(
     Ok(())
 }
 
+/// Profile mode uses a distinct bounded JSON header, selected at startup.
+pub fn serve_profiled(
+    mut input: impl BufRead,
+    mut output: impl Write,
+    mut render: impl FnMut(&Path) -> io::Result<(Pdf, RenderProfile)>,
+) -> io::Result<()> {
+    while let Some(frame) = line(&mut input, MAX_REQUEST_BYTES)? {
+        let request: Request = serde_json::from_slice(&frame).map_err(invalid)?;
+        let request = Request::new(request.path)?;
+        let (pdf, profile) = render(&request.path)?;
+        if pdf.as_bytes().len() > MAX_PDF_BYTES {
+            return Err(invalid("PDF response exceeds protocol bounds"));
+        }
+        let mut stages = BTreeMap::new();
+        for (stage, elapsed) in profile.stages {
+            let nanos = u64::try_from(elapsed.as_nanos()).map_err(invalid)?;
+            stages.insert(stage.as_str(), nanos);
+        }
+        let text_ns = u64::try_from(profile.text.elapsed.as_nanos()).map_err(invalid)?;
+        let header = serde_json::json!({
+            "protocol": "pdfbench-profile-v1",
+            "pdf_bytes": pdf.as_bytes().len(),
+            "stages_ns": stages,
+            "text_ns": text_ns,
+            "width_requests": profile.text.width_requests,
+            "width_cache_hits": profile.text.width_cache_hits,
+            "width_shapes": profile.text.width_shapes,
+        });
+        let encoded = serde_json::to_vec(&header).map_err(invalid)?;
+        if encoded.len() + 1 > 4096 {
+            return Err(invalid("profile response header exceeds protocol bounds"));
+        }
+        output.write_all(&encoded)?;
+        output.write_all(b"\n")?;
+        output.write_all(pdf.as_bytes())?;
+        output.flush()?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -124,6 +166,48 @@ mod tests {
                 PathBuf::from("/fixture b.html")
             ]
         );
+    }
+
+    #[test]
+    fn profile_frames_are_bounded_and_separate_for_each_job() {
+        let input = b"{\"path\":\"/a.html\"}\n{\"path\":\"/b.html\"}\n";
+        let mut output = Vec::new();
+        let mut count = 0;
+        serve_profiled(&input[..], &mut output, |_| {
+            count += 1;
+            let mut profile = RenderProfile::default();
+            profile.stages.push((
+                render_core::PipelineStage::Parsing,
+                std::time::Duration::from_nanos(count),
+            ));
+            Ok((
+                Pdf::from_bytes(b"%PDF-1.7\n%%EOF\n".to_vec()).unwrap(),
+                profile,
+            ))
+        })
+        .unwrap();
+        let mut input = &output[..];
+        for expected in 1..=2 {
+            let header = line(&mut input, 4096).unwrap().unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&header).unwrap();
+            assert_eq!(json["protocol"], "pdfbench-profile-v1");
+            assert_eq!(json["stages_ns"]["parsing"], expected);
+            let size = json["pdf_bytes"].as_u64().unwrap() as usize;
+            let mut pdf = vec![0; size];
+            input.read_exact(&mut pdf).unwrap();
+            assert_eq!(pdf, b"%PDF-1.7\n%%EOF\n");
+        }
+        assert!(input.is_empty());
+    }
+
+    #[test]
+    fn profile_failure_emits_no_partial_frame() {
+        let mut output = Vec::new();
+        let result = serve_profiled(&b"{\"path\":\"/a.html\"}\n"[..], &mut output, |_| {
+            Err(io::Error::other("render failed"))
+        });
+        assert!(result.is_err());
+        assert!(output.is_empty());
     }
 
     #[test]

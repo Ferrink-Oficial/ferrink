@@ -132,6 +132,8 @@ El primer comando ejecuta una carga exploratoria de Poisson. En modo abierto, `-
 
 Ejecute con `--temperature cold` para incluir el arranque de los procesos y renderizadores en el lote medido. Los trabajos en frío usan procesos nuevos y omiten los renderizados preliminares. La caché del sistema puede estar caliente.
 
+Use `--native-stage-timings` con `--candidate "./target/release/pdf-worker --native --profile-protocol"` para conservar un `native_profile` por renderizado nativo medido. Las referencias y los renderizados fallidos o con tiempo límite carecen de perfil. La instrumentación puede cambiar el rendimiento medido. Mantenga las ejecuciones instrumentadas separadas de las comparaciones de aceptación.
+
 ```sh
 cargo build --locked --release -p pdf-worker
 python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \

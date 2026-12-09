@@ -132,6 +132,8 @@ The first command captures an exploratory Poisson workload. `--jobs` is the tota
 
 Run with `--temperature cold` to include worker and renderer startup in the measured batch. Cold jobs use fresh processes and skip preliminary renders. The system cache can already be warm.
 
+Use `--native-stage-timings` with `--candidate "./target/release/pdf-worker --native --profile-protocol"` to retain a `native_profile` for each measured native render. References and failed or timed-out renders have no profile. Instrumentation can change measured performance. Keep instrumented runs separate from acceptance comparisons.
+
 ```sh
 cargo build --locked --release -p pdf-worker
 python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \

@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import pstats
+import shlex
 import shutil
 import statistics
 import subprocess
@@ -67,6 +68,8 @@ def parse(argv=None):
     planning = run.add_mutually_exclusive_group()
     planning.add_argument("--write-plan", type=Path, help="Freeze the benchmark inputs and exit")
     planning.add_argument("--plan", type=Path, help="Require a matching frozen benchmark plan")
+    run.add_argument("--native-stage-timings", action="store_true",
+                     help="Decode the native worker profile protocol for each measured candidate job")
     run.add_argument("--audit", action="store_true",
                      help="Save each timed PDF and independently validate its semantics after the batch")
     run.add_argument("--workers", type=positive, nargs="+", default=[1, 2, 4],
@@ -280,6 +283,14 @@ def audit_jobs(result, fixtures, settings):
 
 
 def run(args, fixtures, output):
+    candidate_args = shlex.split(args.candidate) if args.candidate else []
+    if args.native_stage_timings and (
+        "candidate" not in args.engine or "--native" not in candidate_args[1:]
+        or "--profile-protocol" not in candidate_args[1:]
+    ):
+        raise ValueError("--native-stage-timings requires a candidate with --native --profile-protocol")
+    if "--profile-protocol" in candidate_args[1:] and not args.native_stage_timings:
+        raise ValueError("Profile protocol requires --native-stage-timings")
     if args.arrival_rate is not None:
         if args.arrival_rate == 0 or args.seconds:
             raise ValueError("Open workloads require a positive arrival rate and a fixed --jobs count")

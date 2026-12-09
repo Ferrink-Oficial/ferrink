@@ -20,18 +20,32 @@ from .cgroup import read_cgroup
 from .engines import check_pdf, read_html, renderer
 
 
+def benchmark_renderer(stack, engine, candidate, chromium, options):
+    profiled = engine == "candidate" and options.get("native_stage_timings", False)
+    renderer_options = {"profile": True} if profiled else {}
+    render = stack.enter_context(renderer(engine, candidate, chromium, **renderer_options))
+
+    def checked_render(path, html):
+        result = render(path, html)
+        pdf, profile = result if profiled else (result, None)
+        check_pdf(pdf)
+        return pdf, profile
+
+    return checked_render
+
+
 def worker(index, engine, candidate, chromium, paths, options, events, start, release):
     try:
         documents = [(path, read_html(path)) for path in paths]
         with ExitStack() as stack:
-            render = stack.enter_context(renderer(engine, candidate, chromium))
+            render = benchmark_renderer(stack, engine, candidate, chromium, options)
             ready_at = time.perf_counter()
             if options.get("temperature", "warm") != "cold":
                 began = time.perf_counter()
-                check_pdf(render(*documents[0]))
+                render(*documents[0])
                 first_end = time.perf_counter()
                 for offset in range(options["warmup"]):
-                    check_pdf(render(*documents[(offset + 1) % len(documents)]))
+                    render(*documents[(offset + 1) % len(documents)])
                 events.put(("ready", index, (first_end, first_end - began)))
                 start.wait()
             began = options.get("cold_origin", time.perf_counter())
@@ -40,11 +54,9 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
             jobs = []
             for path, html in cycle(documents):
                 started = time.perf_counter()
-                artifact = None
-                error = None
+                artifact = error = profile = None
                 try:
-                    pdf = render(path, html)
-                    check_pdf(pdf)
+                    pdf, profile = render(path, html)
                 except Exception as exc:
                     error = f"{type(exc).__name__}: {exc}"
                 finished = time.perf_counter()
@@ -58,10 +70,10 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
                     # pdf-worker terminates on failure and leaves stdout closed/desynced;
                     # respawn cleanly so subsequent jobs in a mixed batch do not cascade.
                     stack.close()
-                    render = stack.enter_context(renderer(engine, candidate, chromium))
+                    render = benchmark_renderer(stack, engine, candidate, chromium, options)
                 jobs.append({"job_id": f"{index}-{len(jobs)}", "attempt": 1,
                              "phase": "measured", "source": str(path),
-                             "artifact": artifact, "error": error,
+                             "artifact": artifact, "error": error, "native_profile": profile,
                              "arrival_s": started - began, "start_s": started - began,
                              "end_s": finished - began, "queue_ms": 0.0,
                              "service_ms": (finished - started) * 1000})
@@ -288,16 +300,16 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
     try:
         documents = {str(path): (path, read_html(path)) for path in paths}
         with ExitStack() as stack:
-            render = stack.enter_context(renderer(engine, candidate, chromium))
+            render = benchmark_renderer(stack, engine, candidate, chromium, options)
             first = next(iter(documents.values()))
             if options.get("temperature", "warm") == "cold":
                 events.put(("ready", index, (time.perf_counter(), None)))
             else:
                 began = time.perf_counter()
-                check_pdf(render(*first))
+                render(*first)
                 first_end = time.perf_counter()
                 for _ in range(options["warmup"]):
-                    check_pdf(render(*first))
+                    render(*first)
                 events.put(("ready", index, (first_end, first_end - began)))
             while True:
                 task = tasks.get()
@@ -305,11 +317,10 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
                     break
                 job_id, source, origin, arrival = task
                 started = time.perf_counter()
-                artifact = error = None
+                artifact = error = profile = None
                 size = 0
                 try:
-                    pdf = render(*documents[source])
-                    check_pdf(pdf)
+                    pdf, profile = render(*documents[source])
                     size = len(pdf)
                     if directory := options.get("audit_directory"):
                         artifact = str(Path(directory) / f"open-{job_id}.pdf")
@@ -319,12 +330,12 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
                 finished = time.perf_counter()
                 events.put(("job", index, {"worker": index, "job_id": str(job_id), "attempt": 1,
                     "phase": "measured", "source": source, "artifact": artifact,
-                    "error": error, "arrival_s": arrival, "start_s": started - origin,
+                    "error": error, "native_profile": profile if error is None else None, "arrival_s": arrival, "start_s": started - origin,
                     "end_s": finished - origin, "queue_ms": (started - origin - arrival) * 1000,
                     "service_ms": (finished - started) * 1000, "pdf_bytes": size}))
                 if error is not None and engine == "candidate":
                     stack.close()
-                    render = stack.enter_context(renderer(engine, candidate, chromium))
+                    render = benchmark_renderer(stack, engine, candidate, chromium, options)
             events.put(("done", index, time.perf_counter()))
             release.wait()
     except Exception:
@@ -429,7 +440,7 @@ def open_trial(engine, paths, concurrency, options):
                 if job_id not in reported:
                     jobs.append({"job_id": str(job_id), "attempt": 1 if job_id < next_job else 0,
                         "phase": "measured", "source": str(paths[job_id % len(paths)]),
-                        "artifact": None,
+                        "artifact": None, "native_profile": None,
                         "error": ("phase timeout" if job_id < next_job else
                                   "dispatch missed deadline" if arrival <= options["timeout"] else
                                   "not arrived before phase timeout"),

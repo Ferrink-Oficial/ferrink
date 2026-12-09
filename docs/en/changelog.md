@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add opt-in per-job native pipeline timings to the worker protocol and benchmark.
 - Add seeded open workloads, dual-reader PDF auditing and paired cost and latency comparison for M5.
 - Add real-document capabilities: PNG/JPEG images (`/SMask` alpha), content-addressed `AssetCache`, `@font-face` and relative stylesheet/asset loading under `AuthorizedFileResolver::with_directory` (`pdf-worker --native --allow-asset-dir DIR`), keeping `DenyAllResolver` as the default.
 - Implement pure-vector inline and external SVG rendering (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, transforms, `clipPath`, `linearGradient`/`radialGradient`, `<use>`, `text`/`tspan`).

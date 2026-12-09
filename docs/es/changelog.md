@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Añade tiempos opcionales por trabajo de las etapas nativas al protocolo del worker y al benchmark.
 - Añade cargas abiertas con semilla, auditoría de PDF con dos lectores y comparación emparejada de coste y latencia para M5.
 - Añade las capacidades para documentos reales: imágenes PNG/JPEG (canal alfa `/SMask`), caché direccionada por contenido (`AssetCache`), `@font-face` y resolución relativa de hojas de estilo y recursos mediante `AuthorizedFileResolver::with_directory` (`pdf-worker --native --allow-asset-dir DIR`), manteniendo `DenyAllResolver` por defecto.
 - Implementa renderizado SVG vectorial para `<svg>` en línea y archivos SVG externos (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, transformaciones, `clipPath`, `linearGradient`/`radialGradient`, `<use>`, `text`/`tspan`).

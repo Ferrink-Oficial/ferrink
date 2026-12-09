@@ -10,7 +10,9 @@ from urllib.parse import quote, unquote, urlsplit
 
 
 @contextmanager
-def renderer(engine, candidate=None, chromium=None):
+def renderer(engine, candidate=None, chromium=None, profile=False):
+    if profile and engine != "candidate":
+        raise ValueError("Profile protocol is only supported by the candidate engine")
     if engine == "weasyprint":
         from weasyprint import HTML
         from weasyprint.text.fonts import FontConfiguration
@@ -69,16 +71,20 @@ def renderer(engine, candidate=None, chromium=None):
                 request = json.dumps({"path": str(path)}).encode("utf-8") + b"\n"
                 process.stdin.write(request)
                 process.stdin.flush()
-                header = process.stdout.readline(128)
-                if not header.endswith(b"\n") or not header.strip().isdigit():
-                    raise ValueError(f"Invalid candidate response header: {header!r}")
-                size = int(header)
+                header = process.stdout.readline(16385 if profile else 128)
+                if profile:
+                    timings = decode_profile_header(header)
+                    size = timings["pdf_bytes"]
+                else:
+                    if not header.endswith(b"\n") or not header.strip().isdigit():
+                        raise ValueError(f"Invalid candidate response header: {header!r}")
+                    size = int(header)
                 if not 5 <= size <= 256 * 1024 * 1024:
                     raise ValueError(f"Invalid candidate response size: {size}")
                 pdf = process.stdout.read(size)
                 if len(pdf) != size:
                     raise ValueError("Candidate returned an incomplete PDF")
-                return pdf
+                return (pdf, timings) if profile else pdf
 
             yield render
         finally:
@@ -100,3 +106,36 @@ def read_html(path):
 def check_pdf(pdf):
     if not pdf.startswith(b"%PDF-") or not pdf.rstrip().endswith(b"%%EOF"):
         raise ValueError("Engine response is not a complete PDF")
+
+
+_PROFILE_STAGES = frozenset(("parsing", "normalization", "styles", "layout",
+                             "fragmentation", "drawing", "serialization"))
+_PROFILE_COUNTERS = frozenset(("text_ns", "width_requests", "width_cache_hits", "width_shapes"))
+
+
+def decode_profile_header(header):
+    """Validate a bounded, versioned profile frame before reading its PDF payload."""
+    if len(header) > 16384 or not header.endswith(b"\n"):
+        raise ValueError("Invalid candidate profile header length or terminator")
+    try:
+        def unique_pairs(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError("Duplicate candidate profile field")
+                result[key] = value
+            return result
+
+        data = json.loads(header, object_pairs_hook=unique_pairs)
+    except (ValueError, UnicodeDecodeError) as error:
+        raise ValueError("Invalid candidate profile JSON") from error
+    expected = _PROFILE_COUNTERS | {"protocol", "pdf_bytes", "stages_ns"}
+    if not isinstance(data, dict) or set(data) != expected or data["protocol"] != "pdfbench-profile-v1":
+        raise ValueError("Invalid candidate profile schema or protocol")
+    stages = data["stages_ns"]
+    if not isinstance(stages, dict) or set(stages) != _PROFILE_STAGES:
+        raise ValueError("Invalid candidate profile stages")
+    values = [data["pdf_bytes"], *(data[key] for key in _PROFILE_COUNTERS), *stages.values()]
+    if any(type(value) is not int or value < 0 for value in values):
+        raise ValueError("Invalid candidate profile counter")
+    return data

@@ -20,3 +20,11 @@ python -m pdfbench verify --engine candidate --case table-240 --strict \
 `--delegate` starts a persistent process using the same protocol. The reference adapter calls WeasyPrint with the benchmark configuration. Measurements include transport and characterize the integration.
 
 Start the native prototype with `pdf-worker --native`. It supports only simple text, as described in the README; it rejects the current corpus because it contains CSS and tables. Once coverage is sufficient, pass that command to `--candidate` to compare it against a reference in the same run.
+
+## Native profiling protocol
+
+Start the native worker with `--native --profile-protocol` to request instrumentation. Requests keep the same shape. A successful response starts with one UTF-8 JSON line (example below), followed by exactly `pdf_bytes` binary bytes. Use the length-only protocol with the default native and delegate modes. The profiler reports stage and text durations in integer nanoseconds. Text time is included in layout time. Failed requests provide no profile.
+
+```json
+{"protocol":"pdfbench-profile-v1","pdf_bytes":123,"stages_ns":{"parsing":1,"normalization":2,"styles":3,"layout":4,"fragmentation":5,"drawing":6,"serialization":7},"text_ns":1,"width_requests":2,"width_cache_hits":1,"width_shapes":1}
+```
