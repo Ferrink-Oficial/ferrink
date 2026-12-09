@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Quarterly Telemetry and Structural Audit Report</title>
+  <meta name="author" content="Telemetry Verification Group">
+  <meta name="subject" content="Q4 Structural Audit and Spanned Metrics">
+  <meta name="keywords" content="telemetry, audit, svg, tables, outlines">
+  <link rel="stylesheet" href="assets/shared.css">
+  <style>
+    .toc {
+      background-color: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 2mm;
+      padding: 4mm;
+      margin-bottom: 6mm;
+    }
+    .toc ol {
+      margin: 2mm 0 0 5mm;
+      padding: 0;
+    }
+    .toc li {
+      margin-bottom: 1.5mm;
+    }
+    p {
+      orphans: 3;
+      widows: 3;
+    }
+    .chapter-break {
+      break-before: page;
+    }
+    table.metrics {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      margin: 4mm 0 5mm 0;
+    }
+    table.metrics caption {
+      font-weight: bold;
+      color: #1e3a5f;
+      margin-bottom: 2mm;
+      text-align: left;
+    }
+    table.metrics th, table.metrics td {
+      border: 1px solid #cbd5e1;
+      padding: 2mm 2.5mm;
+      text-align: left;
+      font-size: 9pt;
+    }
+    table.metrics th {
+      background-color: #e2e8f0;
+    }
+    table.spaced {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 1.5mm;
+      table-layout: fixed;
+      margin: 3mm 0 5mm 0;
+    }
+    table.spaced th, table.spaced td {
+      border: 1px solid #94a3b8;
+      padding: 2mm;
+      font-size: 9pt;
+      background-color: #f8fafc;
+    }
+    figure {
+      margin: 4mm 0;
+      padding: 3mm;
+      border: 1px solid #e2e8f0;
+      border-radius: 2mm;
+      break-inside: avoid;
+    }
+    figcaption {
+      font-size: 8.5pt;
+      color: #475569;
+      margin-top: 2mm;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="assets/logo-alpha.png" alt="Brand Mark" style="width: 44mm; height: auto; margin-bottom: 3mm;">
+    <h1 id="sec-overview">Quarterly Telemetry and Structural Audit</h1>
+    <p class="muted">Document ID: TR-Q4-900 | Compiled by Telemetry Verification Group</p>
+  </header>
+
+  <nav class="toc keep">
+    <h2>Table of Contents</h2>
+    <ol>
+      <li><a href="#sec-overview">1. Overview and Verification Charter</a></li>
+      <li><a href="#sec-metrics">2. Telemetry Distribution and Chart</a></li>
+      <li><a href="#sec-tables">3. Spanned Risk Matrix and Cell Grouping</a></li>
+      <li><a href="#sec-findings">4. Detailed Audit Observations</a></li>
+    </ol>
+  </nav>
+
+  <section>
+    <h2>Executive Context</h2>
+    <p class="justify">
+      This anonymized technical report exercises long-form pagination rules, orphans and widows prevention, table cell spanning across header and body groups, embedded SVG telemetry graphics, and PDF navigation metadata. All numeric series and organizational labels are synthetic test fixtures designed for deterministic layout verification.
+    </p>
+    <p class="justify">
+      Each chapter is indexed as a document outline entry and linked from the introductory navigation list so independent PDF readers can verify internal destination targets and hierarchical bookmarks simultaneously.
+    </p>
+  </section>
+
+  <section id="sec-metrics" class="chapter-break">
+    <h2>2. Telemetry Distribution and Chart</h2>
+    <h3>2.1 Sub-system Throughput Samples</h3>
+    <p class="justify">
+      Throughput stability across eight sampling intervals is tracked below using an inline SVG bar chart with linear gradient fill, clipped plot region, stroke axes, and embedded vector text labels. Repeated narrative blocks exercise paragraph fragmentation boundaries while preserving a minimum of three orphan and widow lines per split.
+    </p>
+    <p class="justify">
+      Operational telemetry indicates steady queue drain during continuous load windows. Buffer occupancy remained below sixty percent of the configured ceiling across all synthetic monitoring intervals, and no worker restart events occurred during the measured baseline period.
+    </p>
+
+    <figure>
+      <svg xmlns="http://www.w3.org/2000/svg" width="460" height="150" viewBox="0 0 460 150">
+        <defs>
+          <linearGradient id="barBlue" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#2563eb"/>
+            <stop offset="100%" stop-color="#60a5fa"/>
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="460" height="150" fill="#f8fafc" stroke="#cbd5e1"/>
+        <line x1="36" y1="120" x2="440" y2="120" stroke="#334155" stroke-width="1.5"/>
+        <line x1="36" y1="16" x2="36" y2="120" stroke="#334155" stroke-width="1.5"/>
+        <rect x="52" y="64" width="32" height="56" fill="url(#barBlue)"/>
+        <rect x="100" y="42" width="32" height="78" fill="url(#barBlue)"/>
+        <rect x="148" y="54" width="32" height="66" fill="url(#barBlue)"/>
+        <rect x="196" y="28" width="32" height="92" fill="url(#barBlue)"/>
+        <rect x="244" y="48" width="32" height="72" fill="url(#barBlue)"/>
+        <rect x="292" y="34" width="32" height="86" fill="url(#barBlue)"/>
+        <rect x="340" y="58" width="32" height="62" fill="url(#barBlue)"/>
+        <rect x="388" y="30" width="32" height="90" fill="url(#barBlue)"/>
+        <text x="48" y="138" font-family="DejaVu Sans" font-size="10" fill="#1e293b">Q1</text>
+        <text x="144" y="138" font-family="DejaVu Sans" font-size="10" fill="#1e293b">Q2</text>
+        <text x="240" y="138" font-family="DejaVu Sans" font-size="10" fill="#1e293b">Q3</text>
+        <text x="336" y="138" font-family="DejaVu Sans" font-size="10" fill="#1e293b">Q4</text>
+        <text x="46" y="24" font-family="DejaVu Sans" font-size="11" font-weight="bold" fill="#0f172a">Synthetic Throughput Index</text>
+      </svg>
+      <figcaption>Figure 1: Inline SVG vector chart with linear gradient bars and vector axis annotations.</figcaption>
+    </figure>
+
+    <figure>
+      <img src="assets/badge-vector.svg" alt="External Vector Verification Badge" style="width: 45mm; height: auto;">
+      <figcaption>Figure 2: External SVG asset linked from disk with clipPath and gradient.</figcaption>
+    </figure>
+  </section>
+
+  <section id="sec-tables" class="chapter-break">
+    <h2>3. Spanned Risk Matrix and Cell Grouping</h2>
+    <h3>3.1 Multi-Span Summary Table</h3>
+    <table class="metrics">
+      <caption>Table 1: Quarterly Control Audit with Rowspan and Colspan</caption>
+      <thead>
+        <tr>
+          <th>Domain</th>
+          <th colspan="3">Verification Outcomes Across Batches</th>
+        </tr>
+        <tr>
+          <th>Category</th>
+          <th>Batch Alpha</th>
+          <th>Batch Beta</th>
+          <th>Disposition</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td rowspan="2">Asset Isolation</td>
+          <td>Path canonical check</td>
+          <td>0 escapes</td>
+          <td>PASS</td>
+        </tr>
+        <tr>
+          <td>Default deny mode</td>
+          <td>100% blocked</td>
+          <td>PASS</td>
+        </tr>
+        <tr>
+          <td rowspan="2">Media Fidelity</td>
+          <td>PNG alpha channel</td>
+          <td>SMask emitted</td>
+          <td>PASS</td>
+        </tr>
+        <tr>
+          <td>SVG gradient and clip</td>
+          <td>Vector preserved</td>
+          <td>PASS</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>3.2 Separated Border Spacing Table</h3>
+    <table class="spaced">
+      <caption>Table 2: Separate-Border Zone Summary</caption>
+      <thead>
+        <tr>
+          <th>Zone</th>
+          <th>Sample Count</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Zone North</td>
+          <td>412</td>
+          <td>Nominal</td>
+        </tr>
+        <tr>
+          <td>Zone South</td>
+          <td>389</td>
+          <td>Nominal</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="sec-findings" class="chapter-break">
+    <h2>4. Detailed Audit Observations</h2>
+    <h3>4.1 Pagination Continuity</h3>
+    <p class="justify">
+      Long technical narratives frequently cross page margins where stray single lines would reduce readability. Applying orphans and widows rules ensures paragraphs carry balanced groups of lines across page boundaries whenever sufficient vertical space remains on both pages.
+    </p>
+    <p class="justify">
+      Paragraph 01: Verification runs executed cleanly across fixed page geometry with deterministic system timestamps and reproducible font manifests. Every embedded TrueType subset remains anchored to an explicit ToUnicode mapping table for text extraction fidelity.
+    </p>
+    <p class="justify">
+      Paragraph 02: Vector paths generated from inline and external SVG resources maintain scale-independent outlines without unnecessary rasterization. Text labels embedded inside SVG groups remain searchable and crisp at arbitrary magnification ratios.
+    </p>
+    <p class="justify">
+      Paragraph 03: External hyperlinks and local fragment destinations preserve exact page coordinates after final fragmentation adjustments, allowing desktop and headless PDF readers to navigate directly to each chapter heading. Return to <a href="#sec-overview">Section 1</a> or visit <a href="https://example.org/audit-methodology">audit documentation</a>.
+    </p>
+  </section>
+</body>
+</html>

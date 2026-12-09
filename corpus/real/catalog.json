@@ -1,0 +1,223 @@
+{
+  "version": "1.0.0",
+  "font_manifest_path": "assets/fonts/MANIFEST.json",
+  "font_manifest_sha256": "5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3",
+  "assets": [
+    {
+      "path": "assets/logo-alpha.png",
+      "mime": "image/png",
+      "sha256": "e55f46ab6138e2aa57a81d05ca7c667a042724f1e50a0f5caaad839a80660228",
+      "provenance": "synthetic-generated",
+      "notes": "240x80 RGBA brand mark with transparency mask (/SMask)"
+    },
+    {
+      "path": "assets/hero-photo.jpg",
+      "mime": "image/jpeg",
+      "sha256": "4b5870f3cea6d25bdaaf4ef87927ad93545c552892e44902f3e25a50a076822c",
+      "provenance": "synthetic-generated",
+      "notes": "600x240 RGB synthetic gradient pattern banner"
+    },
+    {
+      "path": "assets/badge-vector.svg",
+      "mime": "image/svg+xml",
+      "sha256": "8a4b5f11e19ac0cea6a1753d605155f74118a76099088668a610f2ad009c576a",
+      "provenance": "synthetic-generated",
+      "notes": "Vector SVG seal with linearGradient, clipPath, path, circle, and text"
+    },
+    {
+      "path": "assets/shared.css",
+      "mime": "text/css",
+      "sha256": "197b1f112fae080a42f1f8807810b5678f92428c7cba9fbb440d50f7b18085f1",
+      "provenance": "synthetic-generated",
+      "notes": "Shared relative stylesheet with A4 @page counter rules"
+    }
+  ],
+  "templates": [
+    {
+      "name": "business-letter",
+      "html": "business-letter.html",
+      "sha256": "39d8b45fd555f5b8112a76ae840fa2e89b1868c48bf89012037c559becb8dca6",
+      "category": "short",
+      "assets": [
+        "assets/shared.css",
+        "assets/logo-alpha.png"
+      ],
+      "min_pages": 1,
+      "max_pages": 1,
+      "required_text": [
+        "Service Renewal Notice",
+        "NWF-2026-0148",
+        "Northwind Fabrication Procurement Desk",
+        "Helena Martins",
+        "Page 1 of 1"
+      ],
+      "ordered_ids": [],
+      "expected_external_links": [
+        "https://example.org/contracts/NWF-2026-0148",
+        "mailto:operations@example.org"
+      ],
+      "min_internal_links": 0,
+      "min_bookmarks": 2,
+      "expect_images": 1,
+      "expect_smask": true,
+      "expect_vector_svg": false,
+      "expected_metadata": {
+        "/Author": "Synthetic Operations Office",
+        "/Subject": "Annual Preventive Maintenance Renewal",
+        "/Keywords": "renewal"
+      }
+    },
+    {
+      "name": "technical-report",
+      "html": "technical-report.html",
+      "sha256": "350624abda836d2620398cc80376172a7490105ad1ecd13fa6d720723dd8e28c",
+      "category": "long",
+      "assets": [
+        "assets/shared.css",
+        "assets/logo-alpha.png",
+        "assets/badge-vector.svg"
+      ],
+      "min_pages": 4,
+      "max_pages": 4,
+      "required_text": [
+        "Quarterly Telemetry and Structural Audit",
+        "Table of Contents",
+        "Synthetic Throughput Index",
+        "VERIFIED M4",
+        "Quarterly Control Audit with Rowspan and Colspan",
+        "Asset Isolation",
+        "Media Fidelity",
+        "Page 1 of 4",
+        "Page 4 of 4"
+      ],
+      "ordered_ids": [],
+      "expected_external_links": [
+        "https://example.org/audit-methodology"
+      ],
+      "min_internal_links": 5,
+      "min_bookmarks": 2,
+      "expect_images": 1,
+      "expect_smask": true,
+      "expect_vector_svg": true,
+      "expected_metadata": {
+        "/Author": "Telemetry Verification Group",
+        "/Subject": "Q4 Structural Audit and Spanned Metrics",
+        "/Keywords": "telemetry"
+      }
+    },
+    {
+      "name": "product-brochure",
+      "html": "product-brochure.html",
+      "sha256": "1ba0d73a5f08ab2cb01af565d2c62b8158634806e652e43325f6f70e5931e1a0",
+      "category": "graphical",
+      "assets": [
+        "assets/shared.css",
+        "assets/hero-photo.jpg",
+        "assets/badge-vector.svg"
+      ],
+      "min_pages": 1,
+      "max_pages": 1,
+      "required_text": [
+        "Aurora Modular Sensor Kit",
+        "Design Highlights",
+        "Key Package Contents",
+        "Integration Standards",
+        "VERIFIED M4",
+        "Page 1 of 1"
+      ],
+      "ordered_ids": [],
+      "expected_external_links": [
+        "https://example.org/aurora-kit"
+      ],
+      "min_internal_links": 0,
+      "min_bookmarks": 2,
+      "expect_images": 1,
+      "expect_smask": false,
+      "expect_vector_svg": true,
+      "expected_metadata": {
+        "/Author": "Synthetic Catalog Studio",
+        "/Subject": "Graphical Product Sheet with Columns and Badges",
+        "/Keywords": "brochure"
+      }
+    },
+    {
+      "name": "inventory-labels",
+      "html": "inventory-labels.html",
+      "sha256": "c0b098c4cbd166474d339c2a16afff5dced5a00e856802a3e58c2ad7ea0a9365",
+      "category": "labels",
+      "assets": [
+        "assets/shared.css"
+      ],
+      "min_pages": 3,
+      "max_pages": 3,
+      "required_text": [
+        "Warehouse Inventory Labels",
+        "LBL-001",
+        "LBL-048",
+        "Page 1 of 3",
+        "Page 3 of 3"
+      ],
+      "ordered_ids": [
+        "LBL-001",
+        "LBL-002",
+        "LBL-003",
+        "LBL-004",
+        "LBL-005",
+        "LBL-006",
+        "LBL-007",
+        "LBL-008",
+        "LBL-009",
+        "LBL-010",
+        "LBL-011",
+        "LBL-012",
+        "LBL-013",
+        "LBL-014",
+        "LBL-015",
+        "LBL-016",
+        "LBL-017",
+        "LBL-018",
+        "LBL-019",
+        "LBL-020",
+        "LBL-021",
+        "LBL-022",
+        "LBL-023",
+        "LBL-024",
+        "LBL-025",
+        "LBL-026",
+        "LBL-027",
+        "LBL-028",
+        "LBL-029",
+        "LBL-030",
+        "LBL-031",
+        "LBL-032",
+        "LBL-033",
+        "LBL-034",
+        "LBL-035",
+        "LBL-036",
+        "LBL-037",
+        "LBL-038",
+        "LBL-039",
+        "LBL-040",
+        "LBL-041",
+        "LBL-042",
+        "LBL-043",
+        "LBL-044",
+        "LBL-045",
+        "LBL-046",
+        "LBL-047",
+        "LBL-048"
+      ],
+      "expected_external_links": [],
+      "min_internal_links": 0,
+      "min_bookmarks": 1,
+      "expect_images": 0,
+      "expect_smask": false,
+      "expect_vector_svg": false,
+      "expected_metadata": {
+        "/Author": "Synthetic Logistics Unit",
+        "/Subject": "Paginated Inline-Block Asset Labels",
+        "/Keywords": "labels"
+      }
+    }
+  ]
+}

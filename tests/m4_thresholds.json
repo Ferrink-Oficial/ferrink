@@ -1,0 +1,176 @@
+{
+  "version": "1.0.0",
+  "font_manifest_path": "assets/fonts/MANIFEST.json",
+  "font_manifest_sha256": "5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3",
+  "catalog_path": "corpus/real/catalog.json",
+  "catalog_sha256": "566b9601e4961f36fc066fb7517cb1a98597ec206703d7395ac65a450246c513",
+  "dpi": 150,
+  "pixel_delta": 16,
+  "page_size_pt": {
+    "width": 595.28,
+    "height": 841.89,
+    "tolerance": 0.5
+  },
+  "corpus_fixtures": {
+    "images": {
+      "pages": 2,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.05,
+      "min_images": 3,
+      "min_outlines": 1,
+      "required_text": [
+        "Cat\u00e1logo de imagens",
+        "AMOSTRA 1",
+        "AMOSTRA 3",
+        "PAG 1 / 2",
+        "PAG 2 / 2"
+      ]
+    },
+    "svg": {
+      "pages": 2,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.07,
+      "min_images": 0,
+      "require_no_raster_images": true,
+      "expect_vector_svg": true,
+      "min_outlines": 2,
+      "required_text": [
+        "Painel de indicadores",
+        "Grafico 1",
+        "Grafico 6",
+        "PAG 2 / 2"
+      ]
+    },
+    "contract": {
+      "pages": 5,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.26,
+      "min_images": 0,
+      "min_outlines": 2,
+      "required_text": [
+        "Contrato de presta\u00e7\u00e3o de servi\u00e7os",
+        "Cl\u00e1usula 01",
+        "Cl\u00e1usula 14",
+        "PAG 5 / 5"
+      ]
+    },
+    "page-breaks": {
+      "pages": 6,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.02,
+      "min_images": 0,
+      "min_outlines": 2,
+      "required_text": [
+        "CAPITULO 1",
+        "CAPITULO 2",
+        "CAPITULO 3",
+        "CAPITULO 4",
+        "CAPITULO 5",
+        "CAPITULO 6",
+        "PAG 6 / 6"
+      ]
+    },
+    "table-spans": {
+      "pages": 2,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.1,
+      "min_images": 0,
+      "min_outlines": 1,
+      "required_text": [
+        "Matriz operacional",
+        "MATRIZ DE RISCOS",
+        "Categoria A",
+        "Impacto alto",
+        "RESOLVIDO",
+        "PAG 2 / 2"
+      ]
+    },
+    "columns": {
+      "pages": 1,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.13,
+      "min_images": 0,
+      "min_outlines": 1,
+      "required_text": [
+        "Boletim editorial",
+        "FIM DOCUMENTO",
+        "PAG 1 / 1"
+      ]
+    },
+    "labels": {
+      "pages": 4,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.02,
+      "min_images": 0,
+      "min_outlines": 1,
+      "required_text": [
+        "Etiquetas de invent\u00e1rio",
+        "ETIQUETA000001",
+        "ETIQUETA000090",
+        "PAG 4 / 4"
+      ]
+    },
+    "typography_ltr": {
+      "pages": 1,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.01,
+      "min_images": 0,
+      "min_outlines": 1,
+      "required_text": [
+        "PORTUGUES",
+        "cora\u00e7\u00e3o",
+        "NEGRITO",
+        "ITALICO",
+        "SERIF",
+        "PAG 1 / 1"
+      ],
+      "bidi_strict_rejection_note": "Unmodified corpus typography.html contains Arabic RTL (<p dir=\"rtl\" lang=\"ar\">) and must fail closed in Strict mode with bidi-rtl-unsupported until M8 bidi."
+    }
+  },
+  "real_templates": {
+    "business-letter": {
+      "pages": 1,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.09,
+      "min_images": 1,
+      "min_smasks": 1,
+      "expect_vector_svg": false,
+      "min_uri_links": 2,
+      "min_internal_links": 0,
+      "min_outlines": 2
+    },
+    "technical-report": {
+      "pages": 4,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.08,
+      "min_images": 1,
+      "min_smasks": 1,
+      "expect_vector_svg": true,
+      "min_uri_links": 1,
+      "min_internal_links": 5,
+      "min_outlines": 2
+    },
+    "product-brochure": {
+      "pages": 1,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.07,
+      "min_images": 1,
+      "min_smasks": 0,
+      "expect_vector_svg": true,
+      "min_uri_links": 1,
+      "min_internal_links": 0,
+      "min_outlines": 2
+    },
+    "inventory-labels": {
+      "pages": 3,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.08,
+      "min_images": 0,
+      "min_smasks": 0,
+      "expect_vector_svg": false,
+      "min_uri_links": 0,
+      "min_internal_links": 0,
+      "min_outlines": 1
+    }
+  }
+}

@@ -1,0 +1,56 @@
+@page {
+  size: A4;
+  margin: 16mm 15mm 18mm 15mm;
+  @bottom-center {
+    font: 8.5pt "DejaVu Sans", sans-serif;
+    color: #475569;
+    content: "Page " counter(page) " of " counter(pages);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font: 10pt/1.42 "DejaVu Sans", sans-serif;
+  color: #1e293b;
+  margin: 0;
+}
+
+h1 {
+  font-size: 18pt;
+  color: #0f172a;
+  margin: 0 0 6mm 0;
+}
+
+h2 {
+  font-size: 13pt;
+  color: #1e3a5f;
+  break-after: avoid;
+  margin: 5mm 0 2.5mm 0;
+}
+
+h3 {
+  font-size: 11pt;
+  color: #334155;
+  break-after: avoid;
+  margin: 3.5mm 0 2mm 0;
+}
+
+p {
+  margin: 0 0 3mm 0;
+}
+
+.justify {
+  text-align: justify;
+}
+
+.keep {
+  break-inside: avoid;
+}
+
+.muted {
+  color: #475569;
+  font-size: 9pt;
+}
