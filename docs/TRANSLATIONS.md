@@ -8,6 +8,7 @@ English is the canonical repository language. User-facing documentation must be 
 | Agent instructions and prompts | [English canonical](../AGENTS.md) | Not applicable | Not applicable |
 | [Worker protocol](en/worker-protocol.md) | Complete | [Complete](worker-protocol.md) | [Complete](es/worker-protocol.md) |
 | [Current usage](en/usage.md) | Complete | [Complete](usage.md) | [Complete](es/usage.md) |
+| [Compatibility matrix](en/compatibility.md) | Complete | [Complete](compatibility.md) | [Complete](es/compatibility.md) |
 | [Architecture](en/architecture.md) | Complete | [Complete](architecture.md) | [Complete](es/architecture.md) |
 | [Architecture decisions (ADR 001–005)](en/architecture/001-monorepo.md) | Complete | [Complete](pt-BR/architecture/001-monorepo.md) | [Complete](es/architecture/001-monorepo.md) |
 | [Quality and release](en/quality.md) | Complete | [Complete](quality.md) | [Complete](es/quality.md) |

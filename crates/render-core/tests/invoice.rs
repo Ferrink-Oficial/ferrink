@@ -80,10 +80,25 @@ fn invoice_literal_inventory_and_parser_correction() {
     assert!(extracted.contains("ROW000001"));
     assert!(extracted.contains("Valor <100>"));
 
-    // Negative: colspan > 1 and rowspan > 1 must be diagnosed as Unsupported (never silently discarded).
-    for bad in [
+    // Valid colspan > 1 and rowspan > 1 succeed.
+    for span_html in [
         "<table><tr><th colspan=\"3\">Hdr</th></tr></table>",
         "<table><tr><td rowspan=\"2\">Cell</td></tr></table>",
+    ] {
+        assert!(
+            engine
+                .render(
+                    &RenderInput::from_bytes(span_html.as_bytes()),
+                    &RenderOptions::default(),
+                )
+                .is_ok()
+        );
+    }
+
+    // Negative: invalid colspan / rowspan values must be diagnosed as Unsupported (never silently discarded).
+    for bad in [
+        "<table><tr><th colspan=\"0\">Hdr</th></tr></table>",
+        "<table><tr><td rowspan=\"-1\">Cell</td></tr></table>",
     ] {
         let err = engine
             .render(
@@ -94,9 +109,9 @@ fn invoice_literal_inventory_and_parser_correction() {
         assert_eq!(err.code, ErrorCode::UnsupportedFeature);
         assert_eq!(err.stage, PipelineStage::Normalization);
         assert!(
-            err.diagnostics.iter().any(
-                |d| d.kind == DiagnosticKind::Unsupported && d.code == "unsupported-table-span"
-            )
+            err.diagnostics
+                .iter()
+                .any(|d| d.kind == DiagnosticKind::Unsupported && d.code == "invalid-table-span")
         );
     }
 
@@ -170,28 +185,28 @@ fn cascade_specificity_inheritance_font_shorthand_and_diagnostics() {
     assert_eq!(div_style.font_weight, FontWeight::BOLD);
     assert_eq!(div_style.font_size_pt, 10.0);
 
-    // Nonmatching rule with M3 property (orphans) still triggers Strict failure!
-    let m3_html = "<style>.unused { orphans: 3; }</style><p>Hi</p>";
+    // Nonmatching rule with unsupported CSS property (`display: grid`) still triggers Strict failure!
+    let grid_html = "<style>.unused { display: grid; }</style><p>Hi</p>";
     let err = engine
         .render(
-            &RenderInput::from_bytes(m3_html.as_bytes()),
+            &RenderInput::from_bytes(grid_html.as_bytes()),
             &RenderOptions::default(),
         )
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::UnsupportedFeature);
     assert_eq!(err.stage, PipelineStage::Styles);
 
-    // BestEffort allows M3 properties with diagnostic recorded.
+    // BestEffort allows unsupported properties with diagnostic recorded.
     let best = engine
         .render(
-            &RenderInput::from_bytes(m3_html.as_bytes()),
+            &RenderInput::from_bytes(grid_html.as_bytes()),
             &RenderOptions {
                 mode: CompatibilityMode::BestEffort,
                 ..Default::default()
             },
         )
         .unwrap();
-    assert!(best.diagnostics.iter().any(|d| d.feature == "orphans"));
+    assert!(best.diagnostics.iter().any(|d| d.feature == "display"));
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! Rendering boundary and native M1 HTML-to-PDF engine.
 
+pub mod assets;
 pub mod diagnostics;
 pub mod draw;
 pub mod fonts;
@@ -11,11 +12,14 @@ pub mod options;
 pub mod parse;
 pub mod pdf;
 pub mod styles;
+pub mod svg;
 
 use std::error::Error;
 use std::fmt;
 use std::path::Path;
 use std::time::{Duration, Instant};
+
+pub use assets::{AssetCache, ContentHash, DecodedImage, ImageColorSpace, ImageFormat};
 
 pub use diagnostics::{
     CompatibilityMode, CoverageEntry, CoverageStatus, Diagnostic, DiagnosticKind, ErrorCode,
@@ -134,6 +138,7 @@ fn timed<T>(
 #[derive(Debug, Clone)]
 pub struct Engine {
     fonts: FontCatalog,
+    cache: AssetCache,
 }
 
 impl Default for Engine {
@@ -144,11 +149,18 @@ impl Default for Engine {
 
 impl Engine {
     pub fn new(fonts: FontCatalog) -> Self {
-        Self { fonts }
+        Self {
+            fonts,
+            cache: AssetCache::default(),
+        }
     }
 
     pub fn fonts(&self) -> &FontCatalog {
         &self.fonts
+    }
+
+    pub fn asset_cache(&self) -> &AssetCache {
+        &self.cache
     }
 
     /// Runs the full M1 pipeline on a [`RenderInput`] and returns [`RenderOutput`].
@@ -189,29 +201,37 @@ impl Engine {
 
         stages_executed.push(PipelineStage::Normalization);
         let normalized = timed(profile, PipelineStage::Normalization, || {
-            normalize::normalize_dom(
+            normalize::normalize_dom_with_cache(
                 &parsed,
                 &options.limits,
                 options.resolver.as_ref(),
+                &self.cache,
                 &mut diagnostics,
             )
         })?;
 
         stages_executed.push(PipelineStage::Styles);
         let styled = timed(profile, PipelineStage::Styles, || {
-            styles::resolve_styles(
+            styles::resolve_styles_with_cache(
                 &normalized,
                 &options.page,
                 options.mode,
                 &options.limits,
                 options.resolver.as_ref(),
+                &self.cache,
                 &mut diagnostics,
             )
         })?;
 
+        let effective_fonts = if styled.custom_fonts.is_empty() {
+            self.fonts.clone()
+        } else {
+            self.fonts.with_extra_faces(styled.custom_fonts.clone())
+        };
+
         stages_executed.push(PipelineStage::Layout);
         let mut text_work =
-            layout::TextWork::new(&self.fonts, measurement_cache, profile.is_some());
+            layout::TextWork::new(&effective_fonts, measurement_cache, profile.is_some());
         let layout = timed(profile, PipelineStage::Layout, || {
             layout::layout_with_text_work(
                 &styled,
@@ -231,7 +251,7 @@ impl Engine {
         let paginated = timed(profile, PipelineStage::Fragmentation, || {
             fragment::paginate_document(
                 &layout,
-                &self.fonts,
+                &effective_fonts,
                 options.mode,
                 &options.limits,
                 &mut diagnostics,
@@ -245,7 +265,12 @@ impl Engine {
 
         stages_executed.push(PipelineStage::Serialization);
         let pdf = timed(profile, PipelineStage::Serialization, || {
-            pdf::serialize_pdf(&display_list, &self.fonts, options.clock, &options.limits)
+            pdf::serialize_pdf(
+                &display_list,
+                &effective_fonts,
+                options.clock,
+                &options.limits,
+            )
         })?;
 
         Ok(RenderOutput {
