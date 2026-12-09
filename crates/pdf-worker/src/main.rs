@@ -1,11 +1,20 @@
-mod protocol;
-
 use std::env;
 use std::ffi::OsString;
-use std::io::{self, BufReader, BufWriter};
-use std::path::Path;
+use std::fs;
+use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
 
+use pdf_worker::observability::MetricsRegistry;
+use pdf_worker::protocol;
+use pdf_worker::protocol_v2::{
+    DEFAULT_MAX_PDF_BYTES, DEFAULT_MAX_REQUEST_BYTES, DelegateV2Backend, NativeV2Backend,
+    ServerConfigV2, serve_v2,
+};
+use pdf_worker::sandbox::SandboxConfig;
+use pdf_worker::supervisor::{SupervisorConfig, run_sandboxed_job};
 use render_core::{Pdf, Renderer, native::NativeRenderer};
 
 struct Delegate {
@@ -49,52 +58,296 @@ impl Drop for Delegate {
     }
 }
 
-const USAGE: &str = "Usage: pdf-worker --native [--profile-protocol] [--allow-asset-dir DIR] | --delegate PROGRAM [ARG ...]";
+const USAGE: &str = "Usage:\n  \
+  pdf-worker [--protocol v1|v2] --native [--allow-asset-dir DIR] [v2 options]\n  \
+  pdf-worker [--protocol v1|v2] --delegate PROGRAM [ARG ...] [v2 options]\n  \
+  pdf-worker --sandbox --job-dir DIR [--cpu-seconds N] [--memory-bytes N] [--wall-timeout-ms N] [--require-net-ns] [--allow-ro-path PATH] -- PROGRAM [ARG ...]";
+
+fn parse_usize_arg(val: Option<OsString>, flag: &str) -> io::Result<usize> {
+    let s = val.and_then(|v| v.into_string().ok()).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("missing value for {flag}"),
+        )
+    })?;
+    s.parse::<usize>().map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("invalid integer for {flag}: {s}"),
+        )
+    })
+}
+
+fn parse_u64_arg(val: Option<OsString>, flag: &str) -> io::Result<u64> {
+    let s = val.and_then(|v| v.into_string().ok()).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("missing value for {flag}"),
+        )
+    })?;
+    s.parse::<u64>().map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("invalid integer for {flag}: {s}"),
+        )
+    })
+}
+
+fn run_sandbox_cli(args: &[OsString]) -> io::Result<()> {
+    let mut job_dir: Option<PathBuf> = None;
+    let mut cpu_seconds = Some(30u64);
+    let mut memory_bytes = Some(512 * 1024 * 1024u64);
+    let mut wall_timeout_ms = 10_000u64;
+    let mut require_net_ns = false;
+    let mut allowed_ro_paths = Vec::new();
+    let mut child_cmd: Vec<OsString> = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].to_string_lossy();
+        match arg.as_ref() {
+            "--" => {
+                child_cmd.extend_from_slice(&args[i + 1..]);
+                break;
+            }
+            "--job-dir" => {
+                i += 1;
+                job_dir = args.get(i).map(PathBuf::from);
+            }
+            "--cpu-seconds" => {
+                i += 1;
+                cpu_seconds = Some(parse_u64_arg(args.get(i).cloned(), "--cpu-seconds")?);
+            }
+            "--memory-bytes" => {
+                i += 1;
+                memory_bytes = Some(parse_u64_arg(args.get(i).cloned(), "--memory-bytes")?);
+            }
+            "--wall-timeout-ms" => {
+                i += 1;
+                wall_timeout_ms = parse_u64_arg(args.get(i).cloned(), "--wall-timeout-ms")?;
+            }
+            "--require-net-ns" => {
+                require_net_ns = true;
+            }
+            "--allow-ro-path" => {
+                i += 1;
+                if let Some(p) = args.get(i) {
+                    allowed_ro_paths.push(PathBuf::from(p));
+                }
+            }
+            other => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("unknown --sandbox flag: {other}"),
+                ));
+            }
+        }
+        i += 1;
+    }
+
+    let Some(program) = child_cmd.first().map(PathBuf::from) else {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
+    };
+    let job_dir = job_dir.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "--sandbox requires --job-dir DIR",
+        )
+    })?;
+
+    let mut stdin_bytes = Vec::new();
+    io::stdin().read_to_end(&mut stdin_bytes)?;
+
+    let cfg = SupervisorConfig {
+        worker_bin: program,
+        worker_args: child_cmd[1..].to_vec(),
+        wall_timeout: Duration::from_millis(wall_timeout_ms),
+        sandbox: SandboxConfig {
+            cpu_seconds,
+            memory_bytes,
+            require_network_isolation: require_net_ns,
+            allowed_ro_paths,
+            job_dir,
+            ..SandboxConfig::default()
+        },
+        cleanup_job_dir: false,
+    };
+
+    let res = run_sandboxed_job(&cfg, &stdin_bytes)?;
+    io::stderr().write_all(&res.stderr)?;
+    io::stdout().write_all(&res.stdout)?;
+    io::stdout().flush()?;
+
+    if res.timed_out {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "sandboxed worker exceeded wall_timeout",
+        ));
+    }
+    match res.exit_code {
+        Some(0) => Ok(()),
+        Some(code) => Err(io::Error::other(format!(
+            "sandboxed worker exited with {code}"
+        ))),
+        None => Err(io::Error::other("sandboxed worker terminated by signal")),
+    }
+}
+
+fn run_v2(args: &[OsString]) -> io::Result<()> {
+    let mut is_native = false;
+    let mut asset_dir: Option<PathBuf> = None;
+    let mut delegate_prog: Option<OsString> = None;
+    let mut delegate_args: Vec<OsString> = Vec::new();
+    let mut config = ServerConfigV2 {
+        max_in_flight: 4,
+        max_request_bytes: DEFAULT_MAX_REQUEST_BYTES,
+        max_pdf_bytes: DEFAULT_MAX_PDF_BYTES,
+        default_deadline_ms: None,
+        log_json: false,
+        ops_store_dir: None,
+    };
+    let mut metrics_file: Option<PathBuf> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].to_string_lossy();
+        match arg.as_ref() {
+            "--native" => {
+                is_native = true;
+            }
+            "--allow-asset-dir" => {
+                i += 1;
+                asset_dir = args.get(i).map(PathBuf::from);
+                if asset_dir.is_none() {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
+                }
+            }
+            "--max-in-flight" => {
+                i += 1;
+                config.max_in_flight = parse_usize_arg(args.get(i).cloned(), "--max-in-flight")?;
+            }
+            "--max-request-bytes" => {
+                i += 1;
+                config.max_request_bytes =
+                    parse_usize_arg(args.get(i).cloned(), "--max-request-bytes")?;
+            }
+            "--max-pdf-bytes" => {
+                i += 1;
+                config.max_pdf_bytes = parse_usize_arg(args.get(i).cloned(), "--max-pdf-bytes")?;
+            }
+            "--deadline-ms" => {
+                i += 1;
+                config.default_deadline_ms =
+                    Some(parse_u64_arg(args.get(i).cloned(), "--deadline-ms")?);
+            }
+            "--log-json" => {
+                config.log_json = true;
+            }
+            "--metrics-file" => {
+                i += 1;
+                metrics_file = args.get(i).map(PathBuf::from);
+            }
+            "--ops-store" => {
+                i += 1;
+                config.ops_store_dir = args.get(i).map(PathBuf::from);
+            }
+            "--delegate" => {
+                i += 1;
+                let Some(prog) = args.get(i) else {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
+                };
+                delegate_prog = Some(prog.clone());
+                delegate_args.extend_from_slice(&args[i + 1..]);
+                break;
+            }
+            other => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("unknown v2 option: {other}"),
+                ));
+            }
+        }
+        i += 1;
+    }
+
+    let metrics = Arc::new(MetricsRegistry::new());
+    let res = if is_native {
+        let backend = NativeV2Backend::new(asset_dir);
+        serve_v2(
+            io::stdin().lock(),
+            io::stdout(),
+            backend,
+            config,
+            Arc::clone(&metrics),
+        )
+    } else if let Some(prog) = delegate_prog {
+        let backend = DelegateV2Backend::new(prog, delegate_args);
+        serve_v2(
+            io::stdin().lock(),
+            io::stdout(),
+            backend,
+            config,
+            Arc::clone(&metrics),
+        )
+    } else {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
+    };
+
+    if let Some(path) = metrics_file
+        && let Ok(json) = serde_json::to_vec_pretty(&metrics.to_json())
+    {
+        let _ = fs::write(path, json);
+    }
+
+    res
+}
 
 fn run() -> io::Result<()> {
-    let mut args = env::args_os().skip(1);
-    let option = args.next();
-    if option
-        .as_deref()
-        .is_some_and(|option| option == "--help" || option == "-h")
-    {
+    let raw_args: Vec<OsString> = env::args_os().skip(1).collect();
+    if raw_args.first().is_some_and(|a| a == "--help" || a == "-h") {
         println!("{USAGE}");
         return Ok(());
     }
-    if option.as_deref().is_some_and(|arg| arg == "--native") {
-        let mut asset_dir = None;
-        let mut profiled = false;
-        while let Some(flag) = args.next() {
-            match flag.to_str() {
-                Some("--profile-protocol") if !profiled => profiled = true,
-                Some("--allow-asset-dir") if asset_dir.is_none() => {
-                    asset_dir = Some(
-                        args.next()
-                            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, USAGE))?,
-                    );
-                }
-                _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE)),
+    if raw_args.first().is_some_and(|a| a == "--sandbox") {
+        return run_sandbox_cli(&raw_args[1..]);
+    }
+    if raw_args.len() >= 2 && raw_args[0] == "--protocol" {
+        let ver = raw_args[1].to_string_lossy();
+        match ver.as_ref() {
+            "v2" | "2" => return run_v2(&raw_args[2..]),
+            "v1" | "1" => {}
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("unsupported protocol version: {ver}"),
+                ));
             }
         }
-        if let Some(dir) = asset_dir {
-            let mut renderer = NativeRenderer::with_asset_dir(dir.into());
-            return if profiled {
-                protocol::serve_profiled(io::stdin().lock(), io::stdout().lock(), |path| {
-                    renderer.render_profiled(path)
-                })
-            } else {
-                protocol::serve(io::stdin().lock(), io::stdout().lock(), &mut renderer)
-            };
-        }
-        return if profiled {
-            protocol::serve_profiled(io::stdin().lock(), io::stdout().lock(), |path| {
-                NativeRenderer.render_profiled(path)
-            })
-        } else {
-            protocol::serve(io::stdin().lock(), io::stdout().lock(), &mut NativeRenderer)
-        };
     }
 
+    let mut args = if raw_args.len() >= 2 && raw_args[0] == "--protocol" {
+        raw_args[2..].iter().cloned()
+    } else {
+        raw_args.iter().cloned()
+    };
+
+    let option = args.next();
+    if option.as_deref().is_some_and(|arg| arg == "--native") {
+        if let Some(flag) = args.next() {
+            if flag.to_str() != Some("--allow-asset-dir") {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
+            }
+            let Some(dir) = args.next() else {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
+            };
+            if args.next().is_some() {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
+            }
+            let mut renderer = NativeRenderer::with_asset_dir(dir.into());
+            return protocol::serve(io::stdin().lock(), io::stdout().lock(), &mut renderer);
+        }
+        return protocol::serve(io::stdin().lock(), io::stdout().lock(), &mut NativeRenderer);
+    }
     let Some(program) = args
         .next()
         .filter(|_| option.as_deref().is_some_and(|arg| arg == "--delegate"))
