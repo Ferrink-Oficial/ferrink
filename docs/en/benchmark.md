@@ -139,6 +139,8 @@ python -m pdfbench compare ledger.json --seed 31 --resamples 10000 --confidence 
   --output runs/paired-comparison
 ```
 
+To freeze a run before collecting timings, pass `--write-plan plan.json` with the intended `run` flags. Execute the same command with `--plan plan.json` in its place. The plan pins the selected workload, batch order, corpus and tool fingerprints, and visible allocation limits. The run records the plan hash and rejects drift. Keep the plan outside the corpus directory. The plan does not verify runner isolation or replace the fidelity and cost evidence.
+
 For the second command, supply a JSON ledger with `records` and `coverage`. Each record has `case`, `workers`, `repeat`, `engine`, `attempts`, `audited`, `valid`, `p95_ms`, and `costs`. Use `batch_error` for a failed batch. Costs are monetary amounts in one currency and require `startup`, `idle`, `queue`, `processing`, `storage` and `other`. Allocate charges once, including charges for failed attempts. Use the same load, resource policy and latency definition within each ledger. Set `coverage[case][engine]` to true only with fidelity evidence, false for incompatible inputs or null when unknown.
 
 The report compares each reference independently using paired percentile bootstrap intervals for the ratio of pooled cost per valid PDF and the ratio of mean repetition p95. Keep the ledger, raw results, fidelity reports and predeclared parameters. The comparison does not grant milestone approval. A dedicated runner, frozen workload matrix and fidelity evidence for every included document are required by the [validation contract](roadmap/validation.md).

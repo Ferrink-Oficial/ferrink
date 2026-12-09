@@ -6,13 +6,11 @@ import csv
 from datetime import datetime, timezone
 import hashlib
 from importlib import metadata
-from itertools import product
 import json
 import math
 import os
 from pathlib import Path
 import pstats
-from random import Random
 import shutil
 import statistics
 import subprocess
@@ -23,6 +21,7 @@ from .comparison import comparison_report
 from .corpus import generate, load
 from .engines import check_pdf, read_html, renderer
 from .fidelity import render_manifest, verify
+from .plan import batch_order, make_plan, verify_plan
 from .performance import machine, open_trial, rate_cost, trial
 from .wpt import run_wpt
 
@@ -65,6 +64,9 @@ def parse(argv=None):
     run = commands.add_parser("run", help="Measure warm throughput, resources and first render")
     add_engines(run)
     add_corpus(run)
+    planning = run.add_mutually_exclusive_group()
+    planning.add_argument("--write-plan", type=Path, help="Freeze the benchmark inputs and exit")
+    planning.add_argument("--plan", type=Path, help="Require a matching frozen benchmark plan")
     run.add_argument("--audit", action="store_true",
                      help="Save each timed PDF and independently validate its semantics after the batch")
     run.add_argument("--workers", type=positive, nargs="+", default=[1, 2, 4],
@@ -150,9 +152,9 @@ def output_dir(args):
 
 def cpu_allocation(args, info):
     allocation = len(info["cpu_affinity"])
-    quota = info["cgroup"].get("cpu.max", "max 100000").split()
-    if quota[0] != "max":
-        allocation = min(allocation, int(quota[0]) / int(quota[1]))
+    quota = info["cgroup"]["cpu_quota_cores"]
+    if quota is not None:
+        allocation = min(allocation, quota)
     return args.vcpus if args.vcpus is not None else allocation
 
 
@@ -284,45 +286,61 @@ def run(args, fixtures, output):
     info = machine()
     args.vcpus = cpu_allocation(args, info)
     options = vars(args).copy()
-    context = {**provenance(args, fixtures, info),
-               "parameters": {key: value for key, value in options.items() if not isinstance(value, Path)}}
+    parameters = {key: value for key, value in options.items()
+                  if key not in {"plan", "write_plan", "output", "corpus"}}
+    context = {**provenance(args, fixtures, info), "parameters": parameters}
     scenarios = {} if args.mixed_only else {fixture.name: [fixture.html] for fixture in fixtures}
     if args.mixed or args.mixed_only:
         mixed_name = "(mixed)"
         scenarios[mixed_name] = [fixture.html for fixture in fixtures]
-    matrix = list(product(scenarios, dict.fromkeys(args.engine), dict.fromkeys(args.workers)))
-    randomizer = Random(args.seed)
+    batches = list(batch_order(scenarios, args.engine, args.workers, args.repeat, args.seed))
+    if args.arrival_rate is not None and any(args.jobs < len(paths) for paths in scenarios.values()):
+        raise ValueError("Open workload must schedule at least one arrival for every selected fixture")
+    if args.plan or args.write_plan:
+        from .provenance import collect_provenance
+
+        commands = {"candidate": args.candidate, "chromium": args.chromium}
+        fingerprints = collect_provenance(args.corpus, {engine: commands.get(engine) for engine in args.engine})
+        cases = {name: [str(path.relative_to(args.corpus.resolve())) for path in paths]
+                 for name, paths in scenarios.items()}
+        fingerprints["resource_limits"] = {
+            key: info["cgroup"][key] for key in ("cpu_quota_cores", "memory_limit_bytes")
+        }
+        plan = make_plan(context["parameters"], cases, batches, fingerprints)
+        if args.write_plan:
+            with args.write_plan.open("x", encoding="utf-8") as handle:
+                json.dump(plan, handle, indent=2, allow_nan=False)
+                handle.write("\n")
+            return
+        context["plan_sha256"] = verify_plan(args.plan, plan)
+        context["plan"] = plan
     records = []
-    for repeat in range(1, args.repeat + 1):
-        randomizer.shuffle(matrix)
-        for case, engine, workers in matrix:
-            paths = scenarios[case]
-            settings = {**options,
-                        "seed": args.seed + repeat - 1,
-                        "jobs": args.jobs if args.arrival_rate is not None else max(args.jobs, len(paths))}
-            if args.arrival_rate is not None and args.jobs < len(paths):
-                raise ValueError("Open workload must schedule at least one arrival for every selected fixture")
-            if args.audit:
-                directory = (output / "audited-pdfs" / f"batch-{len(records) + 1}").resolve()
-                directory.mkdir(parents=True)
-                settings["audit_directory"] = str(directory)
-            try:
-                result = execute_trial(engine, paths, workers, settings)
-            except (RuntimeError, TimeoutError) as error:
-                records.append(dict(case=case, engine=engine, workers=workers, repeat=repeat,
-                                    batch_error=str(error), workload_seed=settings["seed"]))
-                write_report(output, records, context)
-                print(f"{case} {engine} workers={workers}: {error}", file=sys.stderr, flush=True)
-                continue
-            if args.audit:
-                audit_jobs(result, fixtures, settings)
-            row = dict(case=case, engine=engine, workers=workers, repeat=repeat,
-                       workload_seed=settings["seed"], **result)
-            records.append(row)
+    for case, engine, workers, repeat in batches:
+        paths = scenarios[case]
+        settings = {**options,
+                    "seed": args.seed + repeat - 1,
+                    "jobs": args.jobs if args.arrival_rate is not None else max(args.jobs, len(paths))}
+        if args.audit:
+            directory = (output / "audited-pdfs" / f"batch-{len(records) + 1}").resolve()
+            directory.mkdir(parents=True)
+            settings["audit_directory"] = str(directory)
+        try:
+            result = execute_trial(engine, paths, workers, settings)
+        except (RuntimeError, TimeoutError) as error:
+            records.append(dict(case=case, engine=engine, workers=workers, repeat=repeat,
+                                batch_error=str(error), workload_seed=settings["seed"]))
             write_report(output, records, context)
-            p95 = "unavailable" if row["p95_ms"] is None else f"{row['p95_ms']:.1f} ms"
-            print(f"{case:16} {engine:12} workers={workers} repeat={repeat} "
-                  f"{row['pdf_per_s']:8.2f} PDFs/s p95={p95}", flush=True)
+            print(f"{case} {engine} workers={workers}: {error}", file=sys.stderr, flush=True)
+            continue
+        if args.audit:
+            audit_jobs(result, fixtures, settings)
+        row = dict(case=case, engine=engine, workers=workers, repeat=repeat,
+                   workload_seed=settings["seed"], **result)
+        records.append(row)
+        write_report(output, records, context)
+        p95 = "unavailable" if row["p95_ms"] is None else f"{row['p95_ms']:.1f} ms"
+        print(f"{case:16} {engine:12} workers={workers} repeat={repeat} "
+              f"{row['pdf_per_s']:8.2f} PDFs/s p95={p95}", flush=True)
 
 
 def profile(args, fixtures, output):
@@ -392,6 +410,10 @@ def main():
                         raise ValueError(f"Missing Poppler executable: {tool}")
             if "candidate" in args.engine and not args.candidate:
                 raise ValueError("--candidate is required when selecting the candidate engine")
+        if args.command == "run" and args.write_plan:
+            run(args, fixtures, None)
+            print(f"Plan: {args.write_plan.resolve()}", flush=True)
+            return 0
         output = output_dir(args)
         print(f"Output: {output}", flush=True)
         if args.command == "run":

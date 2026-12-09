@@ -16,6 +16,7 @@ import traceback
 
 import psutil
 
+from .cgroup import read_cgroup
 from .engines import check_pdf, read_html, renderer
 
 
@@ -235,17 +236,11 @@ def trial(engine, paths, concurrency, options):
 
 
 def machine():
-    sys = Path("/sys/fs/cgroup")
-    info = {}
-    for key in ("cpu.max", "memory.max"):
-        path = sys / key
-        if path.exists():
-            info[key] = path.read_text().strip()
     return {
         "cpu_affinity": sorted(os.sched_getaffinity(0)),
         "kernel": os.uname().release,
         "architecture": os.uname().machine,
-        "cgroup": info,
+        "cgroup": read_cgroup(),
     }
 
 
@@ -419,14 +414,7 @@ def open_trial(engine, paths, concurrency, options):
         throughput = len(successful) / elapsed
         completed = not timed_out
         queue = [job["queue_ms"] for job in jobs if job["queue_ms"] is not None]
-        cgroup = {}
-        for name in ("memory.current", "memory.peak", "memory.max"):
-            path = Path("/sys/fs/cgroup") / name
-            try:
-                cgroup[name] = path.read_text().strip()
-            except OSError:
-                continue
-        return {"timed_out": timed_out, "cgroup_memory": cgroup, "pdfs": len(successful),
+        return {"timed_out": timed_out, "cgroup_memory": read_cgroup(), "pdfs": len(successful),
             "scheduled": len(jobs), "attempts": sum(job["attempt"] for job in jobs),
             "not_arrived": sum(job["arrival_s"] > elapsed for job in jobs),
             "dispatch_missed": sum(job["error"] == "dispatch missed deadline" for job in jobs),

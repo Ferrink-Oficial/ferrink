@@ -25,7 +25,8 @@ def renderer(engine, candidate=None, chromium=None):
         from playwright.sync_api import sync_playwright
 
         with sync_playwright() as playwright:
-            executable = chromium or shutil.which("chromium") or shutil.which("google-chrome")
+            executable = ((shutil.which(chromium) or chromium) if chromium else
+                          (shutil.which("chromium") or shutil.which("google-chrome")))
             browser = playwright.chromium.launch(executable_path=executable)
             try:
                 page = browser.new_page()
