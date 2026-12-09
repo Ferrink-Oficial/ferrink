@@ -46,12 +46,28 @@ jobs:
           python -m pdfbench verify --engine candidate \
             --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker' \
             --strict --tag quick --max-displacement-pt 0 --max-pixel-fraction 0 --pixel-delta 0 --output runs/ci/worker
+      - name: Verify native stage profile round trip
+        run: |
+          python -m pdfbench run --case invoice --engine candidate \
+            --candidate './target/release/pdf-worker --native --profile-protocol' --native-stage-timings \
+            --temperature cold --workers 1 --jobs 3 --repeat 1 --arrival-rate 8 --audit \
+            --output runs/ci/native-profile
+          python - <<'PY_VERIFY'
+          import json
+          from pathlib import Path
+
+          row, = json.loads(Path("runs/ci/native-profile/results.json").read_text())["results"]
+          if row["audit"]["valid"] != 3 or any(len(job["native_profile"]["stages_ns"]) != 7
+                                                for job in row["jobs"]):
+              raise SystemExit("Missing native stage timings or invalid PDF")
+          PY_VERIFY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: worker-fidelity
           path: |
             runs/ci/worker/fidelity.json
+            runs/ci/native-profile/results.json
             runs/ci/invoice/report.json
             runs/ci/tables/
             runs/ci/table-fidelity/

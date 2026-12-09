@@ -97,6 +97,8 @@ As tarifas padrão são ilustrativas. Use `--cpu-rate`, `--memory-rate`, `--vcpu
 
 `verify` salva o PDF de cada motor e gera `fidelity.json`. Verifica presença de texto, ordenação dos IDs, cabeçalhos repetidos e contagem de páginas conforme o manifesto. A comparação usa WeasyPrint como referência por padrão. O relatório mostra igualdade de texto por página, tamanho da página, cobertura e deslocamento p95 das coordenadas das palavras, além da maior fração de pixels alterados em uma página. A imagem é comparada a 72 DPI por padrão. `--pixel-delta` define a diferença de cor ignorada por pixel.
 
+Execute `verify --strict --evidence` para registrar as impressões digitais dos mecanismos e do corpus. Os casos com falha ou tempo limite permanecem no relatório junto aos resultados bem-sucedidos. A verificação estrita exige as métricas aplicáveis e, por padrão, a correspondência de todas as posições de palavras extraídas. Ajuste `--min-word-coverage` apenas pelos critérios declarados previamente.
+
 Para Chromium, diferenças em relação à referência servem como diagnóstico. Para validar o porte, use `--strict` com tolerâncias explícitas para posição e imagem. `--dpi 0` omite a etapa raster. O resultado também inclui os erros semânticos, que fazem o comando retornar código diferente de zero.
 
 ## Conectar um candidato
@@ -122,9 +124,52 @@ A amostra isolada mostra menor latência serial na máquina medida. Comparaçõe
 
 Use a referência versionada da API do WeasyPrint como modelo para documentar opções de renderização e estabilidade. A separação entre tutoriais executáveis e cobertura CSS no Vivliostyle ajuda a identificar quais modelos podem ser renderizados nativamente. [WeasyPrint API](https://doc.courtbouillon.org/weasyprint/stable/api_reference.html) · [Vivliostyle documentation](https://vivliostyle.org/documents/)
 
-Use `run --audit` para salvar os PDFs medidos e verificar paginação e texto após cada lote com pypdf. A vazão do lote inclui a gravação dos PDFs. Use `valid_pdf_per_s` e `modeled_usd_per_1000_valid` para resultados auditados. Quando uma execução inclui `--audit` ou erros de lote, `summary.md` apresenta `PDF/s` e `Valid PDF/s` ao lado de `Audit Failures` e `Batch Errors`.
+Use `run --audit` para salvar os PDFs medidos e verificar paginação e texto após cada lote com pypdf e PDFium. A vazão do lote inclui a gravação dos PDFs. Use `valid_pdf_per_s` e `modeled_usd_per_1000_valid` para resultados auditados. Quando uma execução inclui `--audit` ou erros de lote, `summary.md` apresenta `PDF/s` e `Valid PDF/s` ao lado de `Audit Failures` e `Batch Errors`.
 
 Gere as cargas opcionais com `corpus --extended`. Elas incluem uma tabela de 10 mil linhas, 50 capítulos de texto denso, um layout Grid/Flex e vários sistemas de escrita. O relatório preserva os lotes com falha e continua a matriz. A auditoria separa os bytes armazenados de fontes, imagens e conteúdo de página dos demais streams acessíveis e do restante do PDF. O restante inclui a sintaxe e os dados de referência cruzada.
+
+Adicione `--real-catalog corpus/real/catalog.json` ao comando do corpus para incluir os documentos e recursos do catálogo com hashes verificados. Defina `--allow-asset-dir` do worker nativo como o diretório importado `real` para executar esses casos. O corpus ampliado inclui `scripted-summary`, que exige a execução de JavaScript para gerar seu texto esperado.
+
+## Carga aberta e comparação pareada
+
+O primeiro comando executa uma carga exploratória de Poisson. No modo aberto, `--jobs` é o total de chegadas programadas por lote. Use `--arrival-pattern burst` para chegadas simultâneas ou `--arrival-pattern ramp` para carga crescente, com `--arrival-rate` em chegadas/s² na rampa. `--warmup 0` pula aquecimentos adicionais após o primeiro PDF medido. Varie taxas, processos e trabalhos para explorar saturação e carga sustentada. O relatório registra chegada, fila, serviço, falhas, tempos limite e trabalhos que ainda não haviam chegado no tempo limite. Os percentis de latência ponta a ponta em carga aberta usam renderizações concluídas com êxito. Os dados de memória do cgroup descrevem o grupo visível quando disponíveis. Seu pico pode incluir outras cargas ou lotes anteriores. Cargas fechadas preservam trabalhos observados no tempo limite do lote. A contagem de tentativas é um limite inferior, e o lote continua marcado como falha.
+
+O campo `cgroup_cpu_s` é a variação de CPU no cgroup de contabilização visível, incluindo outros processos nesse escopo. A estimativa amostrada da árvore de processos do worker é relatada separadamente. Use um grupo de contabilização isolado para medir a campanha.
+
+Execute com `--temperature cold` para incluir a inicialização dos processos e dos renderizadores no lote medido. Os trabalhos frios usam processos novos e pulam as renderizações preliminares. O cache do sistema pode estar aquecido.
+
+Use `--native-stage-timings` com `--candidate "./target/release/pdf-worker --native --profile-protocol"` para registrar um `native_profile` por renderização nativa medida. Referências e renderizações com falha ou tempo limite não têm perfil. A instrumentação pode alterar o desempenho medido. Mantenha as execuções instrumentadas separadas das comparações de aceitação.
+
+Passe `--fallback-engine` (e `--fallback-candidate` ao usar um worker candidato de fallback) para registrar o uso de fallback por trabalho (`fallback`, `fallback_engine`, `primary_error`) e a contagem `fallbacks` do lote sem excluir tentativas ou custos de fallback dos denominadores. Auditorias completas pós-execução (`--audit`) registram `mode: "full"` e `sampling_rule: "100% of attempted jobs"`.
+
+```sh
+cargo build --locked --release -p pdf-worker
+python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \
+  --candidate './target/release/pdf-worker --native' --workers 1 2 --jobs 8 --repeat 2 \
+  --arrival-rate 8 --audit --output runs/open-invoice
+python -m pdfbench compare ledger.json --seed 31 --resamples 10000 --confidence .95 \
+  --output runs/paired-comparison
+```
+
+Para congelar uma execução antes de medir, use `--write-plan plan.json` com as opções pretendidas de `run`. Execute o mesmo comando com `--plan plan.json` no lugar. O plano fixa a carga selecionada, a ordem dos lotes, as impressões digitais do corpus e das ferramentas e os limites de alocação visíveis. A execução registra o hash do plano e rejeita divergências. Guarde o plano fora do diretório do corpus. O plano não verifica o isolamento do executor nem substitui as evidências de fidelidade e custo.
+
+Para uma execução congelada, use `python -m pdfbench ledger runs/open-invoice/results.json costs.json coverage.json --output ledger.json` para gerar o registro, incluindo lotes ausentes. Forneça uma lista de custos indexada por `case`, `engine`, `workers` e `repeat`, e um mapa de cobertura por caso e mecanismo. Forneça os custos explicitamente para cada lote usado em uma comparação.
+
+Para vincular a cobertura às evidências, adicione `--fidelity-contract contract.json` ao congelar e executar o plano. O array JSON declara `id`, `reference`, `fixtures` (nome para caminho relativo ao corpus), `engines`, `options` (`strict`, `dpi`, `pixel_delta`, `max_displacement_pt`, `max_pixel_fraction`) e `min_word_coverage` de cada relatório. Passe a `ledger` um `--fidelity-report ID=PATH` por relatório no lugar do arquivo de cobertura manual. A campanha verifica novamente a evidência registrada contra o plano. Registros ausentes ou divergentes deixam a cobertura desconhecida.
+
+Use `--cost-policy rates.json` ao congelar e executar o plano para declarar previamente uma moeda comum e seis tarifas. Cada tarifa tem `amount` e `unit` em `rates`. Depois, passe `ledger --usage` e forneça registros por lote com entradas `usage` que definam `quantity` e a `unit` correspondente para cada componente. A campanha recalcula os custos a partir das quantidades registradas. Forneça quantidades para todos os componentes, inclusive os com tarifa zero.
+
+Para várias cargas congeladas, passe um arquivo JSON de campanha e os registros correspondentes para `python -m pdfbench campaign campaign.json ledger-a.json ledger-b.json --output runs/campaign`. Declare `candidate`, `reference`, `seed`, `resamples`, `confidence` e `scenarios` antes de medir. Cada cenário fornece `id`, `class`, `weight` positivo, `case`, `workers` e seu `plan` congelado completo. Prepare uma campanha por referência. Inclua todos os casos e números de workers planejados. O relatório fornece intervalos por cenário, classe e agregado com repetições pareadas amostradas em cada cenário. Ele aplica pesos ao custo por PDF válido e à média dos p95 das repetições de cada mecanismo em cada cenário antes de dividir. Evidência ausente ou instrumentada deixa o agregado inconclusivo.
+
+Para preservar as comparações das referências e selecionar o menor custo ponderado observado em uma população congelada, substitua `reference` por uma lista `references` no manifesto da campanha e use `python -m pdfbench select-reference campaign.json ledger-a.json ledger-b.json --output runs/references`. A compatibilidade desconhecida deixa a seleção inconclusiva. A evidência estrita compara os inventários de fontes disponíveis e os binários do Poppler com o plano.
+
+Execute `python -m pdfbench readiness campaign.json ledger.json --output runs/readiness` para inventariar as dimensões planejadas e observadas da carga. Use `workload_classes` no cenário para populações declaradas e `readiness_claims` para declarar cargas sustentadas ou de saturação. Essas declarações exigem evidências independentes.
+
+Use `python -m pdfbench archive runs/campaign --output runs/campaign-index.json` para gravar um índice SHA-256 externo de um diretório de evidências e `python -m pdfbench archive runs/campaign --verify runs/campaign-index.json` para verificar os bytes dos arquivos e as entradas de diretório contra alterações posteriores à indexação.
+
+Para o segundo comando, forneça um registro JSON com `records` e `coverage`. Cada registro contém `case`, `workers`, `repeat`, `engine`, `attempts`, `audited`, `valid`, `p95_ms` e `costs`. Use `batch_error` para indicar falha do lote. Os custos são valores monetários na mesma moeda e exigem `startup`, `idle`, `queue`, `processing`, `storage` e `other`. Aloque cada custo uma vez, inclusive os de tentativas malsucedidas. Use a mesma carga, política de recursos e definição de latência em cada registro de comparação. Defina `coverage[case][engine]` como true apenas com evidência de fidelidade, false para entradas incompatíveis ou null quando desconhecida.
+
+O relatório compara cada referência de forma independente com intervalos percentis de bootstrap pareado para a razão entre custos agregados por PDF válido e a razão entre as médias dos p95 das repetições. Guarde os registros, resultados brutos, relatórios de fidelidade e parâmetros definidos previamente. A comparação não aprova o marco. O [contrato de validação](roadmap/validation.md) exige executor dedicado, matriz de carga congelada e evidência de fidelidade para todos os documentos incluídos.
 
 ### Testes de impressão do WPT
 

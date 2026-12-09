@@ -10,7 +10,9 @@ from urllib.parse import quote, unquote, urlsplit
 
 
 @contextmanager
-def renderer(engine, candidate=None, chromium=None):
+def renderer(engine, candidate=None, chromium=None, profile=False):
+    if profile and engine != "candidate":
+        raise ValueError("Profile protocol is only supported by the candidate engine")
     if engine == "weasyprint":
         from weasyprint import HTML
         from weasyprint.text.fonts import FontConfiguration
@@ -25,40 +27,86 @@ def renderer(engine, candidate=None, chromium=None):
         from playwright.sync_api import sync_playwright
 
         with sync_playwright() as playwright:
-            executable = chromium or shutil.which("chromium") or shutil.which("google-chrome")
-            browser = playwright.chromium.launch(executable_path=executable)
-            try:
-                page = browser.new_page()
-                page.emulate_media(media="print")
-                source, markup = None, ""
+            executable = ((shutil.which(chromium) or chromium) if chromium else
+                          (shutil.which("chromium") or shutil.which("google-chrome")))
+            browser = page = None
+            state = None
+            source, markup = None, ""
 
-                def serve(route):
-                    url = urlsplit(route.request.url)
-                    if url.netloc != "pdfbench.invalid":
-                        route.abort()
-                        return
-                    relative = unquote(url.path).lstrip("/")
-                    if relative == source.name:
-                        route.fulfill(body=markup, content_type="text/html; charset=utf-8")
-                        return
-                    asset = (source.parent / relative).resolve()
-                    if asset.is_relative_to(source.parent) and asset.is_file():
-                        route.fulfill(path=asset)
-                    else:
-                        route.fulfill(status=404)
+            def serve(route):
+                url = urlsplit(route.request.url)
+                if url.netloc != "pdfbench.invalid":
+                    route.abort()
+                    return
+                relative = unquote(url.path).lstrip("/")
+                if relative == source.name:
+                    route.fulfill(body=markup, content_type="text/html; charset=utf-8")
+                    return
+                asset = (source.parent / relative).resolve()
+                if asset.is_relative_to(source.parent) and asset.is_file():
+                    route.fulfill(path=asset)
+                else:
+                    route.fulfill(status=404)
 
-                page.route("**/*", serve)
+            def open_browser():
+                nonlocal browser, page, state
+                browser = playwright.chromium.launch(executable_path=executable)
+                state = {"dead": False}
+                current = state
+                try:
+                    browser.on("disconnected", lambda *_: current.update(dead=True))
+                    page = browser.new_page()
+                    page.on("crash", lambda *_: current.update(dead=True))
+                    page.on("close", lambda *_: current.update(dead=True))
+                    page.emulate_media(media="print")
+                    page.route("**/*", serve)
+                except BaseException:
+                    current["dead"] = True
+                    try:
+                        browser.close()
+                    except Exception:
+                        pass
+                    browser = page = None
+                    raise
 
-                def render(path, html):
-                    nonlocal source, markup
-                    source, markup = path, html
+            def render(path, html):
+                nonlocal source, markup, browser, page, state
+                if state["dead"]:
+                    render.restarts += 1
+                    try:
+                        if browser is not None:
+                            browser.close()
+                    except Exception:
+                        # A disconnected browser may already be uncloseable.
+                        pass
+                    browser = page = None
+                    open_browser()
+                source, markup = path, html
+                try:
                     page.goto("https://pdfbench.invalid/" + quote(path.name), wait_until="load")
                     page.evaluate("document.fonts.ready")
                     return page.pdf(prefer_css_page_size=True, print_background=True)
+                except Exception:
+                    # Preserve the original error and never retry this request.
+                    try:
+                        state["dead"] |= not browser.is_connected() or page.is_closed()
+                    except Exception:
+                        state["dead"] = True
+                    raise
 
+            render.restarts = 0
+            open_browser()
+            try:
                 yield render
             finally:
-                browser.close()
+                if browser is not None:
+                    if state["dead"]:
+                        try:
+                            browser.close()
+                        except Exception:
+                            pass
+                    else:
+                        browser.close()
     elif engine == "candidate":
         process = subprocess.Popen(
             shlex.split(candidate), stdin=subprocess.PIPE, stdout=subprocess.PIPE
@@ -68,20 +116,27 @@ def renderer(engine, candidate=None, chromium=None):
                 request = json.dumps({"path": str(path)}).encode("utf-8") + b"\n"
                 process.stdin.write(request)
                 process.stdin.flush()
-                header = process.stdout.readline(128)
-                if not header.endswith(b"\n") or not header.strip().isdigit():
-                    raise ValueError(f"Invalid candidate response header: {header!r}")
-                size = int(header)
+                header = process.stdout.readline(_MAX_PROFILE_HEADER_BYTES + 1 if profile else 128)
+                if profile:
+                    timings = decode_profile_header(header)
+                    size = timings["pdf_bytes"]
+                else:
+                    if not header.endswith(b"\n") or not header.strip().isdigit():
+                        raise ValueError(f"Invalid candidate response header: {header!r}")
+                    size = int(header)
                 if not 5 <= size <= 256 * 1024 * 1024:
                     raise ValueError(f"Invalid candidate response size: {size}")
                 pdf = process.stdout.read(size)
                 if len(pdf) != size:
                     raise ValueError("Candidate returned an incomplete PDF")
-                return pdf
+                return (pdf, timings) if profile else pdf
 
             yield render
         finally:
-            process.stdin.close()
+            try:
+                process.stdin.close()
+            except BrokenPipeError:
+                pass
             process.stdout.close()
             try:
                 process.wait(timeout=2)
@@ -99,3 +154,37 @@ def read_html(path):
 def check_pdf(pdf):
     if not pdf.startswith(b"%PDF-") or not pdf.rstrip().endswith(b"%%EOF"):
         raise ValueError("Engine response is not a complete PDF")
+
+
+_MAX_PROFILE_HEADER_BYTES = 4096
+_PROFILE_STAGES = frozenset(("parsing", "normalization", "styles", "layout",
+                             "fragmentation", "drawing", "serialization"))
+_PROFILE_COUNTERS = frozenset(("text_ns", "width_requests", "width_cache_hits", "width_shapes"))
+
+
+def decode_profile_header(header):
+    """Validate a bounded, versioned profile frame before reading its PDF payload."""
+    if len(header) > _MAX_PROFILE_HEADER_BYTES or not header.endswith(b"\n"):
+        raise ValueError("Invalid candidate profile header length or terminator")
+    try:
+        def unique_pairs(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError("Duplicate candidate profile field")
+                result[key] = value
+            return result
+
+        data = json.loads(header.decode("utf-8"), object_pairs_hook=unique_pairs)
+    except (ValueError, RecursionError) as error:
+        raise ValueError("Invalid candidate profile JSON") from error
+    expected = _PROFILE_COUNTERS | {"protocol", "pdf_bytes", "stages_ns"}
+    if not isinstance(data, dict) or set(data) != expected or data["protocol"] != "pdfbench-profile-v1":
+        raise ValueError("Invalid candidate profile schema or protocol")
+    stages = data["stages_ns"]
+    if not isinstance(stages, dict) or set(stages) != _PROFILE_STAGES:
+        raise ValueError("Invalid candidate profile stages")
+    values = [data["pdf_bytes"], *(data[key] for key in _PROFILE_COUNTERS), *stages.values()]
+    if any(type(value) is not int or value < 0 for value in values):
+        raise ValueError("Invalid candidate profile counter")
+    return data

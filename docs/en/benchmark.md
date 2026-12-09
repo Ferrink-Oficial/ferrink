@@ -97,6 +97,8 @@ Default rates are illustrative. Use `--cpu-rate`, `--memory-rate`, `--vcpus` and
 
 `verify` saves each engine's PDF and generates `fidelity.json`. It checks text presence, ID ordering, repeated headers and page count against the manifest. Comparison uses WeasyPrint as the reference by default. The report shows per-page text equality, page size, coverage and p95 displacement of word coordinates, as well as the largest fraction of changed pixels on a page. Images are compared at 72 DPI by default. `--pixel-delta` sets the per-pixel color difference ignored.
 
+Run `verify --strict --evidence` to retain engine and corpus fingerprints. Failed or timed-out fixtures stay in the report alongside successful outputs. Strict verification requires applicable metrics and matches all extracted word positions by default. Adjust `--min-word-coverage` only through the predeclared criteria.
+
 For Chromium, differences from the reference serve as diagnostics. To validate the port, use `--strict` with explicit tolerances for position and image. `--dpi 0` skips the raster step. The result also includes semantic errors, which cause the command to exit with a non-zero code.
 
 ## Connecting a candidate
@@ -122,9 +124,52 @@ The isolated table sample shows lower serial latency on the measured host. Produ
 
 Use WeasyPrint’s versioned API reference as a model for documenting render options and stability. Follow Vivliostyle’s separation of runnable tutorials and CSS support to make it easier to identify which templates can render natively. [WeasyPrint API](https://doc.courtbouillon.org/weasyprint/stable/api_reference.html) · [Vivliostyle documentation](https://vivliostyle.org/documents/)
 
-Use `run --audit` to save timed worker outputs and audit their page counts and text after each batch with pypdf. Batch throughput includes saving the artifacts. Use `valid_pdf_per_s` and `modeled_usd_per_1000_valid` for audited results. When a run includes `--audit` or batch errors, `summary.md` reports both `PDF/s` and `Valid PDF/s` alongside `Audit Failures` and `Batch Errors`.
+Use `run --audit` to save timed worker outputs and audit their page counts and text after each batch with pypdf and PDFium. Batch throughput includes saving the artifacts. Use `valid_pdf_per_s` and `modeled_usd_per_1000_valid` for audited results. When a run includes `--audit` or batch errors, `summary.md` reports both `PDF/s` and `Valid PDF/s` alongside `Audit Failures` and `Batch Errors`.
 
 Generate the optional workloads with `corpus --extended`. They add a 10,000-row table, 50 chapters of dense text, a Grid/Flex layout and mixed scripts. The report retains failed batches and continues the matrix. Audited PDF reports separate stored font, image and page-content streams from other reachable streams and the file remainder. The remainder includes PDF syntax and cross-reference data.
+
+Add `--real-catalog corpus/real/catalog.json` to the corpus command to include the catalog’s hash-checked documents and assets. Set the native worker’s `--allow-asset-dir` to the imported `real` directory when running those fixtures. An extended corpus contains `scripted-summary`, which requires JavaScript execution to produce its expected text.
+
+## Open workloads and paired comparison
+
+The first command captures an exploratory Poisson workload. `--jobs` is the total number of scheduled arrivals per batch in open mode. Use `--arrival-pattern burst` for simultaneous arrivals or `--arrival-pattern ramp` for increasing load, with `--arrival-rate` in arrivals/s² for the ramp. `--warmup 0` skips additional warmups after the measured first PDF. Vary rates, worker counts and job counts to explore saturation and sustained load. The report retains arrival, queue and service data, render failures, phase timeouts and jobs that never arrived before the timeout. Open-load end-to-end latency percentiles use completed successful renders. Cgroup memory fields describe the visible cgroup when its metrics are available. Its peak can include other workloads or previous batches. Closed loads retain observed jobs on batch timeout. Their attempt count is a lower bound and the batch remains failed.
+
+The `cgroup_cpu_s` field is the CPU delta for the visible accounting cgroup, including any other processes in that scope. The sampled worker process-tree estimate is reported separately. Use an isolated accounting group for campaign measurements.
+
+Run with `--temperature cold` to include worker and renderer startup in the measured batch. Cold jobs use fresh processes and skip preliminary renders. The system cache can already be warm.
+
+Use `--native-stage-timings` with `--candidate "./target/release/pdf-worker --native --profile-protocol"` to retain a `native_profile` for each measured native render. References and failed or timed-out renders have no profile. Instrumentation can change measured performance. Keep instrumented runs separate from acceptance comparisons.
+
+Pass `--fallback-engine` (and `--fallback-candidate` when falling back to a candidate worker) to record per-job fallback usage (`fallback`, `fallback_engine`, `primary_error`) and batch `fallbacks` counts without excluding fallback attempts or costs from denominators. Full post-run audits (`--audit`) record `mode: "full"` and `sampling_rule: "100% of attempted jobs"`.
+
+```sh
+cargo build --locked --release -p pdf-worker
+python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \
+  --candidate './target/release/pdf-worker --native' --workers 1 2 --jobs 8 --repeat 2 \
+  --arrival-rate 8 --audit --output runs/open-invoice
+python -m pdfbench compare ledger.json --seed 31 --resamples 10000 --confidence .95 \
+  --output runs/paired-comparison
+```
+
+To freeze a run before collecting timings, pass `--write-plan plan.json` with the intended `run` flags. Execute the same command with `--plan plan.json` in its place. The plan pins the selected workload, batch order, corpus and tool fingerprints, and visible allocation limits. The run records the plan hash and rejects drift. Keep the plan outside the corpus directory. The plan does not verify runner isolation or replace the fidelity and cost evidence.
+
+For a frozen run, use `python -m pdfbench ledger runs/open-invoice/results.json costs.json coverage.json --output ledger.json` to derive the ledger, including missing batches. Supply a cost array keyed by `case`, `engine`, `workers` and `repeat`, and a case-to-engine coverage map. Supply charges explicitly for every batch used in a comparison.
+
+For evidence-bound coverage, add `--fidelity-contract contract.json` when freezing and running the plan. The JSON array declares each report’s `id`, `reference`, `fixtures` (name to corpus-relative path), `engines`, `options` (`strict`, `dpi`, `pixel_delta`, `max_displacement_pt`, `max_pixel_fraction`) and `min_word_coverage`. Give `ledger` a `--fidelity-report ID=PATH` for each report in place of the manual coverage file. The campaign checks the retained evidence against the plan again. Missing or mismatched records leave coverage unknown.
+
+Use `--cost-policy rates.json` when freezing and running the plan to predeclare a common currency and six rates. Each rate has an `amount` and `unit` under `rates`. Then pass `ledger --usage` and provide batch records with `usage` entries giving a `quantity` and matching `unit` for each component. The campaign recalculates the charges from retained quantities. Supply quantities for every component, including components with zero rates.
+
+For multiple frozen workloads, pass a campaign JSON file and the matching ledgers to `python -m pdfbench campaign campaign.json ledger-a.json ledger-b.json --output runs/campaign`. Declare `candidate`, `reference`, `seed`, `resamples`, `confidence` and `scenarios` before timing. Each scenario supplies `id`, `class`, positive `weight`, `case`, `workers` and its complete frozen `plan`. Prepare a campaign per reference. Include every planned case and worker count. The report gives scenario, class and aggregate intervals from paired repetitions sampled within each scenario. It applies weights to each engine’s scenario cost per valid PDF and mean repetition p95 before dividing. Missing or instrumented evidence leaves the aggregate inconclusive.
+
+To retain both reference comparisons and select the lowest observed weighted cost on one frozen population, replace `reference` with a `references` array in the campaign manifest and use `python -m pdfbench select-reference campaign.json ledger-a.json ledger-b.json --output runs/references`. Unknown compatibility leaves selection inconclusive. Matching strict evidence checks available font inventories and Poppler binaries against the plan.
+
+Run `python -m pdfbench readiness campaign.json ledger.json --output runs/readiness` to inventory planned and observed workload dimensions. Use scenario `workload_classes` for declared populations and `readiness_claims` for declared saturation or sustained loads. Claims require independent evidence.
+
+Use `python -m pdfbench archive runs/campaign --output runs/campaign-index.json` to write an external SHA-256 index of an evidence directory, and `python -m pdfbench archive runs/campaign --verify runs/campaign-index.json` to verify its file bytes and directory entries against post-indexing changes.
+
+For the second command, supply a JSON ledger with `records` and `coverage`. Each record has `case`, `workers`, `repeat`, `engine`, `attempts`, `audited`, `valid`, `p95_ms`, and `costs`. Use `batch_error` for a failed batch. Costs are monetary amounts in one currency and require `startup`, `idle`, `queue`, `processing`, `storage` and `other`. Allocate charges once, including charges for failed attempts. Use the same load, resource policy and latency definition within each ledger. Set `coverage[case][engine]` to true only with fidelity evidence, false for incompatible inputs or null when unknown.
+
+The report compares each reference independently using paired percentile bootstrap intervals for the ratio of pooled cost per valid PDF and the ratio of mean repetition p95. Keep the ledger, raw results, fidelity reports and predeclared parameters. The comparison does not grant milestone approval. A dedicated runner, frozen workload matrix and fidelity evidence for every included document are required by the [validation contract](roadmap/validation.md).
 
 ### WPT print reftests
 

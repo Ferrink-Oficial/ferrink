@@ -6,7 +6,7 @@ use std::{io, path::Path};
 
 use crate::{
     AuthorizedFileResolver, Engine, ErrorCode, Pdf, RenderError, RenderInput, RenderOptions,
-    Renderer,
+    RenderProfile, Renderer,
 };
 
 static DEFAULT_ENGINE: OnceLock<Engine> = OnceLock::new();
@@ -22,6 +22,11 @@ fn default_engine() -> &'static Engine {
 pub struct NativeRenderer;
 
 impl NativeRenderer {
+    /// Render with per-stage instrumentation and the normal width cache enabled.
+    pub fn render_profiled(&self, source: &Path) -> io::Result<(Pdf, RenderProfile)> {
+        profile(source, &RenderOptions::default())
+    }
+
     /// Creates a native renderer that permits canonicalized assets within `asset_dir`.
     pub fn with_asset_dir(asset_dir: PathBuf) -> AuthorizedNativeRenderer {
         AuthorizedNativeRenderer { asset_dir }
@@ -47,18 +52,36 @@ impl Renderer for NativeRenderer {
     }
 }
 
+impl AuthorizedNativeRenderer {
+    fn options(&self) -> RenderOptions {
+        RenderOptions {
+            resolver: Arc::new(AuthorizedFileResolver::with_directory(
+                self.asset_dir.clone(),
+            )),
+            ..RenderOptions::default()
+        }
+    }
+
+    /// Render with the authorized asset resolver and per-stage instrumentation.
+    pub fn render_profiled(&self, source: &Path) -> io::Result<(Pdf, RenderProfile)> {
+        profile(source, &self.options())
+    }
+}
+
+fn profile(source: &Path, options: &RenderOptions) -> io::Result<(Pdf, RenderProfile)> {
+    default_engine()
+        .render_profiled(&RenderInput::from_file(source), options, true)
+        .map(|(output, profile)| (output.pdf, profile))
+        .map_err(render_error_to_io)
+}
+
 impl Renderer for AuthorizedNativeRenderer {
     type Error = io::Error;
 
     /// Renders an explicitly authorized HTML file with local assets under `asset_dir`.
     fn render_pdf(&mut self, source: &Path) -> io::Result<Pdf> {
         let input = RenderInput::from_file(source);
-        let options = RenderOptions {
-            resolver: Arc::new(AuthorizedFileResolver::with_directory(
-                self.asset_dir.clone(),
-            )),
-            ..RenderOptions::default()
-        };
+        let options = self.options();
         default_engine()
             .render(&input, &options)
             .map(|out| out.pdf)

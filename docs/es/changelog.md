@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- Añade seguimiento de `--fallback-engine`/`--fallback-candidate`, contabilización `started_unknown` ante timeouts/cierres de worker, metadatos de auditoría completa (`mode`, `sampling_rule`) e indexación SHA-256 de evidencias con `python -m pdfbench archive`.
+- Añade tiempos opcionales por trabajo de las etapas nativas al protocolo del worker y al benchmark.
+- Añade cargas abiertas con semilla, auditoría de PDF con dos lectores y comparación emparejada de coste y latencia para M5.
 - Añade las capacidades para documentos reales: imágenes PNG/JPEG (canal alfa `/SMask`), caché direccionada por contenido (`AssetCache`), `@font-face` y resolución relativa de hojas de estilo y recursos mediante `AuthorizedFileResolver::with_directory` (`pdf-worker --native --allow-asset-dir DIR`), manteniendo `DenyAllResolver` por defecto.
 - Implementa renderizado SVG vectorial para `<svg>` en línea y archivos SVG externos (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, transformaciones, `clipPath`, `linearGradient`/`radialGradient`, `<use>`, `text`/`tspan`).
 - Implementa diseño y selectores para documentos largos: `orphans`/`widows`, `display: inline-block`, multicolumna (`column-count`/`column-width`/`column-gap`/`column-rule`), listas (`ul`/`ol`/`li`/`dl`), `caption`, `border-spacing`, `colspan`/`rowspan` por sección, combinadores CSS (` `, `>`, `+`, `~`), selectores de atributo y estructurales, `text-align: justify`, `border-radius`, bordes `dashed`/`dotted`/`double` y `opacity`.
