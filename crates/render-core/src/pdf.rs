@@ -4,11 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Write as _;
+use std::sync::Arc;
 
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
 use crate::Pdf;
+use crate::assets::{ContentHash, DecodedImage, ImageColorSpace, ImagePixelData};
 use crate::diagnostics::{ErrorCode, PipelineStage, RenderError};
 use crate::draw::{DisplayList, DrawOp};
 use crate::fonts::{FontCatalog, FontFaceData, FontId};
@@ -27,23 +29,32 @@ pub fn serialize_pdf(
     limits: &RenderLimits,
 ) -> Result<Pdf, RenderError> {
     let mut used_fonts: BTreeMap<FontId, UsedFontInfo> = BTreeMap::new();
+    let mut used_images: BTreeMap<ContentHash, (String, Arc<DecodedImage>)> = BTreeMap::new();
     for page in &display_list.pages {
         for op in &page.ops {
-            if let DrawOp::TextRun {
-                font_id, glyphs, ..
-            } = op
-            {
-                let next_idx = used_fonts.len();
-                let entry = used_fonts.entry(*font_id).or_insert_with(|| UsedFontInfo {
-                    pdf_name: format!("F{next_idx}"),
-                    used_gids: BTreeMap::new(),
-                });
-                for g in glyphs {
-                    entry
-                        .used_gids
-                        .entry(g.glyph_id)
-                        .or_insert_with(|| g.unicode.clone());
+            match op {
+                DrawOp::TextRun {
+                    font_id, glyphs, ..
+                } => {
+                    let next_idx = used_fonts.len();
+                    let entry = used_fonts.entry(*font_id).or_insert_with(|| UsedFontInfo {
+                        pdf_name: format!("F{next_idx}"),
+                        used_gids: BTreeMap::new(),
+                    });
+                    for g in glyphs {
+                        entry
+                            .used_gids
+                            .entry(g.glyph_id)
+                            .or_insert_with(|| g.unicode.clone());
+                    }
                 }
+                DrawOp::Image { image, .. } => {
+                    if !used_images.contains_key(&image.hash) {
+                        let pdf_name = format!("Im{}", used_images.len());
+                        used_images.insert(image.hash, (pdf_name, image.clone()));
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -120,6 +131,56 @@ pub fn serialize_pdf(
         font_obj_ids.insert(*font_id, (type0_id, info.pdf_name.clone()));
     }
 
+    let mut image_obj_ids: BTreeMap<ContentHash, (usize, String)> = BTreeMap::new();
+    for (hash, (pdf_name, image)) in &used_images {
+        let cs = match image.color_space {
+            ImageColorSpace::DeviceRgb => "/DeviceRGB",
+            ImageColorSpace::DeviceGray => "/DeviceGray",
+        };
+        let (filter, data_bytes, smask_id) = match &image.data {
+            ImagePixelData::JpegPassthrough(raw) => ("/DCTDecode", raw.as_ref().clone(), None),
+            ImagePixelData::FlateRgb { pixels, alpha }
+            | ImagePixelData::FlateGray { pixels, alpha } => {
+                let smask = if let Some(alpha_plane) = alpha {
+                    let compressed_alpha = deflate_bytes(alpha_plane)?;
+                    let id = objects.len() + 1;
+                    objects.push(build_stream_object(
+                        &compressed_alpha,
+                        &[
+                            ("/Type", "/XObject".to_string()),
+                            ("/Subtype", "/Image".to_string()),
+                            ("/Width", image.width_px.to_string()),
+                            ("/Height", image.height_px.to_string()),
+                            ("/ColorSpace", "/DeviceGray".to_string()),
+                            ("/BitsPerComponent", "8".to_string()),
+                            ("/Filter", "/FlateDecode".to_string()),
+                        ],
+                    ));
+                    Some(id)
+                } else {
+                    None
+                };
+                ("/FlateDecode", deflate_bytes(pixels)?, smask)
+            }
+        };
+
+        let img_id = objects.len() + 1;
+        let mut entries = vec![
+            ("/Type", "/XObject".to_string()),
+            ("/Subtype", "/Image".to_string()),
+            ("/Width", image.width_px.to_string()),
+            ("/Height", image.height_px.to_string()),
+            ("/ColorSpace", cs.to_string()),
+            ("/BitsPerComponent", "8".to_string()),
+            ("/Filter", filter.to_string()),
+        ];
+        if let Some(mask_id) = smask_id {
+            entries.push(("/SMask", format!("{mask_id} 0 R")));
+        }
+        objects.push(build_stream_object(&data_bytes, &entries));
+        image_obj_ids.insert(*hash, (img_id, pdf_name.clone()));
+    }
+
     let mut page_obj_ids = Vec::with_capacity(display_list.pages.len());
     for page in &display_list.pages {
         let page_id = objects.len() + 1;
@@ -127,9 +188,16 @@ pub fn serialize_pdf(
         page_obj_ids.push(page_id);
 
         let mut page_fonts = BTreeSet::new();
+        let mut page_images = BTreeSet::new();
         for op in &page.ops {
-            if let DrawOp::TextRun { font_id, .. } = op {
-                page_fonts.insert(*font_id);
+            match op {
+                DrawOp::TextRun { font_id, .. } => {
+                    page_fonts.insert(*font_id);
+                }
+                DrawOp::Image { image, .. } => {
+                    page_images.insert(image.hash);
+                }
+                _ => {}
             }
         }
         let mut font_res = String::new();
@@ -138,15 +206,26 @@ pub fn serialize_pdf(
                 let _ = write!(font_res, "/{pdf_name} {obj_id} 0 R ");
             }
         }
+        let mut xobject_res = String::new();
+        for hash in page_images {
+            if let Some((obj_id, pdf_name)) = image_obj_ids.get(&hash) {
+                let _ = write!(xobject_res, "/{pdf_name} {obj_id} 0 R ");
+            }
+        }
+        let xobject_entry = if xobject_res.is_empty() {
+            String::new()
+        } else {
+            format!(" /XObject << {xobject_res}>>")
+        };
 
         let page_dict = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_res}>> >> /Contents {content_id} 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_res}>>{xobject_entry} >> /Contents {content_id} 0 R >>",
             fmt_f32(page.width_pt),
             fmt_f32(page.height_pt),
         );
         objects.push(page_dict.into_bytes());
 
-        let raw_content = build_page_content(page, fonts, &font_obj_ids);
+        let raw_content = build_page_content(page, fonts, &font_obj_ids, &image_obj_ids);
         let compressed_content = deflate_bytes(&raw_content)?;
         objects.push(build_stream_object(
             &compressed_content,
@@ -252,6 +331,7 @@ fn build_page_content(
     page: &crate::draw::PageDisplayList,
     fonts: &FontCatalog,
     font_obj_ids: &BTreeMap<FontId, (usize, String)>,
+    image_obj_ids: &BTreeMap<ContentHash, (usize, String)>,
 ) -> Vec<u8> {
     let mut out = String::new();
     let mut current_fill_color: Option<(f32, f32, f32)> = None;
@@ -305,6 +385,24 @@ fn build_page_content(
                     fmt_f32(*x2_pt),
                     fmt_f32(*y2_pt),
                 );
+            }
+            DrawOp::Image {
+                x_pt,
+                y_pt,
+                width_pt,
+                height_pt,
+                image,
+            } => {
+                if let Some((_, pdf_img_name)) = image_obj_ids.get(&image.hash) {
+                    let _ = writeln!(
+                        out,
+                        "q {} 0 0 {} {} {} cm /{pdf_img_name} Do Q",
+                        fmt_f32(*width_pt),
+                        fmt_f32(*height_pt),
+                        fmt_f32(*x_pt),
+                        fmt_f32(*y_pt),
+                    );
+                }
             }
             DrawOp::TextRun {
                 x_pt,

@@ -203,6 +203,11 @@ pub struct RenderLimits {
     pub max_glyphs: usize,
     pub max_pdf_bytes: usize,
     pub max_resource_bytes: usize,
+    pub max_image_pixels: usize,
+    pub max_decoded_image_bytes: usize,
+    pub max_images: usize,
+    pub max_fonts: usize,
+    pub max_svg_nodes: usize,
 }
 
 impl Default for RenderLimits {
@@ -216,6 +221,11 @@ impl Default for RenderLimits {
             max_glyphs: 2_000_000,
             max_pdf_bytes: 128 * 1024 * 1024,
             max_resource_bytes: 4 * 1024 * 1024,
+            max_image_pixels: 25_000_000,
+            max_decoded_image_bytes: 64 * 1024 * 1024,
+            max_images: 1_000,
+            max_fonts: 64,
+            max_svg_nodes: 50_000,
         }
     }
 }
@@ -259,11 +269,12 @@ impl ResourceResolver for DenyAllResolver {
     }
 }
 
-/// Resolver that permits only caller-authorized canonical file paths.
+/// Resolver that permits only caller-authorized canonical file paths or directories.
 #[derive(Debug, Default, Clone)]
 pub struct AuthorizedFileResolver {
     allowed_files: Vec<PathBuf>,
     base_dir: Option<PathBuf>,
+    allow_directory: bool,
 }
 
 impl AuthorizedFileResolver {
@@ -276,6 +287,18 @@ impl AuthorizedFileResolver {
         Self {
             allowed_files: canonical_files,
             base_dir: canonical_base,
+            allow_directory: false,
+        }
+    }
+
+    /// Permits canonicalized regular files strictly contained within `base_dir`,
+    /// blocking directory traversal (`..`) and symlinks that escape `base_dir`.
+    pub fn with_directory(base_dir: PathBuf) -> Self {
+        let canonical_base = fs::canonicalize(base_dir).ok();
+        Self {
+            allowed_files: Vec::new(),
+            base_dir: canonical_base,
+            allow_directory: true,
         }
     }
 }
@@ -305,17 +328,27 @@ impl ResourceResolver for AuthorizedFileResolver {
         };
         let canonical = fs::canonicalize(&joined)
             .map_err(|e| ResourceError::NotFound(format!("{uri}: {e}")))?;
-        if !self
+        let in_allowed_file = self
             .allowed_files
             .iter()
-            .any(|allowed| allowed == &canonical)
-        {
+            .any(|allowed| allowed == &canonical);
+        let in_allowed_dir = self.allow_directory
+            && self
+                .base_dir
+                .as_ref()
+                .is_some_and(|base| canonical.starts_with(base));
+        if !in_allowed_file && !in_allowed_dir {
             return Err(ResourceError::Denied(format!(
                 "path is not in caller allowlist: {uri}"
             )));
         }
         let meta =
             fs::metadata(&canonical).map_err(|e| ResourceError::Io(format!("{uri}: {e}")))?;
+        if !meta.is_file() {
+            return Err(ResourceError::Denied(format!(
+                "authorized resource must be a regular file: {uri}"
+            )));
+        }
         if meta.len() as usize > max_bytes {
             return Err(ResourceError::LimitExceeded(format!(
                 "{uri} exceeds {max_bytes} bytes"

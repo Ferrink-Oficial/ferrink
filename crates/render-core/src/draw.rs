@@ -1,5 +1,8 @@
 //! Stage 6: Ordered drawing display list generation in PDF page coordinate space.
 
+use std::sync::Arc;
+
+use crate::assets::DecodedImage;
 use crate::fonts::FontId;
 use crate::fragment::PaginatedDocument;
 use crate::layout::ShapedGlyph;
@@ -23,6 +26,13 @@ pub enum DrawOp {
         y2_pt: f32,
         width_pt: f32,
         color: Color,
+    },
+    Image {
+        x_pt: f32,
+        y_pt: f32,
+        width_pt: f32,
+        height_pt: f32,
+        image: Arc<DecodedImage>,
     },
     TextRun {
         x_pt: f32,
@@ -85,6 +95,18 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
             }
         }
 
+        for image in &page.images {
+            if image.width_pt > 0.0 && image.height_pt > 0.0 {
+                ops.push(DrawOp::Image {
+                    x_pt: image.x_pt,
+                    y_pt: page.height_pt - image.y_top_pt - image.height_pt,
+                    width_pt: image.width_pt,
+                    height_pt: image.height_pt,
+                    image: image.image.clone(),
+                });
+            }
+        }
+
         for item in &page.lines {
             let align_offset = match item.line.text_align {
                 TextAlign::Left => 0.0,
@@ -99,11 +121,10 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
             let baseline_from_top = item.y_top_pt + leading_top + item.line.ascent_pt;
             let baseline_y_pt = page.height_pt - baseline_from_top;
 
-            let mut cur_x = item.x_pt + align_offset;
             for run in &item.line.runs {
                 if !run.glyphs.is_empty() {
                     ops.push(DrawOp::TextRun {
-                        x_pt: cur_x,
+                        x_pt: item.x_pt + align_offset + run.x_offset_pt,
                         baseline_y_pt,
                         font_id: run.font_id,
                         font_size_pt: run.font_size_pt,
@@ -111,7 +132,6 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
                         glyphs: run.glyphs.clone(),
                     });
                 }
-                cur_x += run.width_pt;
             }
         }
 

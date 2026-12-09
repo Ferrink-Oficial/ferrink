@@ -1,11 +1,15 @@
 //! Stage 3: Safe CSS parsing, standard-ignored vs. unimplemented diagnostics,
 //! cascade specificity, inheritance, box model, tables, `@page`, and computed styles.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use crate::assets::{AssetCache, DecodedImage, resolve_asset_uri};
 use crate::diagnostics::{
     CompatibilityMode, Diagnostic, DiagnosticKind, ErrorCode, PipelineStage, RenderError,
     SourceLocation,
 };
-use crate::fonts::{FontStyle, FontWeight};
+use crate::fonts::{FontCatalog, FontFaceData, FontStyle, FontWeight};
 use crate::normalize::{NormalizedDocument, NormalizedElement, NormalizedNode};
 use crate::options::{
     Margins, PageOptions, PageSize, RenderLimits, ResourceError, ResourceResolver,
@@ -283,6 +287,10 @@ pub struct ComputedStyle {
     pub box_sizing: BoxSizing,
     pub width: Dimension,
     pub height: Dimension,
+    pub min_width: Dimension,
+    pub max_width: Dimension,
+    pub min_height: Dimension,
+    pub max_height: Dimension,
     pub margin_top_pt: f32,
     pub margin_right_pt: f32,
     pub margin_bottom_pt: f32,
@@ -327,6 +335,10 @@ impl ComputedStyle {
             box_sizing: BoxSizing::ContentBox,
             width: Dimension::Auto,
             height: Dimension::Auto,
+            min_width: Dimension::Auto,
+            max_width: Dimension::Auto,
+            min_height: Dimension::Auto,
+            max_height: Dimension::Auto,
             margin_top_pt: 0.0,
             margin_right_pt: 0.0,
             margin_bottom_pt: 0.0,
@@ -368,6 +380,10 @@ impl ComputedStyle {
             box_sizing: BoxSizing::ContentBox,
             width: Dimension::Auto,
             height: Dimension::Auto,
+            min_width: Dimension::Auto,
+            max_width: Dimension::Auto,
+            min_height: Dimension::Auto,
+            max_height: Dimension::Auto,
             margin_top_pt: 0.0,
             margin_right_pt: 0.0,
             margin_bottom_pt: 0.0,
@@ -403,6 +419,8 @@ pub enum StyledNode {
     Element {
         tag: String,
         style: ComputedStyle,
+        attrs: BTreeMap<String, String>,
+        image: Option<Arc<DecodedImage>>,
         children: Vec<StyledNode>,
     },
     Text(String),
@@ -415,10 +433,11 @@ pub struct StyledDocument {
     pub title: Option<String>,
     pub lang: Option<String>,
     pub page_style: PageStyle,
+    pub custom_fonts: Vec<FontFaceData>,
     pub nodes: Vec<StyledNode>,
 }
 
-/// Known standard CSS properties not yet implemented in M2.
+/// Known standard CSS properties not yet implemented.
 /// Any declaration using one of these (even on a non-matching selector) emits
 /// `DiagnosticKind::Unsupported` instead of `IgnoredByStandard`.
 const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
@@ -429,10 +448,6 @@ const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
     "left",
     "float",
     "clear",
-    "min-width",
-    "max-width",
-    "min-height",
-    "max-height",
     "border-spacing",
     "border-radius",
     "background-image",
@@ -616,6 +631,10 @@ enum CssPropertyValue {
     BoxSizing(BoxSizing),
     Width(DimensionSpec),
     Height(DimensionSpec),
+    MinWidth(DimensionSpec),
+    MaxWidth(DimensionSpec),
+    MinHeight(DimensionSpec),
+    MaxHeight(DimensionSpec),
     MarginTop(LengthSpec),
     MarginRight(LengthSpec),
     MarginBottom(LengthSpec),
@@ -663,7 +682,7 @@ struct ParsedDeclaration {
 }
 
 /// Parses CSS stylesheets and inline styles, diagnoses every declaration, computes
-/// inherited styles, resolves `@page`, and enforces `CompatibilityMode::Strict`.
+/// inherited styles, resolves `@page` and `@font-face`, and enforces `CompatibilityMode::Strict`.
 pub fn resolve_styles(
     doc: &NormalizedDocument,
     page: &PageOptions,
@@ -672,21 +691,39 @@ pub fn resolve_styles(
     resolver: &dyn ResourceResolver,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<StyledDocument, RenderError> {
+    let cache = AssetCache::default();
+    resolve_styles_with_cache(doc, page, mode, limits, resolver, &cache, diagnostics)
+}
+
+/// Parses CSS stylesheets and inline styles using a shared content-addressed [`AssetCache`].
+pub fn resolve_styles_with_cache(
+    doc: &NormalizedDocument,
+    page: &PageOptions,
+    mode: CompatibilityMode,
+    limits: &RenderLimits,
+    resolver: &dyn ResourceResolver,
+    cache: &AssetCache,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<StyledDocument, RenderError> {
     let mut rules = Vec::new();
     let mut order = 0usize;
     let mut page_style = PageStyle::default();
+    let mut custom_fonts = Vec::new();
 
     for sheet in &doc.stylesheets {
         parse_stylesheet(
             &sheet.css,
             sheet.start_line,
             doc.source_label.as_deref(),
+            doc.base_uri.as_deref(),
             page,
             limits,
             resolver,
+            cache,
             &mut order,
             &mut rules,
             &mut page_style,
+            &mut custom_fonts,
             diagnostics,
         )?;
     }
@@ -725,6 +762,7 @@ pub fn resolve_styles(
         title: doc.title.clone(),
         lang: doc.lang.clone(),
         page_style,
+        custom_fonts,
         nodes: styled_nodes,
     })
 }
@@ -854,6 +892,8 @@ fn style_node(
             Ok(StyledNode::Element {
                 tag: elem.tag.clone(),
                 style: computed,
+                attrs: elem.attrs.clone(),
+                image: elem.image.clone(),
                 children,
             })
         }
@@ -863,7 +903,7 @@ fn style_node(
 fn default_display_for_tag(tag: &str) -> Display {
     match tag {
         "body" | "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" | "section"
-        | "article" | "main" | "header" | "footer" => Display::Block,
+        | "article" | "main" | "header" | "footer" | "figure" | "figcaption" => Display::Block,
         "table" => Display::Table,
         "thead" => Display::TableHeaderGroup,
         "tbody" => Display::TableRowGroup,
@@ -908,6 +948,13 @@ fn apply_ua_defaults(tag: &str, parent_font_size: f32, style: &mut ComputedStyle
         "p" => {
             apply_ua_font_dependent_margins(tag, style);
         }
+        "figure" => {
+            apply_ua_font_dependent_margins(tag, style);
+            style.margin_left_pt = 30.0;
+            style.margin_right_pt = 30.0;
+            style.margin_left = LengthOrPercent::Pt(30.0);
+            style.margin_right = LengthOrPercent::Pt(30.0);
+        }
         "strong" | "b" => {
             style.font_weight = FontWeight::BOLD;
         }
@@ -948,7 +995,7 @@ fn apply_ua_font_dependent_margins(tag: &str, style: &mut ComputedStyle) {
             let m = style.font_size_pt * 1.0;
             set_uniform_vertical_margin(style, m, m);
         }
-        "p" => {
+        "p" | "figure" => {
             let m = style.font_size_pt * 1.0;
             set_uniform_vertical_margin(style, m, m);
         }
@@ -1010,6 +1057,30 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
         }
         CssPropertyValue::Height(dim) => {
             style.height = match *dim {
+                DimensionSpec::Auto => Dimension::Auto,
+                DimensionSpec::Length(ls) => ls.resolve_dimension(elem_font_size),
+            };
+        }
+        CssPropertyValue::MinWidth(dim) => {
+            style.min_width = match *dim {
+                DimensionSpec::Auto => Dimension::Auto,
+                DimensionSpec::Length(ls) => ls.resolve_dimension(elem_font_size),
+            };
+        }
+        CssPropertyValue::MaxWidth(dim) => {
+            style.max_width = match *dim {
+                DimensionSpec::Auto => Dimension::Auto,
+                DimensionSpec::Length(ls) => ls.resolve_dimension(elem_font_size),
+            };
+        }
+        CssPropertyValue::MinHeight(dim) => {
+            style.min_height = match *dim {
+                DimensionSpec::Auto => Dimension::Auto,
+                DimensionSpec::Length(ls) => ls.resolve_dimension(elem_font_size),
+            };
+        }
+        CssPropertyValue::MaxHeight(dim) => {
+            style.max_height = match *dim {
                 DimensionSpec::Auto => Dimension::Auto,
                 DimensionSpec::Length(ls) => ls.resolve_dimension(elem_font_size),
             };
@@ -1125,12 +1196,15 @@ fn parse_stylesheet(
     css: &str,
     base_line: usize,
     source_label: Option<&str>,
+    base_uri: Option<&str>,
     page_opts: &PageOptions,
     limits: &RenderLimits,
     resolver: &dyn ResourceResolver,
+    cache: &AssetCache,
     order: &mut usize,
     out_rules: &mut Vec<CssRule>,
     page_style: &mut PageStyle,
+    custom_fonts: &mut Vec<FontFaceData>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<(), RenderError> {
     let cleaned = strip_css_comments(css);
@@ -1208,6 +1282,21 @@ fn parse_stylesheet(
                     limits,
                     resolver,
                     page_style,
+                    diagnostics,
+                )?;
+                continue;
+            }
+            if at_name.eq_ignore_ascii_case("@font-face") {
+                parse_font_face_rule(
+                    stmt,
+                    at_line,
+                    at_col,
+                    source_label,
+                    base_uri,
+                    limits,
+                    resolver,
+                    cache,
+                    custom_fonts,
                     diagnostics,
                 )?;
                 continue;
@@ -1630,6 +1719,287 @@ fn parse_page_at_rule(
     }
 
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn parse_font_face_rule(
+    stmt: &str,
+    base_line: usize,
+    base_col: usize,
+    source_label: Option<&str>,
+    base_uri: Option<&str>,
+    limits: &RenderLimits,
+    resolver: &dyn ResourceResolver,
+    cache: &AssetCache,
+    custom_fonts: &mut Vec<FontFaceData>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<(), RenderError> {
+    let loc = make_location(base_line, base_col, source_label);
+    let Some(open_brace) = stmt.find('{') else {
+        diagnostics.push(
+            Diagnostic::new(
+                DiagnosticKind::IgnoredByStandard,
+                "css-syntax-ignored",
+                PipelineStage::Styles,
+                "@font-face",
+                "malformed @font-face rule without block ignored",
+            )
+            .with_location(Some(loc))
+            .with_affects_layout(false),
+        );
+        return Ok(());
+    };
+    let body = stmt[open_brace + 1..]
+        .strip_suffix('}')
+        .unwrap_or(&stmt[open_brace + 1..]);
+
+    let mut family: Option<String> = None;
+    let mut weight = FontWeight::NORMAL;
+    let mut style = FontStyle::Normal;
+    let mut src_urls: Vec<(String, Option<String>)> = Vec::new();
+
+    for raw_decl in split_declarations_respecting_parens(body) {
+        let trimmed = raw_decl.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Some((raw_prop, raw_val)) = trimmed.split_once(':') else {
+            continue;
+        };
+        let prop = raw_prop.trim().to_ascii_lowercase();
+        let val = raw_val.trim();
+        match prop.as_str() {
+            "font-family" => {
+                family = parse_font_family(val).and_then(|mut f| f.drain(..).next());
+            }
+            "font-weight" => match val.to_ascii_lowercase().as_str() {
+                "normal" => weight = FontWeight::NORMAL,
+                "bold" => weight = FontWeight::BOLD,
+                other => {
+                    if let Ok(w) = other.parse::<u16>()
+                        && (1..=1000).contains(&w)
+                    {
+                        weight = FontWeight(w);
+                    }
+                }
+            },
+            "font-style" => match val.to_ascii_lowercase().as_str() {
+                "normal" => style = FontStyle::Normal,
+                "italic" => style = FontStyle::Italic,
+                "oblique" => style = FontStyle::Oblique,
+                _ => {}
+            },
+            "src" => {
+                src_urls.extend(parse_font_face_src(val));
+            }
+            "font-display" | "unicode-range" => {}
+            _ => {}
+        }
+    }
+
+    let Some(family_name) = family.filter(|s| !s.is_empty()) else {
+        diagnostics.push(
+            Diagnostic::new(
+                DiagnosticKind::IgnoredByStandard,
+                "css-invalid-value",
+                PipelineStage::Styles,
+                "@font-face",
+                "@font-face missing font-family descriptor",
+            )
+            .with_location(Some(loc))
+            .with_affects_layout(false),
+        );
+        return Ok(());
+    };
+
+    if custom_fonts.len() >= limits.max_fonts {
+        return Err(RenderError::new(
+            ErrorCode::LimitExceeded,
+            PipelineStage::Styles,
+            format!(
+                "custom @font-face count exceeds max_fonts ({})",
+                limits.max_fonts
+            ),
+            diagnostics.clone(),
+        ));
+    }
+
+    let mut loaded = false;
+    let mut last_error: Option<String> = None;
+    for (url, format_hint) in &src_urls {
+        if let Some(fmt) = format_hint
+            && !matches!(
+                fmt.to_ascii_lowercase().as_str(),
+                "truetype" | "opentype" | "ttf" | "otf"
+            )
+        {
+            continue;
+        }
+        match resolve_asset_uri(url, base_uri, resolver, limits.max_resource_bytes) {
+            Ok(asset) => {
+                if let Some(cached) = cache.get_font(asset.content_hash) {
+                    custom_fonts.push(cached.with_descriptor(family_name.clone(), weight, style));
+                    loaded = true;
+                    break;
+                }
+                match FontCatalog::parse_face_bytes(
+                    asset.bytes,
+                    family_name.clone(),
+                    None,
+                    weight,
+                    style,
+                    "custom-@font-face",
+                ) {
+                    Ok(face) => {
+                        cache.insert_font(asset.content_hash, Arc::new(face.clone()));
+                        custom_fonts.push(face);
+                        loaded = true;
+                        break;
+                    }
+                    Err(err) => {
+                        last_error = Some(err);
+                    }
+                }
+            }
+            Err(ResourceError::Denied(msg)) => {
+                diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::Error,
+                        "resource-denied",
+                        PipelineStage::Styles,
+                        "@font-face",
+                        msg,
+                    )
+                    .with_location(Some(loc))
+                    .with_affects_layout(true),
+                );
+                return Err(RenderError::new(
+                    ErrorCode::ResourceDenied,
+                    PipelineStage::Styles,
+                    format!("@font-face src denied: {url}"),
+                    diagnostics.clone(),
+                ));
+            }
+            Err(ResourceError::LimitExceeded(msg)) => {
+                return Err(RenderError::new(
+                    ErrorCode::LimitExceeded,
+                    PipelineStage::Styles,
+                    msg,
+                    diagnostics.clone(),
+                ));
+            }
+            Err(err) => {
+                last_error = Some(err.to_string());
+            }
+        }
+    }
+
+    if !loaded {
+        let detail = last_error.unwrap_or_else(|| "no usable TrueType/OpenType source".to_string());
+        diagnostics.push(
+            Diagnostic::new(
+                DiagnosticKind::Unsupported,
+                "font-face-load-failed",
+                PipelineStage::Styles,
+                "@font-face",
+                format!("failed to load @font-face '{family_name}': {detail}"),
+            )
+            .with_location(Some(loc))
+            .with_affects_layout(true),
+        );
+    }
+
+    Ok(())
+}
+
+fn split_declarations_respecting_parens(body: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut start = 0usize;
+    let bytes = body.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if let Some(q) = quote {
+            if b == q {
+                quote = None;
+            }
+            continue;
+        }
+        match b {
+            b'"' | b'\'' => quote = Some(b),
+            b'(' => depth += 1,
+            b')' => depth = depth.saturating_sub(1),
+            b';' if depth == 0 => {
+                parts.push(&body[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if start < body.len() {
+        parts.push(&body[start..]);
+    }
+    parts
+}
+
+fn parse_font_face_src(val: &str) -> Vec<(String, Option<String>)> {
+    let mut out = Vec::new();
+    // Split on top-level commas (outside quotes and parens, important for data: URIs).
+    let mut items = Vec::new();
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut start = 0usize;
+    for (i, &b) in val.as_bytes().iter().enumerate() {
+        if let Some(q) = quote {
+            if b == q {
+                quote = None;
+            }
+            continue;
+        }
+        match b {
+            b'"' | b'\'' => quote = Some(b),
+            b'(' => depth += 1,
+            b')' => depth = depth.saturating_sub(1),
+            b',' if depth == 0 => {
+                items.push(&val[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if start < val.len() {
+        items.push(&val[start..]);
+    }
+
+    for item in items {
+        let lower = item.to_ascii_lowercase();
+        let Some(url_pos) = lower.find("url(") else {
+            continue;
+        };
+        let rest = &item[url_pos + 4..];
+        let Some(end_paren) = rest.find(')') else {
+            continue;
+        };
+        let url = rest[..end_paren]
+            .trim()
+            .trim_matches(['\'', '"'])
+            .to_string();
+        if url.is_empty() {
+            continue;
+        }
+        let after = &rest[end_paren + 1..];
+        let after_lower = after.to_ascii_lowercase();
+        let format_hint = if let Some(fmt_pos) = after_lower.find("format(") {
+            let fmt_rest = &after[fmt_pos + 7..];
+            fmt_rest
+                .find(')')
+                .map(|end| fmt_rest[..end].trim().trim_matches(['\'', '"']).to_string())
+        } else {
+            None
+        };
+        out.push((url, format_hint));
+    }
+    out
 }
 
 fn parse_page_size(val: &str) -> Option<PageSize> {
@@ -2101,6 +2471,18 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
         "height" => parse_dimension_spec(val)
             .map(|d| PropertyParse::Supported(CssPropertyValue::Height(d)))
             .unwrap_or(PropertyParse::InvalidValue),
+        "min-width" => parse_dimension_spec(val)
+            .map(|d| PropertyParse::Supported(CssPropertyValue::MinWidth(d)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "max-width" => parse_max_dimension_spec(val)
+            .map(|d| PropertyParse::Supported(CssPropertyValue::MaxWidth(d)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "min-height" => parse_dimension_spec(val)
+            .map(|d| PropertyParse::Supported(CssPropertyValue::MinHeight(d)))
+            .unwrap_or(PropertyParse::InvalidValue),
+        "max-height" => parse_max_dimension_spec(val)
+            .map(|d| PropertyParse::Supported(CssPropertyValue::MaxHeight(d)))
+            .unwrap_or(PropertyParse::InvalidValue),
         "margin-top" => parse_length_spec(val)
             .map(|m| PropertyParse::Supported(CssPropertyValue::MarginTop(m)))
             .unwrap_or(PropertyParse::InvalidValue),
@@ -2442,6 +2824,14 @@ fn parse_dimension_spec(val: &str) -> Option<DimensionSpec> {
         Some(DimensionSpec::Auto)
     } else {
         parse_length_spec(val).map(DimensionSpec::Length)
+    }
+}
+
+fn parse_max_dimension_spec(val: &str) -> Option<DimensionSpec> {
+    if val.trim().eq_ignore_ascii_case("none") {
+        Some(DimensionSpec::Auto)
+    } else {
+        parse_dimension_spec(val)
     }
 }
 

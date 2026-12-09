@@ -56,6 +56,18 @@ pub struct FontFaceData {
     font: Font,
 }
 
+impl PartialEq for FontFaceData {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.family == other.family
+            && self.generic_family == other.generic_family
+            && self.weight == other.weight
+            && self.style == other.style
+            && self.postscript_name == other.postscript_name
+            && self.bytes == other.bytes
+    }
+}
+
 impl fmt::Debug for FontFaceData {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("FontFaceData")
@@ -69,6 +81,14 @@ impl fmt::Debug for FontFaceData {
 }
 
 impl FontFaceData {
+    pub fn with_descriptor(&self, family: String, weight: FontWeight, style: FontStyle) -> Self {
+        let mut cloned = self.clone();
+        cloned.family = family;
+        cloned.weight = weight;
+        cloned.style = style;
+        cloned
+    }
+
     pub fn skrifa_font(&self) -> &Font {
         &self.font
     }
@@ -231,6 +251,42 @@ impl FontCatalog {
         }
     }
 
+    /// Parses and validates a TrueType/OpenType font face from bytes.
+    pub fn parse_face_bytes(
+        bytes: Vec<u8>,
+        family: impl Into<String>,
+        generic_family: Option<String>,
+        weight: FontWeight,
+        style: FontStyle,
+        license: impl Into<String>,
+    ) -> Result<FontFaceData, String> {
+        build_face_data(
+            FontId(0),
+            bytes,
+            family.into(),
+            generic_family,
+            weight,
+            style,
+            license.into(),
+        )
+    }
+
+    /// Creates a new catalog extending `self` with validated custom font faces
+    /// (for example from `@font-face`), assigning deterministic sequential [`FontId`]s.
+    pub fn with_extra_faces(&self, extra: Vec<FontFaceData>) -> Self {
+        if extra.is_empty() {
+            return self.clone();
+        }
+        let mut next = (*self.faces).clone();
+        for mut face in extra {
+            face.id = FontId(next.len());
+            next.push(face);
+        }
+        Self {
+            faces: Arc::new(next),
+        }
+    }
+
     /// Creates a new catalog with an additional TrueType/OpenType font face.
     pub fn with_font_bytes(
         &self,
@@ -255,6 +311,15 @@ impl FontCatalog {
         Ok(Self {
             faces: Arc::new(next),
         })
+    }
+
+    /// Returns `true` when `requested` asks for italic/oblique styling but `font_id`
+    /// is an upright (`Normal`) face that requires synthetic oblique slanting.
+    pub fn needs_synthetic_oblique(&self, font_id: FontId, requested: FontStyle) -> bool {
+        matches!(requested, FontStyle::Italic | FontStyle::Oblique)
+            && self
+                .get(font_id)
+                .is_some_and(|face| face.style == FontStyle::Normal)
     }
 
     pub fn faces(&self) -> &[FontFaceData] {

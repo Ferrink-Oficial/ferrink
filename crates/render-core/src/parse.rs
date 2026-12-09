@@ -45,6 +45,7 @@ pub struct DomNode {
 pub struct ParsedDom {
     pub detected_encoding: InputEncoding,
     pub source_label: Option<String>,
+    pub base_uri: Option<String>,
     pub node_count: usize,
     pub max_depth: usize,
     pub root: DomNode,
@@ -52,7 +53,7 @@ pub struct ParsedDom {
 
 /// Decodes raw input bytes and parses them into a bounded [`ParsedDom`].
 pub fn parse_input(input: &RenderInput, limits: &RenderLimits) -> Result<ParsedDom, RenderError> {
-    let (bytes, explicit_encoding, source_label) = match input {
+    let (bytes, explicit_encoding, source_label, base_uri) = match input {
         RenderInput::HtmlBytes {
             bytes,
             encoding,
@@ -70,7 +71,7 @@ pub fn parse_input(input: &RenderInput, limits: &RenderLimits) -> Result<ParsedD
                     Vec::new(),
                 ));
             }
-            (bytes.clone(), *encoding, base_uri.clone())
+            (bytes.clone(), *encoding, base_uri.clone(), base_uri.clone())
         }
         RenderInput::HtmlFile { path, encoding } => {
             let file = File::open(path).map_err(|e| {
@@ -103,7 +104,8 @@ pub fn parse_input(input: &RenderInput, limits: &RenderLimits) -> Result<ParsedD
                     Vec::new(),
                 ));
             }
-            (buf, *encoding, Some(path.display().to_string()))
+            let label = path.display().to_string();
+            (buf, *encoding, Some(label.clone()), Some(label))
         }
     };
 
@@ -137,6 +139,7 @@ pub fn parse_input(input: &RenderInput, limits: &RenderLimits) -> Result<ParsedD
     Ok(ParsedDom {
         detected_encoding,
         source_label,
+        base_uri,
         node_count,
         max_depth,
         root,

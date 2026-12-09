@@ -1,13 +1,17 @@
 //! Stage 2: Normalization, HTML element/attribute classification, external-resource
 //! checks, and RTL/Bidi gate diagnostics.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use crate::assets::{AssetCache, DecodedImage, decode_image, resolve_asset_uri};
 use crate::diagnostics::{
     Diagnostic, DiagnosticKind, ErrorCode, PipelineStage, RenderError, SourceLocation,
 };
 use crate::options::{RenderLimits, ResourceError, ResourceResolver};
 use crate::parse::{DomNode, DomNodeKind, ParsedDom};
 
-/// Inline CSS extracted from a `<style>` element.
+/// Inline CSS extracted from a `<style>` or `<link rel="stylesheet">` element.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct StyleSheetBlock {
     pub css: String,
@@ -21,6 +25,8 @@ pub struct NormalizedElement {
     pub id: Option<String>,
     pub classes: Vec<String>,
     pub inline_style: Option<String>,
+    pub attrs: BTreeMap<String, String>,
+    pub image: Option<Arc<DecodedImage>>,
     pub line: usize,
     pub children: Vec<NormalizedNode>,
 }
@@ -41,24 +47,60 @@ pub struct NormalizedDocument {
     pub stylesheets: Vec<StyleSheetBlock>,
     pub body: Vec<NormalizedNode>,
     pub source_label: Option<String>,
+    pub base_uri: Option<String>,
 }
 
 const SUPPORTED_HTML_TAGS: &[&str] = &[
-    "html", "head", "meta", "title", "style", "body", "p", "div", "h1", "h2", "h3", "h4", "h5",
-    "h6", "span", "strong", "b", "em", "i", "code", "pre", "br", "section", "article", "main",
-    "header", "footer", "table", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "th", "td",
+    "html",
+    "head",
+    "meta",
+    "title",
+    "style",
+    "link",
+    "body",
+    "p",
+    "div",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "span",
+    "strong",
+    "b",
+    "em",
+    "i",
+    "code",
+    "pre",
+    "br",
+    "section",
+    "article",
+    "main",
+    "header",
+    "footer",
+    "figure",
+    "figcaption",
+    "img",
+    "table",
+    "colgroup",
+    "col",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "th",
+    "td",
 ];
 
 const KNOWN_UNIMPLEMENTED_HTML_TAGS: &[&str] = &[
     "caption",
-    "img",
     "picture",
     "source",
     "svg",
     "script",
     "noscript",
     "iframe",
-    "link",
     "form",
     "input",
     "button",
@@ -80,16 +122,33 @@ const KNOWN_UNIMPLEMENTED_HTML_TAGS: &[&str] = &[
     "embed",
     "hr",
     "blockquote",
-    "figure",
-    "figcaption",
 ];
 
+#[derive(Default)]
+struct NormalizeState {
+    total_css_bytes: usize,
+    image_count: usize,
+    total_decoded_image_bytes: usize,
+}
+
 /// Normalizes a [`ParsedDom`] into a [`NormalizedDocument`], enforcing CSS byte limits,
-/// controlled resource resolution, and HTML/Bidi diagnostics.
+/// controlled resource resolution, image decoding, and HTML/Bidi diagnostics.
 pub fn normalize_dom(
     parsed: &ParsedDom,
     limits: &RenderLimits,
     resolver: &dyn ResourceResolver,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<NormalizedDocument, RenderError> {
+    let cache = AssetCache::default();
+    normalize_dom_with_cache(parsed, limits, resolver, &cache, diagnostics)
+}
+
+/// Normalizes a [`ParsedDom`] using a shared content-addressed [`AssetCache`].
+pub fn normalize_dom_with_cache(
+    parsed: &ParsedDom,
+    limits: &RenderLimits,
+    resolver: &dyn ResourceResolver,
+    cache: &AssetCache,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<NormalizedDocument, RenderError> {
     let mut doc = NormalizedDocument {
@@ -98,15 +157,17 @@ pub fn normalize_dom(
         stylesheets: Vec::new(),
         body: Vec::new(),
         source_label: parsed.source_label.clone(),
+        base_uri: parsed.base_uri.clone(),
     };
-    let mut total_css_bytes = 0usize;
+    let mut state = NormalizeState::default();
 
     normalize_children(
         &parsed.root.children,
         false,
         limits,
         resolver,
-        &mut total_css_bytes,
+        cache,
+        &mut state,
         &mut doc,
         &mut Vec::new(),
         diagnostics,
@@ -121,7 +182,8 @@ fn normalize_children(
     in_body: bool,
     limits: &RenderLimits,
     resolver: &dyn ResourceResolver,
-    total_css_bytes: &mut usize,
+    cache: &AssetCache,
+    state: &mut NormalizeState,
     doc: &mut NormalizedDocument,
     out_nodes: &mut Vec<NormalizedNode>,
     diagnostics: &mut Vec<Diagnostic>,
@@ -153,7 +215,7 @@ fn normalize_children(
             }
             DomNodeKind::Element { tag, attrs } => {
                 let loc = make_location(node.line, 1, doc.source_label.as_deref());
-                check_attributes(tag, attrs, &loc, resolver, limits, diagnostics)?;
+                check_attributes(tag, attrs, &loc, diagnostics)?;
 
                 if tag == "html" {
                     for attr in attrs {
@@ -166,7 +228,8 @@ fn normalize_children(
                         in_body,
                         limits,
                         resolver,
-                        total_css_bytes,
+                        cache,
+                        state,
                         doc,
                         out_nodes,
                         diagnostics,
@@ -179,7 +242,8 @@ fn normalize_children(
                         false,
                         limits,
                         resolver,
-                        total_css_bytes,
+                        cache,
+                        state,
                         doc,
                         &mut Vec::new(),
                         diagnostics,
@@ -198,14 +262,14 @@ fn normalize_children(
                 }
                 if tag == "style" {
                     let css = collect_text(&node.children);
-                    *total_css_bytes += css.len();
-                    if *total_css_bytes > limits.max_css_bytes {
+                    state.total_css_bytes += css.len();
+                    if state.total_css_bytes > limits.max_css_bytes {
                         return Err(RenderError::new(
                             ErrorCode::LimitExceeded,
                             PipelineStage::Normalization,
                             format!(
-                                "total CSS size ({total_css_bytes} bytes) exceeds max_css_bytes ({})",
-                                limits.max_css_bytes
+                                "total CSS size ({} bytes) exceeds max_css_bytes ({})",
+                                state.total_css_bytes, limits.max_css_bytes
                             ),
                             diagnostics.clone(),
                         ));
@@ -216,6 +280,70 @@ fn normalize_children(
                     });
                     continue;
                 }
+                if tag == "link" {
+                    let href = attr_value(attrs, "href").map(str::trim);
+                    let rel = attr_value(attrs, "rel").map(str::trim).unwrap_or("");
+                    let is_stylesheet = rel
+                        .split_ascii_whitespace()
+                        .any(|tok| tok.eq_ignore_ascii_case("stylesheet"));
+                    if let Some(href_val) = href
+                        && !href_val.is_empty()
+                    {
+                        let resolved = resolve_asset_with_diagnostics(
+                            tag,
+                            "href",
+                            href_val,
+                            doc.base_uri.as_deref(),
+                            resolver,
+                            limits.max_css_bytes,
+                            &loc,
+                            diagnostics,
+                        )?;
+                        if let Some(asset) = resolved {
+                            if is_stylesheet {
+                                let css = String::from_utf8(asset.bytes).map_err(|_| {
+                                    RenderError::new(
+                                        ErrorCode::InvalidEncoding,
+                                        PipelineStage::Normalization,
+                                        format!("linked stylesheet {href_val} is not valid UTF-8"),
+                                        diagnostics.clone(),
+                                    )
+                                })?;
+                                state.total_css_bytes += css.len();
+                                if state.total_css_bytes > limits.max_css_bytes {
+                                    return Err(RenderError::new(
+                                        ErrorCode::LimitExceeded,
+                                        PipelineStage::Normalization,
+                                        format!(
+                                            "total CSS size ({} bytes) exceeds max_css_bytes ({})",
+                                            state.total_css_bytes, limits.max_css_bytes
+                                        ),
+                                        diagnostics.clone(),
+                                    ));
+                                }
+                                doc.stylesheets.push(StyleSheetBlock {
+                                    css,
+                                    start_line: node.line,
+                                });
+                            } else {
+                                diagnostics.push(
+                                    Diagnostic::new(
+                                        DiagnosticKind::Unsupported,
+                                        "unsupported-link-rel",
+                                        PipelineStage::Normalization,
+                                        "<link>",
+                                        format!(
+                                            "link rel=\"{rel}\" is outside supported stylesheet scope"
+                                        ),
+                                    )
+                                    .with_location(Some(loc))
+                                    .with_affects_layout(true),
+                                );
+                            }
+                        }
+                    }
+                    continue;
+                }
                 if tag == "body" {
                     let mut body_children = Vec::new();
                     normalize_children(
@@ -223,12 +351,13 @@ fn normalize_children(
                         true,
                         limits,
                         resolver,
-                        total_css_bytes,
+                        cache,
+                        state,
                         doc,
                         &mut body_children,
                         diagnostics,
                     )?;
-                    let elem = build_element(tag, attrs, node.line, body_children);
+                    let elem = build_element(tag, attrs, node.line, None, body_children);
                     doc.body.push(NormalizedNode::Element(elem));
                     continue;
                 }
@@ -237,7 +366,7 @@ fn normalize_children(
                     let (code, msg) = if KNOWN_UNIMPLEMENTED_HTML_TAGS.contains(&tag.as_str()) {
                         (
                             "unsupported-html-element",
-                            format!("HTML element <{tag}> is outside M1 scope"),
+                            format!("HTML element <{tag}> is outside supported scope"),
                         )
                     } else {
                         (
@@ -272,6 +401,30 @@ fn normalize_children(
                             tag,
                             attrs,
                             node.line,
+                            None,
+                            Vec::new(),
+                        )));
+                    }
+                    continue;
+                }
+
+                if tag == "img" {
+                    if in_body {
+                        let image = resolve_img_element(
+                            attrs,
+                            doc.base_uri.as_deref(),
+                            resolver,
+                            cache,
+                            limits,
+                            state,
+                            &loc,
+                            diagnostics,
+                        )?;
+                        out_nodes.push(NormalizedNode::Element(build_element(
+                            tag,
+                            attrs,
+                            node.line,
+                            image,
                             Vec::new(),
                         )));
                     }
@@ -284,7 +437,8 @@ fn normalize_children(
                     in_body,
                     limits,
                     resolver,
-                    total_css_bytes,
+                    cache,
+                    state,
                     doc,
                     &mut elem_children,
                     diagnostics,
@@ -294,6 +448,7 @@ fn normalize_children(
                         tag,
                         attrs,
                         node.line,
+                        None,
                         elem_children,
                     )));
                 }
@@ -303,19 +458,175 @@ fn normalize_children(
     Ok(())
 }
 
+fn attr_value<'a>(attrs: &'a [crate::parse::RawAttribute], name: &str) -> Option<&'a str> {
+    attrs
+        .iter()
+        .find(|a| a.name == name)
+        .map(|a| a.value.as_str())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_asset_with_diagnostics(
+    tag: &str,
+    attr_name: &str,
+    uri: &str,
+    base_uri: Option<&str>,
+    resolver: &dyn ResourceResolver,
+    max_bytes: usize,
+    loc: &SourceLocation,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<Option<crate::assets::ResolvedAsset>, RenderError> {
+    match resolve_asset_uri(uri, base_uri, resolver, max_bytes) {
+        Ok(asset) => Ok(Some(asset)),
+        Err(ResourceError::Denied(msg)) => {
+            diagnostics.push(
+                Diagnostic::new(
+                    DiagnosticKind::Error,
+                    "resource-denied",
+                    PipelineStage::Normalization,
+                    format!("<{tag} {attr_name}>"),
+                    msg,
+                )
+                .with_location(Some(loc.clone()))
+                .with_affects_layout(true),
+            );
+            Err(RenderError::new(
+                ErrorCode::ResourceDenied,
+                PipelineStage::Normalization,
+                format!("external resource denied on <{tag} {attr_name}=\"{uri}\">"),
+                diagnostics.clone(),
+            ))
+        }
+        Err(ResourceError::LimitExceeded(msg)) => Err(RenderError::new(
+            ErrorCode::LimitExceeded,
+            PipelineStage::Normalization,
+            msg,
+            diagnostics.clone(),
+        )),
+        Err(err) => {
+            diagnostics.push(
+                Diagnostic::new(
+                    DiagnosticKind::Unsupported,
+                    "external-resource-error",
+                    PipelineStage::Normalization,
+                    format!("<{tag} {attr_name}>"),
+                    err.to_string(),
+                )
+                .with_location(Some(loc.clone()))
+                .with_affects_layout(true),
+            );
+            Ok(None)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_img_element(
+    attrs: &[crate::parse::RawAttribute],
+    base_uri: Option<&str>,
+    resolver: &dyn ResourceResolver,
+    cache: &AssetCache,
+    limits: &RenderLimits,
+    state: &mut NormalizeState,
+    loc: &SourceLocation,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<Option<Arc<DecodedImage>>, RenderError> {
+    let Some(src) = attr_value(attrs, "src")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        diagnostics.push(
+            Diagnostic::new(
+                DiagnosticKind::Unsupported,
+                "missing-image-src",
+                PipelineStage::Normalization,
+                "<img>",
+                "<img> element requires a non-empty src attribute",
+            )
+            .with_location(Some(loc.clone()))
+            .with_affects_layout(true),
+        );
+        return Ok(None);
+    };
+
+    state.image_count += 1;
+    if state.image_count > limits.max_images {
+        return Err(RenderError::new(
+            ErrorCode::LimitExceeded,
+            PipelineStage::Normalization,
+            format!(
+                "image count ({}) exceeds max_images ({})",
+                state.image_count, limits.max_images
+            ),
+            diagnostics.clone(),
+        ));
+    }
+
+    let Some(asset) = resolve_asset_with_diagnostics(
+        "img",
+        "src",
+        src,
+        base_uri,
+        resolver,
+        limits.max_resource_bytes,
+        loc,
+        diagnostics,
+    )?
+    else {
+        return Ok(None);
+    };
+
+    if let Some(cached) = cache.get_image(asset.content_hash) {
+        let pixels = (cached.width_px as usize).saturating_mul(cached.height_px as usize);
+        if pixels > limits.max_image_pixels {
+            return Err(RenderError::new(
+                ErrorCode::LimitExceeded,
+                PipelineStage::Normalization,
+                format!(
+                    "image pixel count ({pixels}) exceeds max_image_pixels ({})",
+                    limits.max_image_pixels
+                ),
+                diagnostics.clone(),
+            ));
+        }
+        let needed = cached.decoded_byte_size();
+        if state.total_decoded_image_bytes.saturating_add(needed) > limits.max_decoded_image_bytes {
+            return Err(RenderError::new(
+                ErrorCode::LimitExceeded,
+                PipelineStage::Normalization,
+                format!(
+                    "decoded image memory ({}) exceeds max_decoded_image_bytes ({})",
+                    state.total_decoded_image_bytes.saturating_add(needed),
+                    limits.max_decoded_image_bytes
+                ),
+                diagnostics.clone(),
+            ));
+        }
+        state.total_decoded_image_bytes = state.total_decoded_image_bytes.saturating_add(needed);
+        return Ok(Some(cached));
+    }
+
+    let decoded = Arc::new(decode_image(
+        &asset.bytes,
+        limits,
+        &mut state.total_decoded_image_bytes,
+    )?);
+    cache.insert_image(decoded.clone());
+    Ok(Some(decoded))
+}
+
 fn check_attributes(
     tag: &str,
     attrs: &[crate::parse::RawAttribute],
     loc: &SourceLocation,
-    resolver: &dyn ResourceResolver,
-    limits: &RenderLimits,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<(), RenderError> {
     for attr in attrs {
         match attr.name.as_str() {
             "id" | "class" | "style" | "lang" => {}
-            "charset" if tag == "meta" => {}
-            "http-equiv" | "content" | "name" if tag == "meta" => {}
+            "charset" | "http-equiv" | "content" | "name" if tag == "meta" => {}
+            "rel" | "href" | "type" if tag == "link" => {}
+            "src" | "alt" | "width" | "height" if tag == "img" => {}
             "colspan" | "rowspan" if matches!(tag, "th" | "td") => {
                 if attr.value.trim() != "1" {
                     diagnostics.push(
@@ -349,69 +660,6 @@ fn check_attributes(
                     );
                 }
             }
-            "src" | "href" => {
-                let uri = attr.value.trim();
-                match resolver.resolve(uri, limits.max_resource_bytes) {
-                    Ok(_) => {
-                        diagnostics.push(
-                            Diagnostic::new(
-                                DiagnosticKind::Unsupported,
-                                "external-resource-tag-unsupported",
-                                PipelineStage::Normalization,
-                                format!("<{tag} {}>", attr.name),
-                                format!(
-                                    "external resource reference on <{tag}> is outside M1 scope"
-                                ),
-                            )
-                            .with_location(Some(loc.clone()))
-                            .with_affects_layout(true),
-                        );
-                    }
-                    Err(ResourceError::Denied(msg)) => {
-                        diagnostics.push(
-                            Diagnostic::new(
-                                DiagnosticKind::Error,
-                                "resource-denied",
-                                PipelineStage::Normalization,
-                                format!("<{tag} {}>", attr.name),
-                                msg,
-                            )
-                            .with_location(Some(loc.clone()))
-                            .with_affects_layout(true),
-                        );
-                        return Err(RenderError::new(
-                            ErrorCode::ResourceDenied,
-                            PipelineStage::Normalization,
-                            format!(
-                                "external resource denied on <{tag} {}=\"{uri}\">",
-                                attr.name
-                            ),
-                            diagnostics.clone(),
-                        ));
-                    }
-                    Err(ResourceError::LimitExceeded(msg)) => {
-                        return Err(RenderError::new(
-                            ErrorCode::LimitExceeded,
-                            PipelineStage::Normalization,
-                            msg,
-                            diagnostics.clone(),
-                        ));
-                    }
-                    Err(err) => {
-                        diagnostics.push(
-                            Diagnostic::new(
-                                DiagnosticKind::Unsupported,
-                                "external-resource-error",
-                                PipelineStage::Normalization,
-                                format!("<{tag} {}>", attr.name),
-                                err.to_string(),
-                            )
-                            .with_location(Some(loc.clone()))
-                            .with_affects_layout(true),
-                        );
-                    }
-                }
-            }
             other => {
                 diagnostics.push(
                     Diagnostic::new(
@@ -419,7 +667,7 @@ fn check_attributes(
                         "unsupported-html-attribute",
                         PipelineStage::Normalization,
                         format!("<{tag} {other}>"),
-                        format!("attribute {other} on <{tag}> is not supported in M1"),
+                        format!("attribute {other} on <{tag}> is not supported"),
                     )
                     .with_location(Some(loc.clone()))
                     .with_affects_layout(true),
@@ -434,12 +682,15 @@ fn build_element(
     tag: &str,
     attrs: &[crate::parse::RawAttribute],
     line: usize,
+    image: Option<Arc<DecodedImage>>,
     children: Vec<NormalizedNode>,
 ) -> NormalizedElement {
     let mut id = None;
     let mut classes = Vec::new();
     let mut inline_style = None;
+    let mut attr_map = BTreeMap::new();
     for attr in attrs {
+        attr_map.insert(attr.name.clone(), attr.value.clone());
         match attr.name.as_str() {
             "id" => {
                 let v = attr.value.trim();
@@ -461,6 +712,8 @@ fn build_element(
         id,
         classes,
         inline_style,
+        attrs: attr_map,
+        image,
         line,
         children,
     }

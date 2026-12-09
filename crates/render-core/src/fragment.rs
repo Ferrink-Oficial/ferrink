@@ -1,5 +1,8 @@
 //! Stage 5: Pagination, box/table geometry placement, vertical fragmentation, and `@page` margin counters.
 
+use std::sync::Arc;
+
+use crate::assets::DecodedImage;
 use crate::diagnostics::{CompatibilityMode, Diagnostic, ErrorCode, PipelineStage, RenderError};
 use crate::fonts::FontCatalog;
 use crate::layout::{
@@ -42,6 +45,16 @@ pub struct PositionedLine {
     pub line: LayoutLine,
 }
 
+/// A positioned raster image fragment on a page (coordinates relative to page top-left).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PositionedImage {
+    pub x_pt: f32,
+    pub y_top_pt: f32,
+    pub width_pt: f32,
+    pub height_pt: f32,
+    pub image: Arc<DecodedImage>,
+}
+
 /// A single page fragment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageFragment {
@@ -51,6 +64,7 @@ pub struct PageFragment {
     pub fills: Vec<PositionedRect>,
     pub strokes: Vec<PositionedStroke>,
     pub lines: Vec<PositionedLine>,
+    pub images: Vec<PositionedImage>,
 }
 
 /// Stage 5 intermediate representation snapshot.
@@ -110,6 +124,7 @@ pub fn paginate_document(
         fills: Vec::new(),
         strokes: Vec::new(),
         lines: Vec::new(),
+        images: Vec::new(),
     }];
 
     let mut cur_y = content_top;
@@ -309,12 +324,7 @@ fn paginate_block(
             if prefix > 0.0 || *y + line.line_height_pt > bottom + 1e-4 {
                 break;
             }
-            page.lines.push(PositionedLine {
-                x_pt: text_x,
-                y_top_pt: *y,
-                available_width_pt: block.available_width_pt,
-                line: line.clone(),
-            });
+            emit_line_to_page(page, text_x, *y, block.available_width_pt, line);
             *y += line.line_height_pt;
             next += 1;
         }
@@ -366,7 +376,61 @@ fn paginate_block(
 }
 
 fn page_has_content(page: &PageFragment) -> bool {
-    !page.lines.is_empty() || !page.fills.is_empty() || !page.strokes.is_empty()
+    !page.lines.is_empty()
+        || !page.fills.is_empty()
+        || !page.strokes.is_empty()
+        || !page.images.is_empty()
+}
+
+fn emit_line_to_page(
+    page: &mut PageFragment,
+    x_pt: f32,
+    y_top_pt: f32,
+    available_width_pt: f32,
+    line: &LayoutLine,
+) {
+    let align_offset = match line.text_align {
+        TextAlign::Left => 0.0,
+        TextAlign::Center => ((available_width_pt - line.width_pt) * 0.5).max(0.0),
+        TextAlign::Right => (available_width_pt - line.width_pt).max(0.0),
+    };
+    for img in &line.images {
+        let border_x = x_pt + align_offset + img.border_box_x_offset_pt;
+        let border_y = y_top_pt + img.border_box_y_offset_pt;
+        if let Some(bg) = img.background_color
+            && img.border_box_width_pt > 0.0
+            && img.border_box_height_pt > 0.0
+        {
+            page.fills.push(PositionedRect {
+                x_pt: border_x,
+                y_top_pt: border_y,
+                width_pt: img.border_box_width_pt,
+                height_pt: img.border_box_height_pt,
+                color: bg,
+            });
+        }
+        emit_box_border_strokes(
+            &mut page.strokes,
+            border_x,
+            border_y,
+            img.border_box_width_pt,
+            img.border_box_height_pt,
+            img.borders,
+        );
+        page.images.push(PositionedImage {
+            x_pt: x_pt + align_offset + img.x_offset_pt,
+            y_top_pt: y_top_pt + img.y_offset_pt,
+            width_pt: img.width_pt,
+            height_pt: img.height_pt,
+            image: img.image.clone(),
+        });
+    }
+    page.lines.push(PositionedLine {
+        x_pt,
+        y_top_pt,
+        available_width_pt,
+        line: line.clone(),
+    });
 }
 
 fn push_new_page(
@@ -390,6 +454,7 @@ fn push_new_page(
         fills: Vec::new(),
         strokes: Vec::new(),
         lines: Vec::new(),
+        images: Vec::new(),
     });
     Ok(())
 }
@@ -738,12 +803,13 @@ fn emit_cell_line(
     y: f32,
     page: &mut PageFragment,
 ) {
-    page.lines.push(PositionedLine {
-        x_pt: x + cell.border_left_pt + cell.padding_left_pt,
-        y_top_pt: y,
-        available_width_pt: cell.content_width_pt,
-        line: line.clone(),
-    });
+    emit_line_to_page(
+        page,
+        x + cell.border_left_pt + cell.padding_left_pt,
+        y,
+        cell.content_width_pt,
+        line,
+    );
 }
 
 fn shared_edge(previous: Option<usize>, current: usize) -> usize {
