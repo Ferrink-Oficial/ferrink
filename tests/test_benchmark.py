@@ -32,6 +32,8 @@ class BenchmarkTests(unittest.TestCase):
         self.assertAlmostEqual(rate_cost(5, 1, .5, .000024, .0000025), .00505)
 
     def test_seeded_arrivals_and_invalid_rates(self):
+        self.assertEqual(arrival_schedule(4, 2, 3, "burst"), [0, 0, 0, 0])
+        self.assertEqual(arrival_schedule(3, 2, 3, "ramp"), [0, 1, 2 ** .5])
         self.assertEqual(arrival_schedule(1, 2, 3), [0])
         self.assertEqual(arrival_schedule(5, 2, 3), arrival_schedule(5, 2, 3))
         self.assertNotEqual(arrival_schedule(5, 2, 3), arrival_schedule(5, 2, 4))

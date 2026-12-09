@@ -74,6 +74,15 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(by_key["excluded", "ref2"]["status"], "compared")
         self.assertEqual(by_key["unknown", "ref1"]["status"], "inconclusive")
 
+    def test_failed_attempts_cannot_satisfy_latency_threshold(self):
+        pairs = [{"candidate": run(1, valid=9), "reference": run(10)} for _ in range(3)]
+        result = paired_comparison(pairs, seed=31, resamples=100, confidence=.95)
+        self.assertTrue(result["conclusive"])
+        self.assertFalse(result["latency_gate_eligible"])
+        self.assertFalse(result["thresholds_met"])
+        pairs[0]["candidate"]["audited"] = 9
+        self.assertFalse(paired_comparison(pairs, seed=31, resamples=100, confidence=.95)["conclusive"])
+
     def test_rejects_incomplete_cost_and_nonfinite_values(self):
         sample = run(1)
         del sample["costs"]["idle"]

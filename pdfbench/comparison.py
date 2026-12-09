@@ -40,6 +40,16 @@ def run_cost(run):
     return total, 1000 * total / valid if valid else None
 
 
+def _validate_settings(seed, resamples, confidence):
+    if not isinstance(seed, int) or isinstance(seed, bool):
+        raise ValueError("seed must be an integer")
+    if not isinstance(resamples, int) or isinstance(resamples, bool) or resamples < 2:
+        raise ValueError("resamples must be an integer of at least two")
+    _number(confidence, "confidence", positive=True)
+    if confidence >= 1:
+        raise ValueError("confidence must be less than one")
+
+
 def paired_comparison(pairs, *, seed, resamples, confidence):
     """Bootstrap paired repetitions; return percentile intervals for ratios.
 
@@ -51,16 +61,11 @@ def paired_comparison(pairs, *, seed, resamples, confidence):
     A zero-valid repetition makes the comparison inconclusive rather than being
     removed; this prevents selection of successful repetitions.
     """
-    if not isinstance(seed, int) or isinstance(seed, bool):
-        raise ValueError("seed must be an integer")
-    if not isinstance(resamples, int) or isinstance(resamples, bool) or resamples < 1:
-        raise ValueError("resamples must be a positive integer")
-    _number(confidence, "confidence", positive=True)
-    if confidence >= 1:
-        raise ValueError("confidence must be less than one")
+    _validate_settings(seed, resamples, confidence)
     if len(pairs) < 2:
         raise ValueError("at least two paired repetitions are required")
     values = []
+    has_failures = False
     for pair in pairs:
         item = []
         for name in ("candidate", "reference"):
@@ -68,6 +73,7 @@ def paired_comparison(pairs, *, seed, resamples, confidence):
             total, _ = run_cost(run)
             if run["audited"] != run["attempts"]:
                 return {"conclusive": False, "reason": "incomplete attempt audit"}
+            has_failures |= run["valid"] < run["attempts"]
             latency = run.get("p95_ms")
             if run["valid"]:
                 latency = _number(latency, "p95_ms", positive=True)
@@ -75,8 +81,8 @@ def paired_comparison(pairs, *, seed, resamples, confidence):
         values.append(item)
     if any(side[1] == 0 for pair in values for side in pair):
         return {"conclusive": False, "reason": "zero valid PDFs in a repetition"}
-    if any(pair[1][0] == 0 for pair in values):
-        raise ValueError("reference cost must be positive in every repetition")
+    if any(side[0] == 0 for pair in values for side in pair):
+        raise ValueError("total cost must be positive for both engines in every repetition")
 
     def ratios(sample):
         candidate_cost = sum(pair[0][0] for pair in sample) / sum(pair[0][1] for pair in sample)
@@ -97,14 +103,16 @@ def paired_comparison(pairs, *, seed, resamples, confidence):
         return [rank(tail), rank(1 - tail)]
 
     cost, latency = ratios(values)
+    cost_interval, p95_interval = interval(0), interval(1)
     return {
         "conclusive": True,
         "method": "paired percentile bootstrap; ratio of pooled cost per valid PDF; ratio of mean run p95",
         "seed": seed, "resamples": resamples, "confidence": confidence,
         "repetitions": len(values),
-        "cost_ratio": cost, "cost_ratio_interval": interval(0),
-        "p95_ratio": latency, "p95_ratio_interval": interval(1),
-        "thresholds_met": interval(0)[1] <= 0.8 and interval(1)[1] <= 1.0,
+        "cost_ratio": cost, "cost_ratio_interval": cost_interval,
+        "p95_ratio": latency, "p95_ratio_interval": p95_interval,
+        "thresholds_met": not has_failures and cost_interval[1] <= 0.8 and p95_interval[1] <= 1.0,
+        "latency_gate_eligible": not has_failures,
         "note": "Statistical thresholds alone do not establish milestone approval.",
     }
 
@@ -119,6 +127,13 @@ def comparison_report(records, *, candidate, references, coverage, seed, resampl
     caller must provide coverage for every engine and a complete ledger; this
     function does not independently verify either or approve a milestone.
     """
+    _validate_settings(seed, resamples, confidence)
+    if not isinstance(records, list) or not isinstance(coverage, dict):
+        raise ValueError("records must be an array and coverage must be an object")
+    if any(not isinstance(flags, dict) for flags in coverage.values()):
+        raise ValueError("each coverage entry must map engine names to compatibility")
+    if not records:
+        raise ValueError("comparison ledger has no records")
     if not references or candidate in references or len(set(references)) != len(references):
         raise ValueError("references must be distinct and exclude the candidate")
     engines = [candidate, *references]
@@ -172,4 +187,5 @@ def comparison_report(records, *, candidate, references, coverage, seed, resampl
                 if "status" not in entry:
                     entry["status"] = "inconclusive"
             result.append(entry)
-    return {"comparisons": result, "note": "Coverage and cost inputs are caller supplied; no milestone approval is implied."}
+    missing_cases = sorted(set(coverage) - {case for case, _ in scenarios})
+    return {"comparisons": result, "missing_cases": missing_cases, "note": "Coverage and cost inputs are caller supplied; no milestone approval is implied."}

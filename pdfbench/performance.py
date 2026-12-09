@@ -250,7 +250,7 @@ def machine():
 
 
 def arrival_schedule(count, rate, seed, pattern="poisson"):
-    """Return reproducible Poisson arrival offsets in seconds, starting at zero."""
+    """Return seeded Poisson, burst, or ramp offsets in seconds, starting at zero."""
     if count < 1 or not math.isfinite(rate) or rate <= 0:
         raise ValueError("count and arrival rate must be positive and finite")
     if pattern == "burst":
@@ -312,7 +312,7 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
 
 
 def open_trial(engine, paths, concurrency, options):
-    """Run a finite Poisson-arrival workload; ``jobs`` is the total arrival count.
+    """Run a finite open workload; ``jobs`` is the total arrival count.
 
     ``arrival_rate`` is arrivals/second and ``seed`` fixes the schedule. A phase
     timeout aborts the batch; this does not impose per-job render deadlines.
@@ -386,12 +386,23 @@ def open_trial(engine, paths, concurrency, options):
             else:
                 raise RuntimeError(f"Unexpected worker event: {kind} from {index}")
         if timed_out:
+            while True:
+                try:
+                    kind, _, payload = events.get_nowait()
+                except Empty:
+                    break
+                if kind == "job":
+                    jobs.append(payload)
+            jobs = [job for job in jobs if job["end_s"] <= options["timeout"]]
             reported = {int(job["job_id"]) for job in jobs}
             for job_id, arrival in enumerate(schedule):
                 if job_id not in reported:
                     jobs.append({"job_id": str(job_id), "attempt": 1 if job_id < next_job else 0,
                         "phase": "measured", "source": str(paths[job_id % len(paths)]),
-                        "artifact": None, "error": "phase timeout" if job_id < next_job else "not arrived before phase timeout",
+                        "artifact": None,
+                        "error": ("phase timeout" if job_id < next_job else
+                                  "dispatch missed deadline" if arrival <= options["timeout"] else
+                                  "not arrived before phase timeout"),
                         "arrival_s": arrival, "start_s": None, "end_s": None,
                         "queue_ms": None, "service_ms": None, "pdf_bytes": 0})
         elapsed = options["timeout"] if timed_out else max(job["end_s"] for job in jobs)
@@ -411,11 +422,14 @@ def open_trial(engine, paths, concurrency, options):
         cgroup = {}
         for name in ("memory.current", "memory.peak", "memory.max"):
             path = Path("/sys/fs/cgroup") / name
-            if path.exists():
+            try:
                 cgroup[name] = path.read_text().strip()
+            except OSError:
+                continue
         return {"timed_out": timed_out, "cgroup_memory": cgroup, "pdfs": len(successful),
             "scheduled": len(jobs), "attempts": sum(job["attempt"] for job in jobs),
-            "not_arrived": sum(job["attempt"] == 0 for job in jobs),
+            "not_arrived": sum(job["arrival_s"] > elapsed for job in jobs),
+            "dispatch_missed": sum(job["error"] == "dispatch missed deadline" for job in jobs),
             "render_failures": sum(job["attempt"] and job["error"] is not None for job in jobs), "jobs": jobs,
             "elapsed_s": elapsed, "pdf_per_s": throughput, "cpu_s": cpu - baseline_cpu,
             "cpu_ms_pdf": 1000 * (cpu - baseline_cpu) / len(successful) if successful else None,

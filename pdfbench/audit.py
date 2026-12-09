@@ -36,7 +36,8 @@ def audit_result(result, fixtures):
     for job in result["jobs"]:
         job.pop("pdf_size_breakdown", None)
         if job.get("attempt", 1) == 0:
-            job["audit_status"] = "not_arrived"
+            job.pop("audit_errors", None)
+            job["audit_status"] = "not_attempted"
             continue
         audited += 1
         errors = []
