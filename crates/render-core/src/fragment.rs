@@ -309,6 +309,7 @@ pub fn paginate_document(
             cur_y += gap;
         }
         let x_left = layout.content_left_pt + block.margin_left_pt;
+        let nav_snap = begin_nav_block(&mut nav, &pages);
         nav.record_block(block, pages.len() - 1, cur_y);
 
         if let Some(table) = &block.table {
@@ -351,9 +352,11 @@ pub fn paginate_document(
                 diagnostics,
                 &mut pages,
                 &mut cur_y,
+                &mut glyphs_remaining,
                 &mut nav,
             )?;
         }
+        finish_nav_block(&mut nav, &pages, nav_snap, content_top);
     }
 
     render_page_margin_boxes(
@@ -535,6 +538,7 @@ fn paginate_block(
     diagnostics: &[Diagnostic],
     pages: &mut Vec<PageFragment>,
     y: &mut f32,
+    glyphs_remaining: &mut usize,
     nav: &mut NavRecorder,
 ) -> Result<(), RenderError> {
     if !block.children.is_empty() {
@@ -548,6 +552,7 @@ fn paginate_block(
             diagnostics,
             pages,
             y,
+            glyphs_remaining,
             nav,
         );
     }
@@ -796,6 +801,59 @@ fn flush_container_slice_chrome(
     );
 }
 
+struct NavBlockSnapshot {
+    start_page: usize,
+    counts: (usize, usize, usize, usize, usize, usize),
+    dest_len: usize,
+    bm_len: usize,
+}
+
+fn page_content_counts(page: &PageFragment) -> (usize, usize, usize, usize, usize, usize) {
+    (
+        page.lines.len(),
+        page.fills.len(),
+        page.strokes.len(),
+        page.rounded_borders.len(),
+        page.images.len(),
+        page.svgs.len(),
+    )
+}
+
+fn begin_nav_block(nav: &mut NavRecorder, pages: &[PageFragment]) -> NavBlockSnapshot {
+    let start_page = pages.len() - 1;
+    NavBlockSnapshot {
+        start_page,
+        counts: page_content_counts(&pages[start_page]),
+        dest_len: nav.destinations.len(),
+        bm_len: nav.bookmarks.len(),
+    }
+}
+
+fn finish_nav_block(
+    nav: &mut NavRecorder,
+    pages: &[PageFragment],
+    snap: NavBlockSnapshot,
+    top: f32,
+) {
+    if pages.len() - 1 > snap.start_page
+        && page_content_counts(&pages[snap.start_page]) == snap.counts
+    {
+        let target_page = snap.start_page + 1;
+        for d in &mut nav.destinations[snap.dest_len..] {
+            if d.page_index == snap.start_page {
+                d.page_index = target_page;
+                d.y_top_pt = top;
+            }
+        }
+        for b in &mut nav.bookmarks[snap.bm_len..] {
+            if b.page_index == snap.start_page {
+                b.page_index = target_page;
+                b.y_top_pt = top;
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paginate_container_block(
     block: &LayoutBlock,
@@ -807,6 +865,7 @@ fn paginate_container_block(
     diagnostics: &[Diagnostic],
     pages: &mut Vec<PageFragment>,
     y: &mut f32,
+    glyphs_remaining: &mut usize,
     nav: &mut NavRecorder,
 ) -> Result<(), RenderError> {
     let start_page_idx = pages.len() - 1;
@@ -892,8 +951,8 @@ fn paginate_container_block(
             *y += gap;
         }
 
-        let mut glyphs_remaining = usize::MAX;
         let child_x = child_x_base + child.margin_left_pt;
+        let child_nav_snap = begin_nav_block(nav, pages);
         nav.record_block(child, pages.len() - 1, *y);
         if let Some(table) = &child.table {
             paginate_table(
@@ -906,7 +965,7 @@ fn paginate_container_block(
                 diagnostics,
                 pages,
                 y,
-                &mut glyphs_remaining,
+                glyphs_remaining,
                 nav,
             )?;
         } else if let Some(cols) = &child.columns {
@@ -935,9 +994,11 @@ fn paginate_container_block(
                 diagnostics,
                 pages,
                 y,
+                glyphs_remaining,
                 nav,
             )?;
         }
+        finish_nav_block(nav, pages, child_nav_snap, top);
 
         if pages.len() - 1 > slice_page {
             flush_container_slice_chrome(

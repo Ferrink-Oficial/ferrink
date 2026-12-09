@@ -669,14 +669,26 @@ fn decode_jpeg(
     })?;
     let width_px = u32::from(info.width);
     let height_px = u32::from(info.height);
-    let channels = match info.pixel_format {
-        jpeg_decoder::PixelFormat::L8 => 1,
-        jpeg_decoder::PixelFormat::RGB24 => 3,
-        jpeg_decoder::PixelFormat::CMYK32 => 3,
-        jpeg_decoder::PixelFormat::L16 => 1,
+    let (raw_channels, out_channels) = match info.pixel_format {
+        jpeg_decoder::PixelFormat::L8 => (1, 1),
+        jpeg_decoder::PixelFormat::RGB24 => (3, 3),
+        jpeg_decoder::PixelFormat::CMYK32 => (4, 3),
+        jpeg_decoder::PixelFormat::L16 => (2, 1),
     };
-    let decoded_bytes =
-        validate_dimensions(width_px, height_px, channels, limits, *total_decoded_bytes)?;
+    let _ = validate_dimensions(
+        width_px,
+        height_px,
+        raw_channels,
+        limits,
+        *total_decoded_bytes,
+    )?;
+    let decoded_bytes = validate_dimensions(
+        width_px,
+        height_px,
+        out_channels,
+        limits,
+        *total_decoded_bytes,
+    )?;
 
     let decoded = decoder.decode().map_err(|e| {
         RenderError::new(

@@ -238,6 +238,32 @@ fn synthetic_oblique_italic_applies_skew_matrix_when_italic_face_absent() {
     );
 }
 
+#[test]
+fn container_table_respects_glyph_limit_and_uri_uses_byte_string() {
+    // 1. Table inside a bordered container must still count repeated headers against max_glyphs.
+    let rows: String = (0..30)
+        .map(|i| format!("<tr><td>Row {i}</td></tr>"))
+        .collect();
+    let html_table = format!(
+        r#"<!doctype html><html><head><style>
+        @page {{ size: 220pt 150pt; margin: 12pt; }}
+        .box {{ border: 1pt solid #000; padding: 4pt; }}
+        thead {{ display: table-header-group; }}
+    </style></head><body><div class="box"><table><thead><tr><th>HEADERCELL</th></tr></thead><tbody>{rows}</tbody></table></div></body></html>"#
+    );
+    let mut opts = RenderOptions::default();
+    opts.limits.max_glyphs = 175;
+    let err = render_with(&html_table, opts).expect_err("expected glyph budget overflow");
+    assert_eq!(err.code, ErrorCode::LimitExceeded);
+
+    // 2. Non-ASCII URI action must be emitted as a PDF byte string (not UTF-16BE <FEFF...>).
+    let html_uri = r#"<!doctype html><html><body><p><a href="https://example.org/café">Café</a></p></body></html>"#;
+    let out = render_with(html_uri, RenderOptions::default()).unwrap();
+    let pdf_str = String::from_utf8_lossy(out.pdf.as_bytes());
+    assert!(pdf_str.contains("/URI (https://example.org/caf"));
+    assert!(!pdf_str.contains("/URI <FEFF"));
+}
+
 fn encode_base64(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);

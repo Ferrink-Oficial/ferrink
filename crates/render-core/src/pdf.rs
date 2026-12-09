@@ -258,7 +258,7 @@ pub fn serialize_pdf(
                 LinkTarget::Uri(uri) => {
                     format!(
                         "/A << /Type /Action /S /URI /URI {} >>",
-                        format_pdf_text_string(uri)
+                        format_pdf_byte_string(uri)
                     )
                 }
                 LinkTarget::Internal(id) => {
@@ -1112,6 +1112,25 @@ fn encode_utf16be_hex(text: &str) -> String {
         let _ = write!(hex, "{unit:04X}");
     }
     hex
+}
+
+fn format_pdf_byte_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('(');
+    for b in text.bytes() {
+        match b {
+            b'(' | b')' | b'\\' => {
+                out.push('\\');
+                out.push(b as char);
+            }
+            0x20..=0x7E => out.push(b as char),
+            other => {
+                let _ = write!(out, "\\{other:03o}");
+            }
+        }
+    }
+    out.push(')');
+    out
 }
 
 fn format_pdf_text_string(text: &str) -> String {
