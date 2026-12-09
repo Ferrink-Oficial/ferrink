@@ -77,6 +77,8 @@ def parse(argv=None):
     run.add_argument("--arrival-rate", type=nonnegative,
                      help="Enable open load and set the Poisson rate or ramp acceleration")
     run.add_argument("--arrival-pattern", choices=("poisson", "burst", "ramp"), default="poisson")
+    run.add_argument("--temperature", choices=("warm", "cold"), default="warm",
+                     help="Start measuring before process startup in cold mode")
     run.add_argument("--warmup", type=int, choices=range(0, 11), default=2)
     run.add_argument("--repeat", type=positive, default=3)
     run.add_argument("--sample-ms", type=positive, default=50)
@@ -87,6 +89,12 @@ def parse(argv=None):
     run.add_argument("--memory-rate", type=nonnegative, default=.0000025, help="USD per allocated GiB-second")
     run.add_argument("--vcpus", type=nonnegative, help="Allocated vCPU for modeled cost")
     run.add_argument("--memory-gib", type=nonnegative, default=1, help="Allocated GiB for modeled cost")
+
+    ledger = commands.add_parser("ledger", help="Join frozen run results with batch charges and fidelity coverage")
+    ledger.add_argument("results", type=Path)
+    ledger.add_argument("costs", type=Path)
+    ledger.add_argument("coverage", type=Path)
+    ledger.add_argument("--output", type=Path, required=True)
 
     compare = commands.add_parser("compare", help="Compare paired audited runs with an explicit cost ledger")
     compare.add_argument("ledger", type=Path, help="JSON with records and coverage")
@@ -374,6 +382,17 @@ def main():
             generate(args.output, extended=args.extended)
             print(f"Corpus: {args.output.resolve()}")
             return 0
+        if args.command == "ledger":
+            from .ledger import build_ledger
+
+            inputs = [json.loads(path.read_text(encoding="utf-8"))
+                      for path in (args.results, args.costs, args.coverage)]
+            report = build_ledger(*inputs)
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            with args.output.open("x", encoding="utf-8") as handle:
+                json.dump(report, handle, indent=2, allow_nan=False)
+                handle.write("\n")
+            return 0
         if args.command == "compare":
             ledger = json.loads(args.ledger.read_text(encoding="utf-8"))
             report = comparison_report(
@@ -381,6 +400,8 @@ def main():
                 coverage=ledger["coverage"], seed=args.seed, resamples=args.resamples,
                 confidence=args.confidence,
             )
+            if "plan_sha256" in ledger:
+                report["plan_sha256"] = ledger["plan_sha256"]
             output = output_dir(args)
             (output / "comparison.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n",
                                                    encoding="utf-8")

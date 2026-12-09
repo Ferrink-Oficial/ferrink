@@ -25,14 +25,16 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
         documents = [(path, read_html(path)) for path in paths]
         with ExitStack() as stack:
             render = stack.enter_context(renderer(engine, candidate, chromium))
-            began = time.perf_counter()
-            check_pdf(render(*documents[0]))
-            first_end = time.perf_counter()
-            for offset in range(options["warmup"]):
-                check_pdf(render(*documents[(offset + 1) % len(documents)]))
-            events.put(("ready", index, (first_end, first_end - began)))
-            start.wait()
-            began = time.perf_counter()
+            ready_at = time.perf_counter()
+            if options.get("temperature", "warm") != "cold":
+                began = time.perf_counter()
+                check_pdf(render(*documents[0]))
+                first_end = time.perf_counter()
+                for offset in range(options["warmup"]):
+                    check_pdf(render(*documents[(offset + 1) % len(documents)]))
+                events.put(("ready", index, (first_end, first_end - began)))
+                start.wait()
+            began = options.get("cold_origin", time.perf_counter())
             durations = []
             sizes = []
             jobs = []
@@ -66,7 +68,7 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
                 finished = time.perf_counter()
                 if len(jobs) >= options["jobs"] and finished - began >= options["seconds"]:
                     break
-            events.put(("done", index, (finished, durations, sizes, jobs)))
+            events.put(("done", index, (finished, durations, sizes, jobs, ready_at)))
             release.wait()
     except Exception:
         events.put(("error", index, traceback.format_exc()))
@@ -158,6 +160,10 @@ def trial(engine, paths, concurrency, options):
     sampler = threading.Thread(target=sample_memory)
     completed = False
     try:
+        cold = options.get("temperature", "warm") == "cold"
+        if cold:
+            options = {**options, "cold_origin": time.perf_counter()}
+            sampler.start()
         for index in range(concurrency):
             # Rotate the assignment for mixed workloads.
             offset = index % len(paths)
@@ -169,19 +175,32 @@ def trial(engine, paths, concurrency, options):
             launches[index] = time.perf_counter()
             process.start()
             workers.append(process)
-        warm = collect(events, workers, "ready", concurrency, options["timeout"])
-        baseline_cpu, warm_pss, warm_rss = snapshot(workers)
-        sampler.start()
-        began = time.perf_counter()
-        start.set()
-        results = collect(events, workers, "done", concurrency, options["timeout"])
+        if cold:
+            baseline_cpu, warm_pss, warm_rss = 0, None, None
+            began = options["cold_origin"]
+            remaining = options["timeout"] - (time.perf_counter() - began)
+            results = collect(events, workers, "done", concurrency, remaining)
+            warm = {index: (result[4], None) for index, result in results.items()}
+        else:
+            warm = collect(events, workers, "ready", concurrency, options["timeout"])
+            baseline_cpu, warm_pss, warm_rss = snapshot(workers)
+            sampler.start()
+            began = time.perf_counter()
+            start.set()
+            results = collect(events, workers, "done", concurrency, options["timeout"])
         cpu, final_pss, final_rss = snapshot(workers)
         elapsed = max(result[0] for result in results.values()) - began
-        latencies = [latency for _, batch, _, _ in results.values() for latency in batch]
-        sizes = [size for _, _, batch, _ in results.values() for size in batch]
+        latencies = [latency for _, batch, _, _, _ in results.values() for latency in batch]
+        sizes = [size for _, _, batch, _, _ in results.values() for size in batch]
         jobs = [job for result in results.values() for job in result[3]]
-        first_pdf = [end - launches[index] for index, (end, _) in warm.items()]
-        first_render = [duration for _, duration in warm.values()]
+        if cold:
+            first_jobs = {index: next((job for job in result[3] if job["error"] is None), None)
+                          for index, result in results.items()}
+            first_pdf = [began + job["end_s"] - launches[index] for index, job in first_jobs.items() if job]
+            first_render = [job["service_ms"] / 1000 for job in first_jobs.values() if job]
+        else:
+            first_pdf = [end - launches[index] for index, (end, _) in warm.items()]
+            first_render = [duration for _, duration in warm.values()]
         throughput = len(sizes) / elapsed
         stop.set()
         sampler.join()
@@ -204,10 +223,13 @@ def trial(engine, paths, concurrency, options):
             "max_ms": 1000 * max(latencies) if latencies else None,
             "warm_pss_mib": warm_pss,
             "warm_rss_mib": warm_rss,
-            "peak_pss_mib": max(warm_pss, peak_pss, final_pss),
-            "peak_rss_mib": max(warm_rss, peak_rss, final_rss),
-            "first_pdf_ms_median": 1000 * statistics.median(first_pdf),
-            "first_render_ms_median": 1000 * statistics.median(first_render),
+            "peak_pss_mib": max(warm_pss or 0, peak_pss, final_pss),
+            "peak_rss_mib": max(warm_rss or 0, peak_rss, final_rss),
+            "first_pdf_ms_median": 1000 * statistics.median(first_pdf) if first_pdf else None,
+            "first_render_ms_median": 1000 * statistics.median(first_render) if first_render else None,
+            "startup_ms_by_worker": {str(index): 1000 * (end - launches[index]) for index, (end, _) in warm.items()} if cold else None,
+            "first_pdf_ms_by_worker": {str(index): (1000 * (began + job["end_s"] - launches[index]) if job else None)
+                                       for index, job in first_jobs.items()} if cold else None,
             "pdf_bytes_mean": statistics.mean(sizes) if sizes else None,
             "modeled_usd_per_1000": rate_cost(
                 throughput, options["vcpus"], options["memory_gib"],
@@ -268,12 +290,15 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
         with ExitStack() as stack:
             render = stack.enter_context(renderer(engine, candidate, chromium))
             first = next(iter(documents.values()))
-            began = time.perf_counter()
-            check_pdf(render(*first))
-            first_end = time.perf_counter()
-            for _ in range(options["warmup"]):
+            if options.get("temperature", "warm") == "cold":
+                events.put(("ready", index, (time.perf_counter(), None)))
+            else:
+                began = time.perf_counter()
                 check_pdf(render(*first))
-            events.put(("ready", index, (first_end, first_end - began)))
+                first_end = time.perf_counter()
+                for _ in range(options["warmup"]):
+                    check_pdf(render(*first))
+                events.put(("ready", index, (first_end, first_end - began)))
             while True:
                 task = tasks.get()
                 if task is None:
@@ -292,7 +317,7 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
                 except Exception as exc:
                     error = f"{type(exc).__name__}: {exc}"
                 finished = time.perf_counter()
-                events.put(("job", index, {"job_id": str(job_id), "attempt": 1,
+                events.put(("job", index, {"worker": index, "job_id": str(job_id), "attempt": 1,
                     "phase": "measured", "source": source, "artifact": artifact,
                     "error": error, "arrival_s": arrival, "start_s": started - origin,
                     "end_s": finished - origin, "queue_ms": (started - origin - arrival) * 1000,
@@ -334,16 +359,24 @@ def open_trial(engine, paths, concurrency, options):
     sampler = threading.Thread(target=sample_memory)
     completed = False
     try:
+        cold = options.get("temperature", "warm") == "cold"
+        if cold:
+            origin = time.perf_counter()
+            sampler.start()
         for index in range(concurrency):
             process = ctx.Process(target=open_worker, args=(index, engine, options["candidate"],
                 options["chromium"], paths, options, tasks, events, release))
             launches[index] = time.perf_counter()
             process.start()
             workers.append(process)
-        warm = collect(events, workers, "ready", concurrency, options["timeout"])
-        baseline_cpu, warm_pss, warm_rss = snapshot(workers)
-        sampler.start()
-        origin = time.perf_counter()
+        if cold:
+            warm = {}
+            baseline_cpu, warm_pss, warm_rss = 0, None, None
+        else:
+            warm = collect(events, workers, "ready", concurrency, options["timeout"])
+            baseline_cpu, warm_pss, warm_rss = snapshot(workers)
+            sampler.start()
+            origin = time.perf_counter()
         deadline = origin + options["timeout"]
         jobs = []
         next_job = 0
@@ -376,6 +409,8 @@ def open_trial(engine, paths, concurrency, options):
                 raise RuntimeError(f"Worker {index} failed:\n{payload}")
             if kind == "job":
                 jobs.append(payload)
+            elif kind == "ready" and cold and index not in warm:
+                warm[index] = payload
             elif kind == "done":
                 done += 1
             else:
@@ -414,6 +449,15 @@ def open_trial(engine, paths, concurrency, options):
         throughput = len(successful) / elapsed
         completed = not timed_out
         queue = [job["queue_ms"] for job in jobs if job["queue_ms"] is not None]
+        if cold:
+            first_jobs = {index: min((job for job in successful if job.get("worker") == index),
+                                     key=lambda job: job["end_s"], default=None)
+                          for index in range(concurrency)}
+            first_pdf = [origin + job["end_s"] - launches[index] for index, job in first_jobs.items() if job]
+            first_render = [job["service_ms"] / 1000 for job in first_jobs.values() if job]
+        else:
+            first_pdf = [end - launches[index] for index, (end, _) in warm.items()]
+            first_render = [duration for _, duration in warm.values()]
         return {"timed_out": timed_out, "cgroup_memory": read_cgroup(), "pdfs": len(successful),
             "scheduled": len(jobs), "attempts": sum(job["attempt"] for job in jobs),
             "not_arrived": sum(job["arrival_s"] > elapsed for job in jobs),
@@ -430,10 +474,14 @@ def open_trial(engine, paths, concurrency, options):
             **{f"queue_p{int(q * 100)}_ms": percentile(queue, q) if queue else None
                for q in (.50, .95, .99)},
             "warm_pss_mib": warm_pss, "warm_rss_mib": warm_rss,
-            "peak_pss_mib": max(warm_pss, peak_pss, final_pss),
-            "peak_rss_mib": max(warm_rss, peak_rss, final_rss),
-            "first_pdf_ms_median": 1000 * statistics.median(end - launches[index] for index, (end, _) in warm.items()),
-            "first_render_ms_median": 1000 * statistics.median(duration for _, duration in warm.values()),
+            "peak_pss_mib": max(warm_pss or 0, peak_pss, final_pss),
+            "peak_rss_mib": max(warm_rss or 0, peak_rss, final_rss),
+            "first_pdf_ms_median": 1000 * statistics.median(first_pdf) if first_pdf else None,
+            "first_render_ms_median": 1000 * statistics.median(first_render) if first_render else None,
+            "startup_ms_by_worker": {str(index): 1000 * (warm[index][0] - launch) if index in warm else None
+                                     for index, launch in launches.items()} if cold else None,
+            "first_pdf_ms_by_worker": {str(index): (1000 * (origin + job["end_s"] - launches[index]) if job else None)
+                                       for index, job in first_jobs.items()} if cold else None,
             "pdf_bytes_mean": statistics.mean(job["pdf_bytes"] for job in successful) if successful else None,
             "modeled_usd_per_1000": rate_cost(throughput, options["vcpus"], options["memory_gib"],
                 options["cpu_rate"], options["memory_rate"]) if throughput else None}

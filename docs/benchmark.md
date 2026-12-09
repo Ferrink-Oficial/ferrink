@@ -130,6 +130,8 @@ Gere as cargas opcionais com `corpus --extended`. Elas incluem uma tabela de 10 
 
 O primeiro comando executa uma carga exploratória de Poisson. No modo aberto, `--jobs` é o total de chegadas programadas por lote. Use `--arrival-pattern burst` para chegadas simultâneas ou `--arrival-pattern ramp` para carga crescente, com `--arrival-rate` em chegadas/s² na rampa. `--warmup 0` pula aquecimentos adicionais após o primeiro PDF medido. Varie taxas, processos e trabalhos para explorar saturação e carga sustentada. O relatório registra chegada, fila, serviço, falhas, tempos limite e trabalhos que ainda não haviam chegado no tempo limite. Os percentis de latência ponta a ponta em carga aberta usam renderizações concluídas com êxito. Os dados de memória do cgroup descrevem o grupo visível quando disponíveis. Seu pico pode incluir outras cargas ou lotes anteriores.
 
+Execute com `--temperature cold` para incluir a inicialização dos processos e dos renderizadores no lote medido. Os trabalhos frios usam processos novos e pulam as renderizações preliminares. O cache do sistema pode estar aquecido.
+
 ```sh
 cargo build --locked --release -p pdf-worker
 python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \
@@ -140,6 +142,8 @@ python -m pdfbench compare ledger.json --seed 31 --resamples 10000 --confidence 
 ```
 
 Para congelar uma execução antes de medir, use `--write-plan plan.json` com as opções pretendidas de `run`. Execute o mesmo comando com `--plan plan.json` no lugar. O plano fixa a carga selecionada, a ordem dos lotes, as impressões digitais do corpus e das ferramentas e os limites de alocação visíveis. A execução registra o hash do plano e rejeita divergências. Guarde o plano fora do diretório do corpus. O plano não verifica o isolamento do executor nem substitui as evidências de fidelidade e custo.
+
+Para uma execução congelada, use `python -m pdfbench ledger runs/open-invoice/results.json costs.json coverage.json --output ledger.json` para gerar o registro, incluindo lotes ausentes. Forneça uma lista de custos indexada por `case`, `engine`, `workers` e `repeat`, e um mapa de cobertura por caso e mecanismo. Forneça os custos explicitamente para cada lote usado em uma comparação.
 
 Para o segundo comando, forneça um registro JSON com `records` e `coverage`. Cada registro contém `case`, `workers`, `repeat`, `engine`, `attempts`, `audited`, `valid`, `p95_ms` e `costs`. Use `batch_error` para indicar falha do lote. Os custos são valores monetários na mesma moeda e exigem `startup`, `idle`, `queue`, `processing`, `storage` e `other`. Aloque cada custo uma vez, inclusive os de tentativas malsucedidas. Use a mesma carga, política de recursos e definição de latência em cada registro de comparação. Defina `coverage[case][engine]` como true apenas com evidência de fidelidade, false para entradas incompatíveis ou null quando desconhecida.
 

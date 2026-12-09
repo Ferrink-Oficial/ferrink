@@ -130,6 +130,8 @@ Generate the optional workloads with `corpus --extended`. They add a 10,000-row 
 
 The first command captures an exploratory Poisson workload. `--jobs` is the total number of scheduled arrivals per batch in open mode. Use `--arrival-pattern burst` for simultaneous arrivals or `--arrival-pattern ramp` for increasing load, with `--arrival-rate` in arrivals/s² for the ramp. `--warmup 0` skips additional warmups after the measured first PDF. Vary rates, worker counts and job counts to explore saturation and sustained load. The report retains arrival, queue and service data, render failures, phase timeouts and jobs that never arrived before the timeout. Open-load end-to-end latency percentiles use completed successful renders. Cgroup memory fields describe the visible cgroup when its metrics are available. Its peak can include other workloads or previous batches.
 
+Run with `--temperature cold` to include worker and renderer startup in the measured batch. Cold jobs use fresh processes and skip preliminary renders. The system cache can already be warm.
+
 ```sh
 cargo build --locked --release -p pdf-worker
 python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \
@@ -140,6 +142,8 @@ python -m pdfbench compare ledger.json --seed 31 --resamples 10000 --confidence 
 ```
 
 To freeze a run before collecting timings, pass `--write-plan plan.json` with the intended `run` flags. Execute the same command with `--plan plan.json` in its place. The plan pins the selected workload, batch order, corpus and tool fingerprints, and visible allocation limits. The run records the plan hash and rejects drift. Keep the plan outside the corpus directory. The plan does not verify runner isolation or replace the fidelity and cost evidence.
+
+For a frozen run, use `python -m pdfbench ledger runs/open-invoice/results.json costs.json coverage.json --output ledger.json` to derive the ledger, including missing batches. Supply a cost array keyed by `case`, `engine`, `workers` and `repeat`, and a case-to-engine coverage map. Supply charges explicitly for every batch used in a comparison.
 
 For the second command, supply a JSON ledger with `records` and `coverage`. Each record has `case`, `workers`, `repeat`, `engine`, `attempts`, `audited`, `valid`, `p95_ms`, and `costs`. Use `batch_error` for a failed batch. Costs are monetary amounts in one currency and require `startup`, `idle`, `queue`, `processing`, `storage` and `other`. Allocate charges once, including charges for failed attempts. Use the same load, resource policy and latency definition within each ledger. Set `coverage[case][engine]` to true only with fidelity evidence, false for incompatible inputs or null when unknown.
 
