@@ -1,0 +1,79 @@
+{
+  "source_repo": "https://github.com/web-platform-tests/wpt",
+  "commit": "2c83fbf71748ae7fe193e269a6e2eaa3cf5a7384",
+  "license": "BSD-3-Clause",
+  "cases": [
+    {
+      "id": "basic-pagination-001",
+      "category": "page",
+      "relation": "==",
+      "test": "cases/css/css-page/basic-pagination-001-print.html",
+      "test_sha256": "f10447cfce6be40db8e53c70d48194187f00456fbc9b04979b8a51f3b004c50d",
+      "reference": "cases/css/css-page/basic-pagination-001-print-ref.html",
+      "reference_sha256": "95fb3cf42286019e0f9ab1be8809a137a16029fbd3272df9c52e8796445a80b8"
+    },
+    {
+      "id": "page-margin-001",
+      "category": "page",
+      "relation": "==",
+      "test": "cases/css/css-page/page-margin-001-print.html",
+      "test_sha256": "8379f3287fe759fcf34b5bf0cbe7b4eb7475dda018e824f694ba853232dbc8c6",
+      "reference": "cases/css/css-page/page-margin-001-print-ref.html",
+      "reference_sha256": "057925802b24354df7a43124c5ec89002a6103d26d7683a2964fee46ba8d3726"
+    },
+    {
+      "id": "page-size-001",
+      "category": "page",
+      "relation": "==",
+      "test": "cases/css/css-page/page-size-001-print.html",
+      "test_sha256": "8875eb2416248a819b7009099a9cde6eed1c0dd4def61ecdcebd18213e8e8480",
+      "reference": "cases/css/css-page/page-size-001-print-ref.html",
+      "reference_sha256": "f07a89a0df00604afcea0d7706ba851f26306aeb27d903467845cc4af2ecda62"
+    },
+    {
+      "id": "margin-boxes-content-001",
+      "category": "margin-boxes",
+      "relation": "==",
+      "test": "cases/css/css-page/margin-boxes/content-001-print.html",
+      "test_sha256": "c71d997d5f4940725adf9d8c09196d4c9f1aa220e44bbba9ff681ed11ae3b880",
+      "reference": "cases/css/css-page/margin-boxes/content-001-print-ref.html",
+      "reference_sha256": "e5cfc103da443953020bb52cfee5b6dd49aba21361682eab7a932feb66d5fb93"
+    },
+    {
+      "id": "margin-boxes-content-004",
+      "category": "counters",
+      "relation": "==",
+      "test": "cases/css/css-page/margin-boxes/content-004-print.html",
+      "test_sha256": "5fb6725f53fe98ebb695d5944e74ff603d0067b4640e81ad8d244f328c1d298f",
+      "reference": "cases/css/css-page/margin-boxes/content-004-print-ref.html",
+      "reference_sha256": "875486e4740d0b26ba6548e67b1fb3e9c91a24e05cbf86a70a9f154bc8f728ef"
+    },
+    {
+      "id": "margin-boxes-content-005",
+      "category": "counters",
+      "relation": "==",
+      "test": "cases/css/css-page/margin-boxes/content-005-print.html",
+      "test_sha256": "86f6e9ea338dfb680998ac673dd60ad573569bbeb2411ad5f2a1951b6cc9f0f8",
+      "reference": "cases/css/css-page/margin-boxes/content-005-print-ref.html",
+      "reference_sha256": "556c8947351c1143ec9bf8a616bef12cfa28f9acbd4871df19fedb94ae6b341e"
+    },
+    {
+      "id": "table-fragmentation-001a",
+      "category": "tables",
+      "relation": "==",
+      "test": "cases/css/css-break/table/table-fragmentation-001a-print.html",
+      "test_sha256": "b7dd80fd51cca1c98b108d8d0e273dd025fe5e67741582e6f2d6509a1b4e887d",
+      "reference": "cases/css/css-break/table/table-fragmentation-001a-print-ref.html",
+      "reference_sha256": "05cd1f182af6c720f843ee358aa4d534d37d3f9452f757ef101b2d8362b01332"
+    },
+    {
+      "id": "table-row-break-inside-avoid",
+      "category": "breaks",
+      "relation": "==",
+      "test": "cases/css/css-break/table/table-row-break-inside-avoid-later-forced-break-print.html",
+      "test_sha256": "4bbf3c434e62969ab180bf4db45df641c165c38755ce2ff08f5c896b0ec1c5d9",
+      "reference": "cases/css/css-break/table/table-row-break-inside-avoid-later-forced-break-print-ref.html",
+      "reference_sha256": "321d895959c7ccb70efd70788df7ba6b70cd106a7569a3879c92218262334089"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 """Isolated workers, synchronized load and process-tree resource sampling."""
 
 from collections import deque
+from contextlib import ExitStack
 from itertools import cycle
 import math
 import multiprocessing as mp
@@ -20,7 +21,8 @@ from .engines import check_pdf, read_html, renderer
 def worker(index, engine, candidate, chromium, paths, options, events, start, release):
     try:
         documents = [(path, read_html(path)) for path in paths]
-        with renderer(engine, candidate, chromium) as render:
+        with ExitStack() as stack:
+            render = stack.enter_context(renderer(engine, candidate, chromium))
             began = time.perf_counter()
             check_pdf(render(*documents[0]))
             first_end = time.perf_counter()
@@ -31,16 +33,33 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
             began = time.perf_counter()
             durations = []
             sizes = []
+            jobs = []
             for path, html in cycle(documents):
                 started = time.perf_counter()
-                pdf = render(path, html)
-                check_pdf(pdf)
+                artifact = None
+                error = None
+                try:
+                    pdf = render(path, html)
+                    check_pdf(pdf)
+                except Exception as exc:
+                    error = str(exc)
                 finished = time.perf_counter()
-                durations.append(finished - started)
-                sizes.append(len(pdf))
-                if len(durations) >= options["jobs"] and finished - began >= options["seconds"]:
+                if error is None:
+                    durations.append(finished - started)
+                    sizes.append(len(pdf))
+                    if directory := options.get("audit_directory"):
+                        artifact = str(Path(directory) / f"{index}-{len(jobs)}.pdf")
+                        Path(artifact).write_bytes(pdf)
+                elif engine == "candidate":
+                    # pdf-worker terminates on failure and leaves stdout closed/desynced;
+                    # respawn cleanly so subsequent jobs in a mixed batch do not cascade.
+                    stack.close()
+                    render = stack.enter_context(renderer(engine, candidate, chromium))
+                jobs.append({"source": str(path), "artifact": artifact, "error": error})
+                finished = time.perf_counter()
+                if len(jobs) >= options["jobs"] and finished - began >= options["seconds"]:
                     break
-            events.put(("done", index, (finished, durations, sizes)))
+            events.put(("done", index, (finished, durations, sizes, jobs)))
             release.wait()
     except Exception:
         events.put(("error", index, traceback.format_exc()))
@@ -151,11 +170,12 @@ def trial(engine, paths, concurrency, options):
         results = collect(events, workers, "done", concurrency, options["timeout"])
         cpu, final_pss, final_rss = snapshot(workers)
         elapsed = max(result[0] for result in results.values()) - began
-        latencies = [latency for _, batch, _ in results.values() for latency in batch]
-        sizes = [size for _, _, batch in results.values() for size in batch]
+        latencies = [latency for _, batch, _, _ in results.values() for latency in batch]
+        sizes = [size for _, _, batch, _ in results.values() for size in batch]
+        jobs = [job for result in results.values() for job in result[3]]
         first_pdf = [end - launches[index] for index, (end, _) in warm.items()]
         first_render = [duration for _, duration in warm.values()]
-        throughput = len(latencies) / elapsed
+        throughput = len(sizes) / elapsed
         stop.set()
         sampler.join()
         if failures:
@@ -163,26 +183,29 @@ def trial(engine, paths, concurrency, options):
         peak_pss, peak_rss = samples[-1] if samples else (0, 0)
         completed = True
         return {
-            "pdfs": len(latencies),
+            "pdfs": len(sizes),
+            "attempts": len(jobs),
+            "render_failures": len(jobs) - len(sizes),
+            "jobs": jobs,
             "elapsed_s": elapsed,
             "pdf_per_s": throughput,
             "cpu_s": cpu - baseline_cpu,
-            "cpu_ms_pdf": 1000 * (cpu - baseline_cpu) / len(latencies),
-            "p50_ms": 1000 * percentile(latencies, .50),
-            "p95_ms": 1000 * percentile(latencies, .95),
-            "p99_ms": 1000 * percentile(latencies, .99),
-            "max_ms": 1000 * max(latencies),
+            "cpu_ms_pdf": 1000 * (cpu - baseline_cpu) / len(sizes) if sizes else None,
+            "p50_ms": 1000 * percentile(latencies, .50) if latencies else None,
+            "p95_ms": 1000 * percentile(latencies, .95) if latencies else None,
+            "p99_ms": 1000 * percentile(latencies, .99) if latencies else None,
+            "max_ms": 1000 * max(latencies) if latencies else None,
             "warm_pss_mib": warm_pss,
             "warm_rss_mib": warm_rss,
             "peak_pss_mib": max(warm_pss, peak_pss, final_pss),
             "peak_rss_mib": max(warm_rss, peak_rss, final_rss),
             "first_pdf_ms_median": 1000 * statistics.median(first_pdf),
             "first_render_ms_median": 1000 * statistics.median(first_render),
-            "pdf_bytes_mean": statistics.mean(sizes),
+            "pdf_bytes_mean": statistics.mean(sizes) if sizes else None,
             "modeled_usd_per_1000": rate_cost(
                 throughput, options["vcpus"], options["memory_gib"],
                 options["cpu_rate"], options["memory_rate"]
-            ),
+            ) if throughput else None,
         }
     finally:
         stop.set()
