@@ -163,6 +163,8 @@ To retain both reference comparisons and select the lowest observed weighted cos
 
 Run `python -m pdfbench readiness campaign.json ledger.json --output runs/readiness` to inventory planned and observed workload dimensions. Use scenario `workload_classes` for declared populations and `readiness_claims` for declared saturation or sustained loads. Claims require independent evidence.
 
+Use `python -m pdfbench archive runs/campaign --output runs/campaign-index.json` to write an external SHA-256 index of an evidence directory, and `python -m pdfbench archive runs/campaign --verify runs/campaign-index.json` to verify its file bytes and directory entries against post-indexing changes.
+
 For the second command, supply a JSON ledger with `records` and `coverage`. Each record has `case`, `workers`, `repeat`, `engine`, `attempts`, `audited`, `valid`, `p95_ms`, and `costs`. Use `batch_error` for a failed batch. Costs are monetary amounts in one currency and require `startup`, `idle`, `queue`, `processing`, `storage` and `other`. Allocate charges once, including charges for failed attempts. Use the same load, resource policy and latency definition within each ledger. Set `coverage[case][engine]` to true only with fidelity evidence, false for incompatible inputs or null when unknown.
 
 The report compares each reference independently using paired percentile bootstrap intervals for the ratio of pooled cost per valid PDF and the ratio of mean repetition p95. Keep the ledger, raw results, fidelity reports and predeclared parameters. The comparison does not grant milestone approval. A dedicated runner, frozen workload matrix and fidelity evidence for every included document are required by the [validation contract](roadmap/validation.md).

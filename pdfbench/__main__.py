@@ -119,6 +119,12 @@ def parse(argv=None):
     readiness.add_argument("ledgers", type=Path, nargs="*")
     readiness.add_argument("--output", type=Path)
 
+    archive = commands.add_parser("archive", help="Create or verify a SHA-256 index of an evidence directory")
+    archive.add_argument("directory", type=Path)
+    archive_mode = archive.add_mutually_exclusive_group(required=True)
+    archive_mode.add_argument("--output", type=Path, help="Write index JSON outside the archived directory")
+    archive_mode.add_argument("--verify", type=Path, help="Verify directory against an existing index JSON")
+
     compare = commands.add_parser("compare", help="Compare paired audited runs with an explicit cost ledger")
     compare.add_argument("ledger", type=Path, help="JSON with records and coverage")
     compare.add_argument("--output", type=Path)
@@ -486,6 +492,24 @@ def main():
             (output / f"{args.command}.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n",
                                                  encoding="utf-8")
             print(f"Output: {output}", flush=True)
+            return 0
+        if args.command == "archive":
+            from .archive import create_index, verify_index
+
+            if args.verify:
+                verify_index(args.directory, json.loads(args.verify.read_text(encoding="utf-8")))
+                print(f"Verified: {args.directory}", flush=True)
+                return 0
+            root = args.directory.resolve(strict=True)
+            destination = args.output.resolve()
+            if destination == root or destination.is_relative_to(root):
+                raise ValueError("Index file must be stored outside the archived directory")
+            index = create_index(args.directory)
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            with args.output.open("x", encoding="utf-8") as handle:
+                json.dump(index, handle, indent=2, allow_nan=False)
+                handle.write("\n")
+            print(f"Index: {args.output}", flush=True)
             return 0
         if args.command == "compare":
             ledger = json.loads(args.ledger.read_text(encoding="utf-8"))
