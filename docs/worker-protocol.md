@@ -23,7 +23,7 @@ O protótipo nativo pode ser iniciado com `pdf-worker --native`. Ele suporta ape
 
 ## Protocolo de perfil nativo
 
-Inicie o worker nativo com `--native --profile-protocol` para solicitar instrumentação. As requisições mantêm o mesmo formato. Uma resposta bem-sucedida começa com uma linha JSON em UTF-8 (exemplo abaixo), seguida por exatamente `pdf_bytes` bytes binários. Use o protocolo com apenas o comprimento nos modos nativo padrão e delegado. O perfil informa as durações das etapas e do texto em nanossegundos inteiros. O tempo de texto está incluído no tempo de layout. Requisições com falha não fornecem perfil.
+Inicie o worker nativo com `--native --profile-protocol` para solicitar instrumentação. As requisições mantêm o mesmo formato. Uma resposta bem-sucedida começa com uma linha JSON em UTF-8 (exemplo abaixo), seguida por exatamente `pdf_bytes` bytes binários. Use o protocolo com apenas o comprimento nos modos nativo padrão e delegado. O perfil informa as durações das etapas e do texto em nanossegundos inteiros. O tempo de texto está incluído no tempo de layout. Requisições com falha não fornecem perfil. O cabeçalho JSON tem limite de 4.096 bytes incluindo a quebra de linha.
 
 ```json
 {"protocol":"pdfbench-profile-v1","pdf_bytes":123,"stages_ns":{"parsing":1,"normalization":2,"styles":3,"layout":4,"fragmentation":5,"drawing":6,"serialization":7},"text_ns":1,"width_requests":2,"width_cache_hits":1,"width_shapes":1}

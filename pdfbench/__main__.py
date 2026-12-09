@@ -11,7 +11,6 @@ import math
 import os
 from pathlib import Path
 import pstats
-import shlex
 import shutil
 import statistics
 import subprocess
@@ -98,6 +97,11 @@ def parse(argv=None):
     ledger.add_argument("costs", type=Path)
     ledger.add_argument("coverage", type=Path)
     ledger.add_argument("--output", type=Path, required=True)
+
+    campaign = commands.add_parser("campaign", help="Compare a predeclared weighted set of frozen workloads")
+    campaign.add_argument("manifest", type=Path)
+    campaign.add_argument("ledgers", type=Path, nargs="*")
+    campaign.add_argument("--output", type=Path)
 
     compare = commands.add_parser("compare", help="Compare paired audited runs with an explicit cost ledger")
     compare.add_argument("ledger", type=Path, help="JSON with records and coverage")
@@ -283,14 +287,8 @@ def audit_jobs(result, fixtures, settings):
 
 
 def run(args, fixtures, output):
-    candidate_args = shlex.split(args.candidate) if args.candidate else []
-    if args.native_stage_timings and (
-        "candidate" not in args.engine or "--native" not in candidate_args[1:]
-        or "--profile-protocol" not in candidate_args[1:]
-    ):
-        raise ValueError("--native-stage-timings requires a candidate with --native --profile-protocol")
-    if "--profile-protocol" in candidate_args[1:] and not args.native_stage_timings:
-        raise ValueError("Profile protocol requires --native-stage-timings")
+    if args.native_stage_timings and "candidate" not in args.engine:
+        raise ValueError("--native-stage-timings requires the candidate engine")
     if args.arrival_rate is not None:
         if args.arrival_rate == 0 or args.seconds:
             raise ValueError("Open workloads require a positive arrival rate and a fixed --jobs count")
@@ -403,6 +401,17 @@ def main():
             with args.output.open("x", encoding="utf-8") as handle:
                 json.dump(report, handle, indent=2, allow_nan=False)
                 handle.write("\n")
+            return 0
+        if args.command == "campaign":
+            from .campaign import campaign_report
+
+            manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+            ledgers = [json.loads(path.read_text(encoding="utf-8")) for path in args.ledgers]
+            report = campaign_report(manifest, ledgers)
+            output = output_dir(args)
+            (output / "campaign.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n",
+                                                 encoding="utf-8")
+            print(f"Output: {output}", flush=True)
             return 0
         if args.command == "compare":
             ledger = json.loads(args.ledger.read_text(encoding="utf-8"))

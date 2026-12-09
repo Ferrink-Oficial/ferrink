@@ -23,7 +23,7 @@ Start the native prototype with `pdf-worker --native`. It supports only simple t
 
 ## Native profiling protocol
 
-Start the native worker with `--native --profile-protocol` to request instrumentation. Requests keep the same shape. A successful response starts with one UTF-8 JSON line (example below), followed by exactly `pdf_bytes` binary bytes. Use the length-only protocol with the default native and delegate modes. The profiler reports stage and text durations in integer nanoseconds. Text time is included in layout time. Failed requests provide no profile.
+Start the native worker with `--native --profile-protocol` to request instrumentation. Requests keep the same shape. A successful response starts with one UTF-8 JSON line (example below), followed by exactly `pdf_bytes` binary bytes. Use the length-only protocol with the default native and delegate modes. The profiler reports stage and text durations in integer nanoseconds. Text time is included in layout time. Failed requests provide no profile. The JSON header is limited to 4,096 bytes including its newline.
 
 ```json
 {"protocol":"pdfbench-profile-v1","pdf_bytes":123,"stages_ns":{"parsing":1,"normalization":2,"styles":3,"layout":4,"fragmentation":5,"drawing":6,"serialization":7},"text_ns":1,"width_requests":2,"width_cache_hits":1,"width_shapes":1}

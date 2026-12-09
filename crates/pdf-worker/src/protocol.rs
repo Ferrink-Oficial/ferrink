@@ -8,6 +8,7 @@ use std::path::Path;
 
 const MAX_REQUEST_BYTES: usize = 16 * 1024;
 const MAX_LENGTH_BYTES: usize = 128;
+const MAX_PROFILE_HEADER_BYTES: usize = 4096;
 const MAX_PDF_BYTES: usize = 256 * 1024 * 1024;
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -108,7 +109,9 @@ pub fn serve_profiled(
         let mut stages = BTreeMap::new();
         for (stage, elapsed) in profile.stages {
             let nanos = u64::try_from(elapsed.as_nanos()).map_err(invalid)?;
-            stages.insert(stage.as_str(), nanos);
+            if stages.insert(stage.as_str(), nanos).is_some() {
+                return Err(invalid("duplicate profile stage"));
+            }
         }
         let text_ns = u64::try_from(profile.text.elapsed.as_nanos()).map_err(invalid)?;
         let header = serde_json::json!({
@@ -121,7 +124,7 @@ pub fn serve_profiled(
             "width_shapes": profile.text.width_shapes,
         });
         let encoded = serde_json::to_vec(&header).map_err(invalid)?;
-        if encoded.len() + 1 > 4096 {
+        if encoded.len() + 1 > MAX_PROFILE_HEADER_BYTES {
             return Err(invalid("profile response header exceeds protocol bounds"));
         }
         output.write_all(&encoded)?;

@@ -4,6 +4,7 @@ This module does not establish that the protocol was frozen before execution or
 that a machine, fidelity audit, and coverage are suitable for a milestone gate.
 """
 
+from decimal import Decimal, ROUND_CEILING
 import math
 import random
 
@@ -50,6 +51,13 @@ def _validate_settings(seed, resamples, confidence):
         raise ValueError("confidence must be less than one")
 
 
+def percentile_interval(values, confidence):
+    ordered = sorted(values)
+    tail = (Decimal(1) - Decimal(str(confidence))) / 2
+    return [ordered[int((q * len(ordered)).to_integral_value(rounding=ROUND_CEILING)) - 1]
+            for q in (tail, 1 - tail)]
+
+
 def paired_comparison(pairs, *, seed, resamples, confidence):
     """Bootstrap paired repetitions; return percentile intervals for ratios.
 
@@ -94,17 +102,9 @@ def paired_comparison(pairs, *, seed, resamples, confidence):
 
     randomizer = random.Random(seed)
     samples = [ratios(randomizer.choices(values, k=len(values))) for _ in range(resamples)]
-    tail = (1 - confidence) / 2
-
-    def interval(index):
-        ordered = sorted(sample[index] for sample in samples)
-        # Nearest-rank percentiles; deterministic and independent of libraries.
-        def rank(q):
-            return ordered[max(0, math.ceil(q * len(ordered)) - 1)]
-        return [rank(tail), rank(1 - tail)]
-
     cost, latency = ratios(values)
-    cost_interval, p95_interval = interval(0), interval(1)
+    cost_interval, p95_interval = [percentile_interval((sample[index] for sample in samples), confidence)
+                                   for index in (0, 1)]
     return {
         "conclusive": True,
         "method": "paired percentile bootstrap; ratio of pooled cost per valid PDF; ratio of mean run p95",

@@ -71,7 +71,7 @@ def renderer(engine, candidate=None, chromium=None, profile=False):
                 request = json.dumps({"path": str(path)}).encode("utf-8") + b"\n"
                 process.stdin.write(request)
                 process.stdin.flush()
-                header = process.stdout.readline(16385 if profile else 128)
+                header = process.stdout.readline(_MAX_PROFILE_HEADER_BYTES + 1 if profile else 128)
                 if profile:
                     timings = decode_profile_header(header)
                     size = timings["pdf_bytes"]
@@ -108,6 +108,7 @@ def check_pdf(pdf):
         raise ValueError("Engine response is not a complete PDF")
 
 
+_MAX_PROFILE_HEADER_BYTES = 4096
 _PROFILE_STAGES = frozenset(("parsing", "normalization", "styles", "layout",
                              "fragmentation", "drawing", "serialization"))
 _PROFILE_COUNTERS = frozenset(("text_ns", "width_requests", "width_cache_hits", "width_shapes"))
@@ -115,7 +116,7 @@ _PROFILE_COUNTERS = frozenset(("text_ns", "width_requests", "width_cache_hits", 
 
 def decode_profile_header(header):
     """Validate a bounded, versioned profile frame before reading its PDF payload."""
-    if len(header) > 16384 or not header.endswith(b"\n"):
+    if len(header) > _MAX_PROFILE_HEADER_BYTES or not header.endswith(b"\n"):
         raise ValueError("Invalid candidate profile header length or terminator")
     try:
         def unique_pairs(pairs):
@@ -126,8 +127,8 @@ def decode_profile_header(header):
                 result[key] = value
             return result
 
-        data = json.loads(header, object_pairs_hook=unique_pairs)
-    except (ValueError, UnicodeDecodeError) as error:
+        data = json.loads(header.decode("utf-8"), object_pairs_hook=unique_pairs)
+    except (ValueError, RecursionError) as error:
         raise ValueError("Invalid candidate profile JSON") from error
     expected = _PROFILE_COUNTERS | {"protocol", "pdf_bytes", "stages_ns"}
     if not isinstance(data, dict) or set(data) != expected or data["protocol"] != "pdfbench-profile-v1":

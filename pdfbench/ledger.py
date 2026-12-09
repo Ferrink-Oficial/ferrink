@@ -9,7 +9,7 @@ from .plan import canonical_json
 _KEYS = ("case", "engine", "workers", "repeat")
 
 
-def _key(row):
+def batch_key(row):
     if not isinstance(row, dict) or any(key not in row for key in _KEYS):
         raise ValueError("Every batch requires case, engine, workers and repeat")
     case, engine, workers, repeat = (row[key] for key in _KEYS)
@@ -25,7 +25,7 @@ def _index(rows, label):
         raise ValueError(f"{label} must be an array")
     result = {}
     for row in rows:
-        key = _key(row)
+        key = batch_key(row)
         if key in result:
             raise ValueError(f"Duplicate {label} batch: {key}")
         result[key] = row
