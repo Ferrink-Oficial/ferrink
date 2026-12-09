@@ -1,7 +1,8 @@
 //! Stage 4: Whitespace normalization, NFC/NFD cluster handling, multi-font glyph fallback,
 //! OpenType shaping (`harfrust`), UAX #14 line breaking, CSS box model, and table layout.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::time::Instant;
 
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
@@ -9,7 +10,7 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 use crate::diagnostics::{
     CompatibilityMode, Diagnostic, DiagnosticKind, ErrorCode, PipelineStage, RenderError,
 };
-use crate::fonts::{FontCatalog, FontId};
+use crate::fonts::{FontCatalog, FontFaceData, FontId};
 use crate::options::{PageOptions, RenderLimits};
 use crate::styles::{
     BorderCollapse, BorderSide, BorderStyle, BoxSizing, BreakValue, Color, ComputedStyle,
@@ -92,6 +93,7 @@ pub struct LayoutTableRow {
     pub height_pt: f32,
     pub is_header: bool,
     pub break_inside: BreakValue,
+    pub break_before: BreakValue,
     pub break_after: BreakValue,
     pub background_color: Option<Color>,
     pub cells: Vec<LayoutTableCell>,
@@ -136,6 +138,7 @@ pub struct LayoutBlock {
     pub borders: ResolvedBorders,
     pub lines: Vec<LayoutLine>,
     pub table: Option<LayoutTable>,
+    pub break_before: BreakValue,
     pub break_after: BreakValue,
     pub break_inside: BreakValue,
 }
@@ -179,6 +182,39 @@ enum RawItem {
     },
 }
 
+impl RawItem {
+    fn style_mut(&mut self) -> &mut ComputedStyle {
+        match self {
+            Self::Block { style, .. } | Self::Table { style, .. } => style,
+        }
+    }
+}
+
+fn propagate_container_breaks(items: &mut [RawItem], container: &ComputedStyle) {
+    if let Some(first) = items.first_mut() {
+        let before = &mut first.style_mut().break_before;
+        if *before == BreakValue::Auto || container.break_before == BreakValue::Page {
+            *before = container.break_before;
+        }
+    }
+    let last_index = items.len().saturating_sub(1);
+    for (index, item) in items.iter_mut().enumerate() {
+        let style = item.style_mut();
+        if index == last_index {
+            if style.break_after == BreakValue::Auto || container.break_after == BreakValue::Page {
+                style.break_after = container.break_after;
+            }
+        } else if container.break_inside == BreakValue::Avoid
+            && style.break_after == BreakValue::Auto
+        {
+            style.break_after = BreakValue::Avoid;
+        }
+        if container.break_inside == BreakValue::Avoid {
+            style.break_inside = BreakValue::Avoid;
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct RawTable {
     cols: Vec<ComputedStyle>,
@@ -206,6 +242,76 @@ struct ResolvedUnit {
     style: ComputedStyle,
 }
 
+/// Text work performed inside layout. Duration excludes page-margin text.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TextMetrics {
+    pub elapsed: std::time::Duration,
+    pub width_requests: usize,
+    pub width_cache_hits: usize,
+    pub width_shapes: usize,
+}
+
+const WIDTH_CACHE_ENTRIES: usize = 4096;
+const WIDTH_CACHE_TEXT_BYTES: usize = 256;
+
+pub(crate) struct TextWork<'a> {
+    fonts: &'a FontCatalog,
+    widths: HashMap<(FontId, u32), HashMap<String, f32>>,
+    entries: usize,
+    use_cache: bool,
+    profile: bool,
+    glyphs: usize,
+    pub(crate) metrics: TextMetrics,
+}
+
+impl<'a> TextWork<'a> {
+    pub(crate) fn new(fonts: &'a FontCatalog, use_cache: bool, profile: bool) -> Self {
+        Self {
+            fonts,
+            widths: HashMap::new(),
+            entries: 0,
+            use_cache,
+            profile,
+            glyphs: 0,
+            metrics: TextMetrics::default(),
+        }
+    }
+
+    fn width(&mut self, font: FontId, font_size_pt: f32, text: String) -> f32 {
+        self.metrics.width_requests += 1;
+        let key = (font, font_size_pt.to_bits());
+        let cacheable = self.use_cache && text.len() <= WIDTH_CACHE_TEXT_BYTES;
+        if cacheable && let Some(width) = self.widths.get(&key).and_then(|values| values.get(&text))
+        {
+            self.metrics.width_cache_hits += 1;
+            return *width;
+        }
+        self.metrics.width_shapes += 1;
+        // Width depends on the resolved font, exact text and font size. Style
+        // fields such as color never enter the shaping buffer.
+        let width = self
+            .fonts
+            .get(font)
+            .and_then(|face| {
+                let scale = font_size_pt / f32::from(face.units_per_em);
+                let buffer = shape_buffer(face, &text)?;
+                Some(
+                    buffer
+                        .glyph_positions()
+                        .iter()
+                        .map(|glyph| glyph.x_advance as f32 * scale)
+                        .sum(),
+                )
+            })
+            .unwrap_or(0.0);
+        if cacheable && self.entries < WIDTH_CACHE_ENTRIES {
+            self.widths.entry(key).or_default().insert(text, width);
+            self.entries += 1;
+        }
+        width
+    }
+}
+
 /// Lays out a [`StyledDocument`] using pinned font metrics, OpenType shaping, box model,
 /// and table layout.
 pub fn layout_document(
@@ -216,6 +322,24 @@ pub fn layout_document(
     limits: &RenderLimits,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<LayoutDocument, RenderError> {
+    layout_with_text_work(
+        styled,
+        page,
+        mode,
+        limits,
+        diagnostics,
+        &mut TextWork::new(fonts, true, false),
+    )
+}
+
+pub(crate) fn layout_with_text_work(
+    styled: &StyledDocument,
+    page: &PageOptions,
+    mode: CompatibilityMode,
+    limits: &RenderLimits,
+    diagnostics: &mut Vec<Diagnostic>,
+    text: &mut TextWork<'_>,
+) -> Result<LayoutDocument, RenderError> {
     let eff_size = styled.page_style.size.unwrap_or(page.size);
     let eff_margins = styled.page_style.margins.unwrap_or(page.margins);
 
@@ -225,7 +349,6 @@ pub fn layout_document(
 
     let base_avail_width = (eff_size.width_pt - eff_margins.left - eff_margins.right).max(1.0);
     let mut layout_blocks = Vec::new();
-    let mut total_glyphs = 0usize;
 
     for item in raw_items {
         match item {
@@ -273,11 +396,10 @@ pub fn layout_document(
                     &inlines,
                     &style,
                     content_width,
-                    fonts,
                     mode,
                     limits,
-                    &mut total_glyphs,
                     diagnostics,
+                    text,
                 )?;
                 let has_box_chrome = style.background_color.is_some()
                     || borders.top.width_pt > 0.0
@@ -301,6 +423,7 @@ pub fn layout_document(
                         borders,
                         lines,
                         table: None,
+                        break_before: style.break_before,
                         break_after: style.break_after,
                         break_inside: style.break_inside,
                     });
@@ -323,16 +446,8 @@ pub fn layout_document(
                 let total_right = extra_right_margin_pt + margin_right;
                 let containing_w = (base_avail_width - total_left - total_right).max(1.0);
 
-                let table = layout_table(
-                    &node,
-                    &style,
-                    containing_w,
-                    fonts,
-                    mode,
-                    limits,
-                    &mut total_glyphs,
-                    diagnostics,
-                )?;
+                let table =
+                    layout_table(&node, &style, containing_w, mode, limits, diagnostics, text)?;
                 layout_blocks.push(LayoutBlock {
                     margin_top_pt: margin_top,
                     margin_bottom_pt: margin_bottom,
@@ -348,6 +463,7 @@ pub fn layout_document(
                     borders: ResolvedBorders::default(),
                     lines: Vec::new(),
                     table: Some(table),
+                    break_before: style.break_before,
                     break_after: style.break_after,
                     break_inside: style.break_inside,
                 });
@@ -366,7 +482,7 @@ pub fn layout_document(
         content_bottom_pt: eff_margins.bottom,
         page_style: styled.page_style.clone(),
         blocks: layout_blocks,
-        total_glyphs,
+        total_glyphs: text.glyphs,
     })
 }
 
@@ -444,6 +560,17 @@ fn resolve_explicit_box_height(
     }
 }
 
+fn has_inline_content(inlines: &[InlinePiece]) -> bool {
+    inlines.iter().any(|piece| {
+        piece.is_hard_break
+            || (!piece.text.is_empty()
+                && (matches!(
+                    piece.style.white_space,
+                    WhiteSpace::Pre | WhiteSpace::PreWrap
+                ) || !piece.text.chars().all(is_collapsible_ws)))
+    })
+}
+
 fn collect_blocks(
     nodes: &[StyledNode],
     current_style: &ComputedStyle,
@@ -455,7 +582,7 @@ fn collect_blocks(
 
     let flush_pending =
         |pending: &mut Vec<InlinePiece>, out: &mut Vec<RawItem>, style: &ComputedStyle| {
-            if !pending.is_empty() {
+            if has_inline_content(pending) {
                 out.push(RawItem::Block {
                     style: style.clone(),
                     extra_left_margin_pt: extra_left,
@@ -497,6 +624,7 @@ fn collect_blocks(
                     });
                 } else if style.display.is_block_like() {
                     flush_pending(&mut pending_inlines, out, current_style);
+                    let start = out.len();
                     let mut inner_inlines = Vec::new();
                     collect_inline_or_nested(
                         children,
@@ -512,14 +640,19 @@ fn collect_blocks(
                         || style.border_bottom.effective_width_pt() > 0.0
                         || style.border_left.effective_width_pt() > 0.0
                         || !matches!(style.height, Dimension::Auto);
-                    if !inner_inlines.is_empty() || has_box_chrome {
+                    if has_inline_content(&inner_inlines) || has_box_chrome {
                         out.push(RawItem::Block {
-                            style: style.clone(),
+                            style: ComputedStyle {
+                                break_before: BreakValue::Auto,
+                                break_after: BreakValue::Auto,
+                                ..style.clone()
+                            },
                             extra_left_margin_pt: extra_left,
                             extra_right_margin_pt: extra_right,
                             inlines: inner_inlines,
                         });
                     }
+                    propagate_container_breaks(&mut out[start..], style);
                 } else {
                     collect_inline_into(children, style, &mut pending_inlines);
                 }
@@ -560,9 +693,13 @@ fn collect_inline_or_nested(
                     continue;
                 }
                 if style.display == Display::Table {
-                    if !inlines.is_empty() {
+                    if has_inline_content(inlines) {
                         out_items.push(RawItem::Block {
-                            style: block_style.clone(),
+                            style: ComputedStyle {
+                                break_before: BreakValue::Auto,
+                                break_after: BreakValue::Auto,
+                                ..block_style.clone()
+                            },
                             extra_left_margin_pt: parent_extra_left,
                             extra_right_margin_pt: parent_extra_right,
                             inlines: std::mem::take(inlines),
@@ -575,14 +712,19 @@ fn collect_inline_or_nested(
                         node: collect_raw_table(children),
                     });
                 } else if style.display.is_block_like() {
-                    if !inlines.is_empty() {
+                    if has_inline_content(inlines) {
                         out_items.push(RawItem::Block {
-                            style: block_style.clone(),
+                            style: ComputedStyle {
+                                break_before: BreakValue::Auto,
+                                break_after: BreakValue::Auto,
+                                ..block_style.clone()
+                            },
                             extra_left_margin_pt: parent_extra_left,
                             extra_right_margin_pt: parent_extra_right,
                             inlines: std::mem::take(inlines),
                         });
                     }
+                    let start = out_items.len();
                     let mut child_inlines = Vec::new();
                     collect_inline_or_nested(
                         children,
@@ -598,14 +740,19 @@ fn collect_inline_or_nested(
                         || style.border_bottom.effective_width_pt() > 0.0
                         || style.border_left.effective_width_pt() > 0.0
                         || !matches!(style.height, Dimension::Auto);
-                    if !child_inlines.is_empty() || has_box_chrome {
+                    if has_inline_content(&child_inlines) || has_box_chrome {
                         out_items.push(RawItem::Block {
-                            style: style.clone(),
+                            style: ComputedStyle {
+                                break_before: BreakValue::Auto,
+                                break_after: BreakValue::Auto,
+                                ..style.clone()
+                            },
                             extra_left_margin_pt: child_extra_left,
                             extra_right_margin_pt: child_extra_right,
                             inlines: child_inlines,
                         });
                     }
+                    propagate_container_breaks(&mut out_items[start..], style);
                 } else {
                     collect_inline_into(children, style, inlines);
                 }
@@ -757,11 +904,10 @@ fn layout_table(
     raw: &RawTable,
     table_style: &ComputedStyle,
     containing_width_pt: f32,
-    fonts: &FontCatalog,
     mode: CompatibilityMode,
     limits: &RenderLimits,
-    total_glyphs: &mut usize,
     diagnostics: &mut Vec<Diagnostic>,
+    text: &mut TextWork<'_>,
 ) -> Result<LayoutTable, RenderError> {
     let col_count = raw
         .cols
@@ -886,11 +1032,10 @@ fn layout_table(
                 &cell.inlines,
                 &cell.style,
                 content_w,
-                fonts,
                 mode,
                 limits,
-                total_glyphs,
                 diagnostics,
+                text,
             )?;
 
             let text_h: f32 = lines.iter().map(|l| l.line_height_pt).sum();
@@ -926,6 +1071,7 @@ fn layout_table(
             height_pt: max_row_height,
             is_header: row.is_header,
             break_inside: row.style.break_inside,
+            break_before: row.style.break_before,
             break_after: row.style.break_after,
             background_color: row.style.background_color,
             cells: layout_cells,
@@ -1140,12 +1286,40 @@ fn layout_block_inlines(
     inlines: &[InlinePiece],
     block_style: &ComputedStyle,
     avail_width: f32,
-    fonts: &FontCatalog,
     mode: CompatibilityMode,
     limits: &RenderLimits,
-    total_glyphs: &mut usize,
     diagnostics: &mut Vec<Diagnostic>,
+    text: &mut TextWork<'_>,
 ) -> Result<Vec<LayoutLine>, RenderError> {
+    let start = text.profile.then(Instant::now);
+    let result = layout_text(
+        inlines,
+        block_style,
+        avail_width,
+        mode,
+        limits,
+        diagnostics,
+        text,
+    );
+    if let Some(start) = start {
+        text.metrics.elapsed += start.elapsed();
+    }
+    result
+}
+
+fn layout_text(
+    inlines: &[InlinePiece],
+    block_style: &ComputedStyle,
+    avail_width: f32,
+    mode: CompatibilityMode,
+    limits: &RenderLimits,
+    diagnostics: &mut Vec<Diagnostic>,
+    text: &mut TextWork<'_>,
+) -> Result<Vec<LayoutLine>, RenderError> {
+    if inlines.is_empty() {
+        return Ok(Vec::new());
+    }
+    let fonts = text.fonts;
     let hard_lines = normalize_inline_whitespace(inlines);
     let mut lines_out = Vec::new();
 
@@ -1181,10 +1355,9 @@ fn layout_block_inlines(
             &resolved,
             avail_width,
             block_style.white_space,
-            fonts,
             limits,
-            total_glyphs,
             diagnostics,
+            text,
         )?;
         lines_out.extend(wrapped);
     }
@@ -1421,11 +1594,11 @@ fn wrap_resolved_units(
     units: &[ResolvedUnit],
     avail_width: f32,
     white_space: WhiteSpace,
-    fonts: &FontCatalog,
     limits: &RenderLimits,
-    total_glyphs: &mut usize,
     diagnostics: &[Diagnostic],
+    text: &mut TextWork<'_>,
 ) -> Result<Vec<LayoutLine>, RenderError> {
+    let fonts = text.fonts;
     if units.is_empty() {
         return Ok(Vec::new());
     }
@@ -1473,8 +1646,8 @@ fn wrap_resolved_units(
         }
         if !allow_soft_wrap {
             let line = build_shaped_line(&units[line_start..next_end], fonts);
-            *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
-            check_glyph_limit(*total_glyphs, limits, diagnostics)?;
+            text.glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+            check_glyph_limit(text.glyphs, limits, diagnostics)?;
             lines.push(line);
             line_start = next_end;
             prev_end = next_end;
@@ -1482,7 +1655,7 @@ fn wrap_resolved_units(
         }
 
         let candidate_slice = trim_slice_end(&units[line_start..next_end], preserve_trailing_ws);
-        let candidate_width = measure_units_width(candidate_slice, fonts);
+        let candidate_width = measure_units_width(candidate_slice, text);
 
         if line_start == prev_end {
             if candidate_width <= avail_width + 1e-4 {
@@ -1492,7 +1665,7 @@ fn wrap_resolved_units(
                 while pos < next_end {
                     let mut fit_end = pos + 1;
                     while fit_end < next_end {
-                        let w = measure_units_width(&units[pos..fit_end + 1], fonts);
+                        let w = measure_units_width(&units[pos..fit_end + 1], text);
                         if w <= avail_width + 1e-4 {
                             fit_end += 1;
                         } else {
@@ -1501,8 +1674,8 @@ fn wrap_resolved_units(
                     }
                     let slice = trim_slice_end(&units[pos..fit_end], preserve_trailing_ws);
                     let line = build_shaped_line(slice, fonts);
-                    *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
-                    check_glyph_limit(*total_glyphs, limits, diagnostics)?;
+                    text.glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+                    check_glyph_limit(text.glyphs, limits, diagnostics)?;
                     lines.push(line);
                     pos = fit_end;
                     if !preserve_trailing_ws {
@@ -1519,8 +1692,8 @@ fn wrap_resolved_units(
         } else {
             let emit_slice = trim_slice_end(&units[line_start..prev_end], preserve_trailing_ws);
             let line = build_shaped_line(emit_slice, fonts);
-            *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
-            check_glyph_limit(*total_glyphs, limits, diagnostics)?;
+            text.glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+            check_glyph_limit(text.glyphs, limits, diagnostics)?;
             lines.push(line);
 
             line_start = prev_end;
@@ -1536,12 +1709,12 @@ fn wrap_resolved_units(
             }
 
             let single_slice = trim_slice_end(&units[line_start..next_end], preserve_trailing_ws);
-            if measure_units_width(single_slice, fonts) > avail_width + 1e-4 {
+            if measure_units_width(single_slice, text) > avail_width + 1e-4 {
                 let mut pos = line_start;
                 while pos < next_end {
                     let mut fit_end = pos + 1;
                     while fit_end < next_end {
-                        let w = measure_units_width(&units[pos..fit_end + 1], fonts);
+                        let w = measure_units_width(&units[pos..fit_end + 1], text);
                         if w <= avail_width + 1e-4 {
                             fit_end += 1;
                         } else {
@@ -1550,8 +1723,8 @@ fn wrap_resolved_units(
                     }
                     let slice = trim_slice_end(&units[pos..fit_end], preserve_trailing_ws);
                     let line = build_shaped_line(slice, fonts);
-                    *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
-                    check_glyph_limit(*total_glyphs, limits, diagnostics)?;
+                    text.glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+                    check_glyph_limit(text.glyphs, limits, diagnostics)?;
                     lines.push(line);
                     pos = fit_end;
                     if !preserve_trailing_ws {
@@ -1572,8 +1745,8 @@ fn wrap_resolved_units(
         let slice = trim_slice_end(&units[line_start..], preserve_trailing_ws);
         if !slice.is_empty() {
             let line = build_shaped_line(slice, fonts);
-            *total_glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
-            check_glyph_limit(*total_glyphs, limits, diagnostics)?;
+            text.glyphs += line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>();
+            check_glyph_limit(text.glyphs, limits, diagnostics)?;
             lines.push(line);
         }
     }
@@ -1611,10 +1784,10 @@ fn trim_slice_end(units: &[ResolvedUnit], preserve_ws: bool) -> &[ResolvedUnit] 
     &units[..end]
 }
 
-fn measure_units_width(units: &[ResolvedUnit], fonts: &FontCatalog) -> f32 {
+fn measure_units_width(units: &[ResolvedUnit], work: &mut TextWork<'_>) -> f32 {
     group_runs(units)
         .into_iter()
-        .map(|(font_id, style, text)| shape_run(font_id, &style, text, fonts).width_pt)
+        .map(|(font_id, style, text)| work.width(font_id, style.font_size_pt, text))
         .sum()
 }
 
@@ -1673,6 +1846,16 @@ fn group_runs(units: &[ResolvedUnit]) -> Vec<(FontId, ComputedStyle, String)> {
     runs
 }
 
+fn shape_buffer(face: &FontFaceData, text: &str) -> Option<harfrust::Buffer> {
+    let shaper = harfrust::ShaperFont::new(face.skrifa_font());
+    let mut buffer = harfrust::Buffer::new();
+    buffer.push_str(text);
+    buffer.set_direction(harfrust::Direction::LeftToRight);
+    buffer.guess_segment_properties();
+    harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::default()).ok()?;
+    Some(buffer)
+}
+
 fn shape_run(
     font_id: FontId,
     style: &ComputedStyle,
@@ -1690,12 +1873,7 @@ fn shape_run(
         };
     };
 
-    let shaper = harfrust::ShaperFont::new(face_data.skrifa_font());
-    let mut buffer = harfrust::Buffer::new();
-    buffer.push_str(&text);
-    buffer.set_direction(harfrust::Direction::LeftToRight);
-    buffer.guess_segment_properties();
-    if harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::default()).is_err() {
+    let Some(buffer) = shape_buffer(face_data, &text) else {
         return ShapedRun {
             font_id,
             font_size_pt: style.font_size_pt,
@@ -1704,7 +1882,7 @@ fn shape_run(
             glyphs: Vec::new(),
             text,
         };
-    }
+    };
 
     let infos = buffer.glyph_infos();
     let positions = buffer.glyph_positions();

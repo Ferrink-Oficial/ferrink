@@ -1,6 +1,6 @@
-# Esteira de desenvolvimento para M1
+# Esteira de desenvolvimento
 
-A esteira executa **até três rodadas por tarefa** por padrão: cria branch e worktree isolados a partir do HEAD limpo, usa Codex para implementar, executa formatação, Clippy e testes Rust, e chama `agy` para revisão independente do diff staged. Preserva evidências e corrige achados e falhas de checks em novas rodadas e termina em `ready_for_integration` somente após checks e revisão sem achados. Não integra PR, não faz merge nem fecha milestones automaticamente; não há ainda fila, integração automática, benchmark de fidelidade completo ou operação distribuída. A existência da esteira não comprova M1.
+A esteira executa **até três rodadas por tarefa** por padrão: cria branch e worktree isolados a partir do HEAD limpo, usa Codex para implementar, executa formatação, Clippy e testes Rust, e chama `agy` para revisão independente do diff staged. Preserva evidências e corrige achados e falhas de checks em novas rodadas e termina em `ready_for_integration` somente após checks e revisão sem achados. Não integra PR, não faz merge nem fecha milestones automaticamente; não há ainda fila, integração automática, benchmark de fidelidade completo ou operação distribuída. A existência da esteira não comprova as fundações.
 
 ## Pré-requisitos
 
@@ -34,4 +34,4 @@ O primeiro backlog está em [tasks/m1/backlog.md](../automation/tasks/m1/backlog
 python3 -m unittest discover -s tests -p test_automation.py -v
 ```
 
-Os testes simulam os executores com Git e worktrees temporários; cobrem sucesso pendente de revisão, revisão vazia, permissão negada e alterações não autorizadas pelo revisor. Eles não substituem uma execução real completa com as contas autenticadas. CI executa esses testes como parte da suíte Python. Para o motor, é necessário ampliar os gates para validação estrutural/visual independente, Unicode e fontes incorporadas, conforme [M1](roadmap/m1-m3.md#m1--fundamentos-e-texto).
+Os testes simulam os executores com Git e worktrees temporários; cobrem sucesso pendente de revisão, revisão vazia, permissão negada e alterações não autorizadas pelo revisor. Eles não substituem uma execução real completa com as contas autenticadas. CI executa esses testes como parte da suíte Python. Para o motor, é necessário ampliar os gates para validação estrutural/visual independente, Unicode e fontes incorporadas, conforme [fundamentos e texto](roadmap/foundations-invoice-pagination.md#fundamentos-e-texto).

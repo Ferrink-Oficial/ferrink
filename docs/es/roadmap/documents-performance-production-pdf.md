@@ -1,20 +1,20 @@
-# M4–M7: documentos, rendimiento, producción y PDF
+# documentos reales hasta perfiles PDF: documentos, rendimiento, producción y PDF
 
 Los elementos son obligatorios y siguen el [contrato de validación](validation.md). Los valores aún no definidos deben aprobarse y versionarse antes de la ejecución; su ausencia mantiene el elemento abierto.
 
-## M4 — Funciones para documentos reales
+## Funciones para documentos reales
 
 **Objetivo:** renderizar los casos de documento y medios del corpus y plantillas reales representativas con comportamiento especificado.
 
 - [ ] **Imágenes y recursos:** PNG, JPEG, transparencia, dimensiones, relación de aspecto, fuentes y rutas relativas; caché por contenido y política de resolución. **Micro:** dimensiones, corrupción, límites y recursos faltantes; **macro:** `images` y fixtures con recursos locales pasan comparación visual, enlaces y límites, sin acceso no autorizado.
 - [ ] **SVG:** formas, trazados, transformaciones, texto, recorte, degradados y fuentes según fixtures de conformidad. **Micro:** geometría y propiedades de cada primitiva; **macro:** `svg` y casos con combinaciones, bordes y saltos pasan comparación raster y verificación de contenido vectorial cuando se exija.
 - [ ] **Texto y diseño de documento:** párrafos largos, listas, secciones, alineación, huérfanas/viudas, bloques indivisibles, saltos explícitos, columnas, etiquetas y tablas con `rowspan`/`colspan`. **Micro:** casos mínimos por regla e interacciones con límites; **macro:** `contract`, `page-breaks`, `table-spans`, `columns` y `labels` pasan sin pérdida, con páginas, geometría y texto esperados.
-- [ ] **Tipografía y navegación:** familias, pesos, cursiva, enlaces internos/externos, marcadores y metadatos; semántica preservada. **Micro:** selección/fallback y destinos; **macro:** `typography` para las funciones declaradas y documentos de navegación se extraen y abren en lectores independientes. El bidi complejo debe cumplir M8.
+- [ ] **Tipografía y navegación:** familias, pesos, cursiva, enlaces internos/externos, marcadores y metadatos; semántica preservada. **Micro:** selección/fallback y destinos; **macro:** `typography` para las funciones declaradas y documentos de navegación se extraen y abren en lectores independientes. El bidi complejo debe cumplir compatibilidad web.
 - [ ] **Corpus real y cobertura:** versionar un catálogo no vacío de plantillas anonimizadas, fuentes, recursos, expectativas y tolerancias, cubriendo documentos cortos, largos y gráficos. **Micro:** casos negativos por función; **macro:** cada plantilla pasa los gates; publicar matriz de conformidad y casos pendientes. Documentar la selección por sí sola no concluye este elemento.
 
-**Conclusión:** todos los elementos y fixtures citados pasan, incluidos los componentes de texto necesarios; la matriz de cobertura y los informes se publican. Donde el fixture `typography` exige bidi, su aprobación completa depende de M8 y no puede declararse antes.
+**Conclusión:** todos los elementos y fixtures citados pasan, incluidos los componentes de texto necesarios; la matriz de cobertura y los informes se publican. Donde el fixture `typography` exige bidi, su aprobación completa depende de compatibilidad web y no puede declararse antes.
 
-## M5 — Rendimiento y escala
+## Rendimiento y escala
 
 **Objetivo:** demostrar ventaja para una población definida sin sacrificar corrección.
 
@@ -25,7 +25,7 @@ Los elementos son obligatorios y siguen el [contrato de validación](validation.
 
 **Conclusión:** todos los elementos y el gate cuantitativo pasan en un runner dedicado y la evidencia completa queda disponible. Una ganancia limitada a la población medida no significa supremacía universal.
 
-## M6 — Resiliencia y producción
+## Resiliencia y producción
 
 **Objetivo:** ejecutar con seguridad, previsibilidad, diagnóstico y recuperación, incluso con entradas no confiables.
 
@@ -37,7 +37,7 @@ Los elementos son obligatorios y siguen el [contrato de validación](validation.
 
 **Conclusión:** los límites y SLOs preaprobados se cumplen, las pruebas adversarias y de recuperación pasan y el piloto en sombra/canario con rollback produce evidencia. La documentación sin ejecución no cierra el hito.
 
-## M7 — PDF especializado
+## PDF especializado
 
 **Objetivo:** producir PDFs accesibles y archivables para perfiles identificados, con evidencia técnica y humana.
 

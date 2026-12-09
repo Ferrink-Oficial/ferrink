@@ -1,6 +1,6 @@
-# M1 development pipeline
+# Development pipeline
 
-The pipeline runs **up to three rounds per task** by default: it creates an isolated branch and worktree from a clean HEAD, uses Codex to implement, runs formatting, Clippy and Rust tests, and asks `agy` for an independent review of the staged diff. It retains evidence, retries failed checks or review findings, and ends in `ready_for_integration` only after checks and a structured review without findings. It does not integrate PRs, merge or close milestones automatically; queueing, automatic integration, complete native fidelity benchmarks and distributed operation do not yet exist. The pipeline's existence does not prove M1 is complete.
+The pipeline runs **up to three rounds per task** by default: it creates an isolated branch and worktree from a clean HEAD, uses Codex to implement, runs formatting, Clippy and Rust tests, and asks `agy` for an independent review of the staged diff. It retains evidence, retries failed checks or review findings, and ends in `ready_for_integration` only after checks and a structured review without findings. It does not integrate PRs, merge or close milestones automatically; queueing, automatic integration, complete native fidelity benchmarks and distributed operation do not yet exist. The pipeline's existence does not prove the foundations are complete.
 
 ## Prerequisites
 
@@ -34,4 +34,4 @@ The initial backlog is at [tasks/m1/backlog.md](../../automation/tasks/m1/backlo
 python3 -m unittest discover -s tests -p test_automation.py -v
 ```
 
-Tests simulate executors with temporary Git repositories and worktrees; they cover success awaiting review, empty review, denied permissions and unauthorized reviewer changes. They do not replace a complete real run with authenticated accounts. CI runs these tests in the Python suite. Engine gates must expand to independent structural/visual validation, Unicode and embedded fonts, as specified in [M1](roadmap/m1-m3.md#m1--foundations-and-text) (Portuguese).
+Tests simulate executors with temporary Git repositories and worktrees; they cover success awaiting review, empty review, denied permissions and unauthorized reviewer changes. They do not replace a complete real run with authenticated accounts. CI runs these tests in the Python suite. Engine gates must expand to independent structural/visual validation, Unicode and embedded fonts, as specified in [foundations and text](roadmap/foundations-invoice-pagination.md#foundations-and-text).

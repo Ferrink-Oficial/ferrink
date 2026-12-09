@@ -26,7 +26,7 @@ const DOCS = [
     id: 'usage',
     sources: {
       en: 'docs/en/usage.md',
-      'pt-BR': 'docs/uso.md',
+      'pt-BR': 'docs/usage.md',
       es: 'docs/es/usage.md',
     },
   },
@@ -95,11 +95,11 @@ const DOCS = [
     },
   },
   {
-    id: 'm1-pipeline',
+    id: 'development-pipeline',
     sources: {
-      en: 'docs/en/m1-pipeline.md',
-      'pt-BR': 'docs/esteira-m1.md',
-      es: 'docs/es/m1-pipeline.md',
+      en: 'docs/en/development-pipeline.md',
+      'pt-BR': 'docs/development-pipeline.md',
+      es: 'docs/es/development-pipeline.md',
     },
   },
   {
@@ -111,42 +111,42 @@ const DOCS = [
     },
   },
   {
-    id: 'roadmap/m1-m3',
+    id: 'roadmap/foundations-invoice-pagination',
     sources: {
-      en: 'docs/en/roadmap/m1-m3.md',
-      'pt-BR': 'docs/roadmap/m1-m3.md',
-      es: 'docs/es/roadmap/m1-m3.md',
+      en: 'docs/en/roadmap/foundations-invoice-pagination.md',
+      'pt-BR': 'docs/roadmap/foundations-invoice-pagination.md',
+      es: 'docs/es/roadmap/foundations-invoice-pagination.md',
     },
   },
   {
-    id: 'roadmap/m4-m7',
+    id: 'roadmap/documents-performance-production-pdf',
     sources: {
-      en: 'docs/en/roadmap/m4-m7.md',
-      'pt-BR': 'docs/roadmap/m4-m7.md',
-      es: 'docs/es/roadmap/m4-m7.md',
+      en: 'docs/en/roadmap/documents-performance-production-pdf.md',
+      'pt-BR': 'docs/roadmap/documents-performance-production-pdf.md',
+      es: 'docs/es/roadmap/documents-performance-production-pdf.md',
     },
   },
   {
-    id: 'roadmap/m8-m10',
+    id: 'roadmap/web-publishing-ecosystem',
     sources: {
-      en: 'docs/en/roadmap/m8-m10.md',
-      'pt-BR': 'docs/roadmap/m8-m10.md',
-      es: 'docs/es/roadmap/m8-m10.md',
+      en: 'docs/en/roadmap/web-publishing-ecosystem.md',
+      'pt-BR': 'docs/roadmap/web-publishing-ecosystem.md',
+      es: 'docs/es/roadmap/web-publishing-ecosystem.md',
     },
   },
   {
-    id: 'roadmap/m11-documentation',
+    id: 'roadmap/documentation-experience',
     sources: {
-      en: 'docs/en/roadmap/m11-documentation.md',
-      'pt-BR': 'docs/roadmap/m11-documentacao.md',
-      es: 'docs/es/roadmap/m11-documentation.md',
+      en: 'docs/en/roadmap/documentation-experience.md',
+      'pt-BR': 'docs/roadmap/documentation-experience.md',
+      es: 'docs/es/roadmap/documentation-experience.md',
     },
   },
   {
     id: 'roadmap/validation',
     sources: {
       en: 'docs/en/roadmap/validation.md',
-      'pt-BR': 'docs/roadmap/validacao.md',
+      'pt-BR': 'docs/roadmap/validation.md',
       es: 'docs/es/roadmap/validation.md',
     },
   },

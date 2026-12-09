@@ -6,29 +6,29 @@ Scope includes HTML, CSS, JavaScript, dynamic content, long documents, internati
 
 ## Milestones and detailed specifications
 
-M1–M3 detailed specifications are available in English; the remaining linked detailed specifications are currently in Portuguese while translations are pending.
+Detailed specifications are available in English, Brazilian Portuguese and Spanish.
 
 | Milestone | Objective | Details |
 |---|---|---|
-| M1 | Foundations and text | [Architecture, fonts, Unicode and PDF](roadmap/m1-m3.md#m1--foundations-and-text) |
-| M2 | First native invoice | [HTML, CSS, boxes and tables](roadmap/m1-m3.md#m2--first-native-invoice) |
-| M3 | Pagination and long tables | [Fragmentation, counters and tables](roadmap/m1-m3.md#m3--pagination-and-long-tables) |
-| M4 | Real-document capabilities | [Images, SVG, documents and layouts](roadmap/m4-m7.md#m4--real-document-capabilities) |
-| M5 | Performance and scale | [Reproducible comparison and cost](roadmap/m4-m7.md#m5--performance-and-scale) |
-| M6 | Resilience and production | [Isolation, API and operations](roadmap/m4-m7.md#m6--resilience-and-production) |
-| M7 | Specialized PDF | [Accessibility and conformance](roadmap/m4-m7.md#m7--specialized-pdf) |
-| M8 | Broad web compatibility | [HTML, CSS and JavaScript](roadmap/m8-m10.md#m8--broad-web-compatibility) |
-| M9 | Advanced publishing | [Publishing features](roadmap/m8-m10.md#m9--advanced-publishing) |
-| M10 | Distributed scale and evolution | [Service, ecosystem and maintenance](roadmap/m8-m10.md#m10--distributed-scale-and-evolution) |
-| M11 | Documentation and experience | [Guides, examples and validation](roadmap/m11-documentation.md) |
+| Foundations | Foundations and text | [Architecture, fonts, Unicode and PDF](roadmap/foundations-invoice-pagination.md#foundations-and-text) |
+| Invoice | First native invoice | [HTML, CSS, boxes and tables](roadmap/foundations-invoice-pagination.md#first-native-invoice) |
+| Pagination | Pagination and long tables | [Fragmentation, counters and tables](roadmap/foundations-invoice-pagination.md#pagination-and-long-tables) |
+| real-document capabilities | Real-document capabilities | [Images, SVG, documents and layouts](roadmap/documents-performance-production-pdf.md#real-document-capabilities) |
+| performance and scale | Performance and scale | [Reproducible comparison and cost](roadmap/documents-performance-production-pdf.md#performance-and-scale) |
+| resilience and production | Resilience and production | [Isolation, API and operations](roadmap/documents-performance-production-pdf.md#resilience-and-production) |
+| PDF profiles | Specialized PDF | [Accessibility and conformance](roadmap/documents-performance-production-pdf.md#specialized-pdf) |
+| web compatibility | Broad web compatibility | [HTML, CSS and JavaScript](roadmap/web-publishing-ecosystem.md#broad-web-compatibility) |
+| advanced publishing | Advanced publishing | [Publishing features](roadmap/web-publishing-ecosystem.md#advanced-publishing) |
+| distributed scale and evolution | Distributed scale and evolution | [Service, ecosystem and maintenance](roadmap/web-publishing-ecosystem.md#distributed-scale-and-evolution) |
+| documentation and experience | Documentation and experience | [Guides, examples and validation](roadmap/documentation-experience.md) |
 
-Dependencies are technical, not chronological: M2 depends on the relevant M1 foundations; M3 depends on M2; M4 depends on its components and its complete typography fixture depends on M8 bidi; M5 depends on fidelity-validated candidates and the M8 runtime for the JavaScript population; M6 has requirements applicable from M1; M7–M11 can advance in parallel when their dependencies are ready. In M10, implement bindings before documenting and testing them in M11; closing M10 requires M11. M5 and M6 do not mean coverage expansion is complete.
+Dependencies are technical, not chronological: the invoice depends on the relevant foundations; pagination depends on the invoice; real-document capabilities depends on its components and its complete typography fixture depends on web compatibility bidi; performance and scale depends on fidelity-validated candidates and the web compatibility runtime for the JavaScript population; resilience and production has requirements applicable from the foundations; PDF profiles through documentation can advance in parallel when their dependencies are ready. In distributed scale and evolution, implement bindings before documenting and testing them in documentation and experience; closing distributed scale and evolution requires documentation and experience. performance and scale and resilience and production do not mean coverage expansion is complete.
 
 ## Completion and validation
 
 The [validation plan](roadmap/validation.md) defines evidence, micro and macro tests, CI, benchmarking, evals, determinism and common acceptance criteria. Each milestone item specifies inputs, observables and validation methods; pending detailed matrices, versions and thresholds must be completed and versioned before running the gate, and their absence blocks completion. A checkbox can only be marked with traceable evidence, reproducible execution and a negative check of the test itself; pending targets do not count as success. Every milestone requires all items and dependencies, not just evaluation or documentation.
 
-**Current state:** the native engine completes milestones M1 and M2 (`render-core` modular 8-stage pipeline, explicit encodings, pinned embedded TrueType fonts, `harfrust` shaping, UAX #14 line breaking, `/ToUnicode`, CSS cascade with `font` shorthand, box model, fixed-layout collapsed-border tables, `@page` A4/margin boxes with `counter(page)`/`counter(pages)`, strict diagnostics, limits, deny-by-default resources, two-reader validation via `pypdf` and `pypdfium2`, and frozen-threshold differential validation of `invoice` against WeasyPrint in `tests/invoice_validation.py`). M3+ multipage table repetition/fragmentation, M4+ images/SVG, and comparative native benchmarks remain open; the configured strict `pdfbench` gate still tests the delegated reference worker. Current load testing validates PDF framing only and uses a closed workload. See [usage](usage.md), [benchmark](benchmark.md), [quality](quality.md) and [baseline](../../baseline/README.md).
+**Current state:** the native engine implements foundations, invoices, and pagination (`render-core` modular 8-stage pipeline, explicit encodings, pinned embedded TrueType fonts, `harfrust` shaping, UAX #14 line breaking, `/ToUnicode`, CSS cascade with `font` shorthand, box model, fixed-layout collapsed-border tables, `@page` A4/margin boxes with `counter(page)`/`counter(pages)`, strict diagnostics, limits, deny-by-default resources, two-reader validation via `pypdf` and `pypdfium2`, and frozen-threshold differential validation of `invoice` against WeasyPrint in `tests/invoice_validation.py`). The long tables have native pagination and reference fidelity gates. Images/SVG and controlled comparative native performance remain open; the configured strict `pdfbench` gate still tests the delegated reference worker. Current load testing validates PDF framing only and uses a closed workload. See [usage](usage.md), [benchmark](benchmark.md), [quality](quality.md) and [baseline](../../baseline/README.md).
 
 ## Technical references
 

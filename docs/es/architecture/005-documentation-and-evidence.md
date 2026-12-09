@@ -21,20 +21,20 @@ Generar la referencia de Rust con `rustdoc` y la de HTTP a partir de la especifi
 | Referencia | Tipos, formatos, errores, propiedad de memoria, concurrencia, versiones y plataforma soportada |
 | Operación y contribución | Protocolo, configuración, migración, seguridad, observabilidad, arquitectura, roadmap y reproducción de evidencias |
 
-Cada cambio de comportamiento público actualiza, según proceda, referencias, guía, ejemplos, changelog y matriz de cobertura en el mismo PR. Marcar páginas e interfaces futuras como planificadas. Los ejemplos de recursos publicados generan PDF en ambiente limpio. CI verifica enlaces, construcción, referencia, ejecución y resultado. Incluir una prueba negativa del gate y evaluación de accesibilidad conforme a [M11](../roadmap/m11-documentation.md).
+Cada cambio de comportamiento público actualiza, según proceda, referencias, guía, ejemplos, changelog y matriz de cobertura en el mismo PR. Marcar páginas e interfaces futuras como planificadas. Los ejemplos de recursos publicados generan PDF en ambiente limpio. CI verifica enlaces, construcción, referencia, ejecución y resultado. Incluir una prueba negativa del gate y evaluación de accesibilidad conforme a [documentación y experiencia](../roadmap/documentation-experience.md).
 
 ## Secuencia de implementación y aceptación
 
 | Marco | Entrega y evidencia |
 |---|---|
-| [M1–M3](../roadmap/m1-m3.md) | Evolucionar el texto, diseño, factura y tablas largas por el camino nativo. Probar etapas y casos positivos, negativos, fronteras y regresiones de paginación. Validar estructura, texto y raster con lectores independientes. |
-| [M4–M5](../roadmap/m4-m7.md) | Ampliar recursos de documentos y medir candidatos con fidelidad demostrada. Preservar fallas en los denominadores y usar ambiente dedicado para el gate de costo y latencia. |
-| [M6](../roadmap/m4-m7.md#m6--resiliencia-y-producción) | Incorporar límites desde M1. Homologar aislamiento, recursos bloqueados, protocolo, operación, estado de jobs y recuperación bajo fallas. |
-| [M7–M9](../roadmap.md#hitos-y-especificaciones-detalladas) | Validar perfiles PDF, plataforma web y publicación avanzada según sus matrices. Incluir el entorno de ejecución y la condición de preparación para imprimir de M8, además de las interacciones con fragmentación y semántica PDF. |
-| [M10](../roadmap/m8-m10.md#m10--escala-distribuida-y-evolución) | Validar portabilidad, ABI, bindings, SDKs y mejoras. Ejecutar los mismos datos de prueba después de la instalación en ambientes limpios e incluir errores, concurrencia y ownership. Ejercitar la carga abierta, duplicados, pérdida de concesión, cancelación concurrente y recuperación. |
-| [M11](../roadmap/m11-documentation.md) | Entregar documentación con cada interfaz. El cierre de M10 exige la conclusión de M11. |
+| [Fundamentos, factura y paginación](../roadmap/foundations-invoice-pagination.md) | Evolucionar el texto, diseño, factura y tablas largas por el camino nativo. Probar etapas y casos positivos, negativos, fronteras y regresiones de paginación. Validar estructura, texto y raster con lectores independientes. |
+| [documentos y rendimiento](../roadmap/documents-performance-production-pdf.md) | Ampliar recursos de documentos y medir candidatos con fidelidad demostrada. Preservar fallas en los denominadores y usar ambiente dedicado para el gate de costo y latencia. |
+| [resiliencia y producción](../roadmap/documents-performance-production-pdf.md#resiliencia-y-producción) | Incorporar límites desde los fundamentos. Homologar aislamiento, recursos bloqueados, protocolo, operación, estado de jobs y recuperación bajo fallas. |
+| [perfiles PDF–publicación avanzada](../roadmap.md#hitos-y-especificaciones-detalladas) | Validar perfiles PDF, plataforma web y publicación avanzada según sus matrices. Incluir el entorno de ejecución y la condición de preparación para imprimir de compatibilidad web, además de las interacciones con fragmentación y semántica PDF. |
+| [escala distribuida y evolución](../roadmap/web-publishing-ecosystem.md#escala-distribuida-y-evolución) | Validar portabilidad, ABI, bindings, SDKs y mejoras. Ejecutar los mismos datos de prueba después de la instalación en ambientes limpios e incluir errores, concurrencia y ownership. Ejercitar la carga abierta, duplicados, pérdida de concesión, cancelación concurrente y recuperación. |
+| [documentación y experiencia](../roadmap/documentation-experience.md) | Entregar documentación con cada interfaz. El cierre de escala distribuida y evolución exige la conclusión de documentación y experiencia. |
 
-La tabla agrupa entregas por dependencia técnica. La fixture integral de tipografía de M4 depende de bidi en M8, y la población JavaScript de M5 depende del runtime de M8. M7 – M11 pueden avanzar en paralelo cuando sus dependencias estén disponibles.
+La tabla agrupa entregas por dependencia técnica. La fixture integral de tipografía de capacidades para documentos reales depende de bidi en compatibilidad web, y la población JavaScript de rendimiento y escala depende del runtime de compatibilidad web. perfiles PDF hasta documentación pueden avanzar en paralelo cuando sus dependencias estén disponibles.
 
 Cada matriz declara versiones, configuración, casos y evidencias. Los [criterios de roadmap](../roadmap/validation.md) rigen la fidelidad, el desempeño y la conclusión. El [benchmark](../benchmark.md) y los [gates actuales](../quality.md) continúan describiendo la infraestructura ya disponible.
 

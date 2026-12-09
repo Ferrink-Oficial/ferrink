@@ -1,6 +1,6 @@
-# M11 — Documentação, exemplos e experiência de desenvolvimento
+# Documentação, exemplos e experiência de desenvolvimento
 
-**Objetivo:** permitir que usuários e contribuidores entendam, instalem, integrem, avaliem e operem a engine com segurança. A documentação é entregue junto de cada funcionalidade, não apenas ao fim do projeto. O [contrato de validação](validacao.md) também se aplica a este marco.
+**Objetivo:** permitir que usuários e contribuidores entendam, instalem, integrem, avaliem e operem a engine com segurança. A documentação é entregue junto de cada funcionalidade, não apenas ao fim do projeto. O [contrato de validação](validation.md) também se aplica a este marco.
 
 ## Terminologia
 
