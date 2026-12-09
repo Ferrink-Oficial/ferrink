@@ -84,14 +84,16 @@ def read_cgroup(proc_cgroup=Path('/proc/self/cgroup'), mountinfo=Path('/proc/sel
     """Return observable CPU quota and memory metrics, or None when unavailable.
 
     CPU quota and memory limit are the tightest visible finite ancestor limits.
-    Current and peak memory are for the process's own cgroup, not its ancestors.
+    Current and peak memory and cumulative CPU usage describe the process's
+    cgroup, including other members and descendants, not just benchmark workers.
     """
     groups = _memberships(_read(Path(proc_cgroup)) or "")
     mounts = list(_mounts(_read(Path(mountinfo)) or ""))
     result = {"cpu_quota_cores": None, "memory_current_bytes": None,
               "memory_peak_bytes": None, "memory_limit_bytes": None,
               "cpu_path": None, "memory_path": None, "cpu_version": None,
-              "memory_version": None}
+              "memory_version": None, "cpu_usage_ns": None,
+              "cpu_usage_path": None, "cpu_usage_version": None}
     for controller in ("cpu", "memory"):
         resolved = _resolve(mounts, groups, controller)
         if resolved is None:
@@ -121,4 +123,18 @@ def read_cgroup(proc_cgroup=Path('/proc/self/cgroup'), mountinfo=Path('/proc/sel
             # v1 encodes unlimited using a page-aligned value near LONG_MAX.
             limits = [value for value in limits if value is not None and (version == 2 or value < 2**60)]
             result['memory_limit_bytes'] = min(limits, default=None)
+    accounting = _resolve(mounts, groups, "cpuacct")
+    if accounting is not None:
+        kind, _, leaf = accounting
+        result["cpu_usage_path"] = str(leaf)
+        result["cpu_usage_version"] = 2 if kind == "cgroup2" else 1
+        if kind == "cgroup2":
+            lines = (_read(leaf / "cpu.stat") or "").splitlines()
+            values = [line.split() for line in lines if line.split()[:1] == ["usage_usec"]]
+            if len(values) == 1 and len(values[0]) == 2:
+                usage = _number(values[0][1])
+                if usage is not None:
+                    result["cpu_usage_ns"] = usage * 1000
+        else:
+            result["cpu_usage_ns"] = _number(_read(leaf / "cpuacct.usage"))
     return result

@@ -64,7 +64,7 @@ class ProfileProtocolTests(unittest.TestCase):
                 path.write_text("<p>Benchmark</p>", encoding="utf-8")
             options = {
                 "candidate": shlex.join([sys.executable, str(script)]), "chromium": None,
-                "native_stage_timings": True, "temperature": "cold", "warmup": 0, "jobs": 2,
+                "native_stage_timings": True, "temperature": "cold", "warmup": 0, "jobs": 3,
                 "seconds": 0, "arrival_rate": 10, "arrival_pattern": "burst", "seed": 1,
                 "timeout": 5, "sample_ms": 50, "vcpus": 1, "memory_gib": 1,
                 "cpu_rate": 0, "memory_rate": 0,
@@ -72,7 +72,8 @@ class ProfileProtocolTests(unittest.TestCase):
             for execute in (trial, open_trial):
                 with self.subTest(execute=execute.__name__):
                     result = execute("candidate", paths, 1, options)
-                    self.assertEqual([job["native_profile"] for job in result["jobs"]], [PROFILE, None])
+                    self.assertEqual([job["native_profile"] for job in result["jobs"]], [PROFILE, None, PROFILE])
+                    self.assertEqual([job["renderer_restarts"] for job in result["jobs"]], [0, 0, 1])
                     self.assertEqual(result["render_failures"], 1)
 
     def test_unprofiled_contract(self):

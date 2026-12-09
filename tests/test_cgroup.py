@@ -88,3 +88,39 @@ class CgroupTests(unittest.TestCase):
         result = read_cgroup(proc, mounts)
         self.assertEqual(result["cpu_quota_cores"], .5)
         self.assertEqual(result["memory_limit_bytes"], 1024)
+
+    def test_cpu_usage_v2_and_unavailable(self):
+        base = self.directory
+        mount = base / "unified"
+        proc, mounts = base / "cgroup", base / "mountinfo"
+        put(proc, "0::/job\n")
+        put(mounts, f"1 0 0:1 / {mount} rw - cgroup2 cgroup rw\n")
+        stat = mount / "job" / "cpu.stat"
+        put(stat, "usage_usec 12345\nuser_usec 10000\n")
+        result = read_cgroup(proc, mounts)
+        self.assertEqual(result["cpu_usage_ns"], 12345000)
+        self.assertEqual(result["cpu_usage_path"], str(mount / "job"))
+        self.assertEqual(result["cpu_usage_version"], 2)
+        for contents in ("user_usec 10\n", "usage_usec -1\n", "usage_usec bad\n",
+                         "usage_usec 1\nusage_usec 2\n"):
+            put(stat, contents)
+            self.assertIsNone(read_cgroup(proc, mounts)["cpu_usage_ns"])
+        stat.unlink()
+        self.assertIsNone(read_cgroup(proc, mounts)["cpu_usage_ns"])
+
+    def test_cpu_usage_v1_separate_accounting_and_hybrid(self):
+        base = self.directory
+        cpu, accounting, unified = base / "cpu", base / "accounting", base / "unified"
+        proc, mounts = base / "cgroup", base / "mountinfo"
+        put(proc, "0::/job\n2:cpu:/cpu/job\n3:cpuacct:/acct/job\n")
+        put(mounts, f"1 0 0:1 / {unified} rw - cgroup2 cgroup rw\n"
+                    f"2 0 0:2 /cpu {cpu} rw - cgroup cgroup rw,cpu\n"
+                    f"3 0 0:3 /acct {accounting} rw - cgroup cgroup rw,cpuacct\n")
+        put(unified / "job" / "cpu.stat", "usage_usec 999\n")
+        put(accounting / "job" / "cpuacct.usage", "123456789")
+        result = read_cgroup(proc, mounts)
+        self.assertEqual(result["cpu_usage_ns"], 123456789)
+        self.assertEqual(result["cpu_usage_path"], str(accounting / "job"))
+        self.assertEqual(result["cpu_usage_version"], 1)
+        put(accounting / "job" / "cpuacct.usage", "-1")
+        self.assertIsNone(read_cgroup(proc, mounts)["cpu_usage_ns"])

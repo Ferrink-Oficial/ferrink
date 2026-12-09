@@ -108,7 +108,7 @@ def generate(directory, *, extended=False, real_catalog=None):
 
     data, ids = table(12)
     add("invoice", "Fatura de serviços", '<p>CLIENTE ALFA</p>' + data,
-        max_pages=1, ordered_ids=ids, required_text=["CLIENTE ALFA"], tags=["quick", "table"])
+        max_pages=1, ordered_ids=ids, required_text=["CLIENTE ALFA"], tags=["quick", "table", "invoice"])
     data, ids = table(240)
     add("table-240", "Relatório tabular", data, min_pages=5, ordered_ids=ids,
         repeated_text="REFERENCIA", tags=["quick", "table", "pagination"])

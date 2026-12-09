@@ -114,6 +114,11 @@ def parse(argv=None):
     selection.add_argument("ledgers", type=Path, nargs="*")
     selection.add_argument("--output", type=Path)
 
+    readiness = commands.add_parser("readiness", help="Inventory evidence for the M5 workload dimensions")
+    readiness.add_argument("manifest", type=Path)
+    readiness.add_argument("ledgers", type=Path, nargs="*")
+    readiness.add_argument("--output", type=Path)
+
     compare = commands.add_parser("compare", help="Compare paired audited runs with an explicit cost ledger")
     compare.add_argument("ledger", type=Path, help="JSON with records and coverage")
     compare.add_argument("--output", type=Path)
@@ -339,6 +344,8 @@ def run(args, fixtures, output):
             key: info["cgroup"][key] for key in ("cpu_quota_cores", "memory_limit_bytes")
         }
         plan = make_plan(context["parameters"], cases, batches, fingerprints)
+        plan["fixture_tags"] = {fixture.html.relative_to(args.corpus.resolve()).as_posix(): list(fixture.tags)
+                                for fixture in fixtures}
         if args.cost_policy:
             from .cost_policy import validate_policy
 
@@ -465,13 +472,15 @@ def main():
                 json.dump(report, handle, indent=2, allow_nan=False)
                 handle.write("\n")
             return 0
-        if args.command in {"campaign", "select-reference"}:
+        if args.command in {"campaign", "select-reference", "readiness"}:
             from .campaign import campaign_report
+            from .readiness import readiness_report
             from .reference_selection import select_reference
 
             manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
             ledgers = [json.loads(path.read_text(encoding="utf-8")) for path in args.ledgers]
-            report_builder = campaign_report if args.command == "campaign" else select_reference
+            report_builder = {"campaign": campaign_report, "select-reference": select_reference,
+                              "readiness": readiness_report}[args.command]
             report = report_builder(manifest, ledgers)
             output = output_dir(args)
             (output / f"{args.command}.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n",

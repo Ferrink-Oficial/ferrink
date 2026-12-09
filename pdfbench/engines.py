@@ -29,39 +29,84 @@ def renderer(engine, candidate=None, chromium=None, profile=False):
         with sync_playwright() as playwright:
             executable = ((shutil.which(chromium) or chromium) if chromium else
                           (shutil.which("chromium") or shutil.which("google-chrome")))
-            browser = playwright.chromium.launch(executable_path=executable)
-            try:
-                page = browser.new_page()
-                page.emulate_media(media="print")
-                source, markup = None, ""
+            browser = page = None
+            state = None
+            source, markup = None, ""
 
-                def serve(route):
-                    url = urlsplit(route.request.url)
-                    if url.netloc != "pdfbench.invalid":
-                        route.abort()
-                        return
-                    relative = unquote(url.path).lstrip("/")
-                    if relative == source.name:
-                        route.fulfill(body=markup, content_type="text/html; charset=utf-8")
-                        return
-                    asset = (source.parent / relative).resolve()
-                    if asset.is_relative_to(source.parent) and asset.is_file():
-                        route.fulfill(path=asset)
-                    else:
-                        route.fulfill(status=404)
+            def serve(route):
+                url = urlsplit(route.request.url)
+                if url.netloc != "pdfbench.invalid":
+                    route.abort()
+                    return
+                relative = unquote(url.path).lstrip("/")
+                if relative == source.name:
+                    route.fulfill(body=markup, content_type="text/html; charset=utf-8")
+                    return
+                asset = (source.parent / relative).resolve()
+                if asset.is_relative_to(source.parent) and asset.is_file():
+                    route.fulfill(path=asset)
+                else:
+                    route.fulfill(status=404)
 
-                page.route("**/*", serve)
+            def open_browser():
+                nonlocal browser, page, state
+                browser = playwright.chromium.launch(executable_path=executable)
+                state = {"dead": False}
+                current = state
+                try:
+                    browser.on("disconnected", lambda *_: current.update(dead=True))
+                    page = browser.new_page()
+                    page.on("crash", lambda *_: current.update(dead=True))
+                    page.on("close", lambda *_: current.update(dead=True))
+                    page.emulate_media(media="print")
+                    page.route("**/*", serve)
+                except BaseException:
+                    current["dead"] = True
+                    try:
+                        browser.close()
+                    except Exception:
+                        pass
+                    browser = page = None
+                    raise
 
-                def render(path, html):
-                    nonlocal source, markup
-                    source, markup = path, html
+            def render(path, html):
+                nonlocal source, markup, browser, page, state
+                if state["dead"]:
+                    render.restarts += 1
+                    try:
+                        if browser is not None:
+                            browser.close()
+                    except Exception:
+                        # A disconnected browser may already be uncloseable.
+                        pass
+                    browser = page = None
+                    open_browser()
+                source, markup = path, html
+                try:
                     page.goto("https://pdfbench.invalid/" + quote(path.name), wait_until="load")
                     page.evaluate("document.fonts.ready")
                     return page.pdf(prefer_css_page_size=True, print_background=True)
+                except Exception:
+                    # Preserve the original error and never retry this request.
+                    try:
+                        state["dead"] |= not browser.is_connected() or page.is_closed()
+                    except Exception:
+                        state["dead"] = True
+                    raise
 
+            render.restarts = 0
+            open_browser()
+            try:
                 yield render
             finally:
-                browser.close()
+                if browser is not None:
+                    if state["dead"]:
+                        try:
+                            browser.close()
+                        except Exception:
+                            pass
+                    else:
+                        browser.close()
     elif engine == "candidate":
         process = subprocess.Popen(
             shlex.split(candidate), stdin=subprocess.PIPE, stdout=subprocess.PIPE
@@ -88,7 +133,10 @@ def renderer(engine, candidate=None, chromium=None, profile=False):
 
             yield render
         finally:
-            process.stdin.close()
+            try:
+                process.stdin.close()
+            except BrokenPipeError:
+                pass
             process.stdout.close()
             try:
                 process.wait(timeout=2)

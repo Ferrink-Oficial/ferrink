@@ -25,12 +25,28 @@ def benchmark_renderer(stack, engine, candidate, chromium, options):
     renderer_options = {"profile": True} if profiled else {}
     render = stack.enter_context(renderer(engine, candidate, chromium, **renderer_options))
 
-    def checked_render(path, html):
-        result = render(path, html)
-        pdf, profile = result if profiled else (result, None)
-        check_pdf(pdf)
-        return pdf, profile
+    candidate_failed = False
 
+    def checked_render(path, html):
+        nonlocal render, candidate_failed
+        if candidate_failed:
+            checked_render.restarts += 1
+            stack.close()
+            render = stack.enter_context(renderer(engine, candidate, chromium, **renderer_options))
+            candidate_failed = False
+        previous = getattr(render, "restarts", 0)
+        try:
+            result = render(path, html)
+            pdf, profile = result if profiled else (result, None)
+            check_pdf(pdf)
+            return pdf, profile
+        except Exception:
+            candidate_failed = engine == "candidate"
+            raise
+        finally:
+            checked_render.restarts += getattr(render, "restarts", 0) - previous
+
+    checked_render.restarts = 0
     return checked_render
 
 
@@ -55,6 +71,7 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
             for path, html in cycle(documents):
                 started = time.perf_counter()
                 artifact = error = profile = None
+                restarts_before = render.restarts
                 try:
                     pdf, profile = render(path, html)
                 except Exception as exc:
@@ -70,11 +87,9 @@ def worker(index, engine, candidate, chromium, paths, options, events, start, re
                              "arrival_s": started - began, "start_s": started - began,
                              "end_s": finished - began, "queue_ms": 0.0,
                              "service_ms": (finished - started) * 1000,
-                             "pdf_bytes": len(pdf) if error is None else 0}))
+                             "pdf_bytes": len(pdf) if error is None else 0,
+                             "renderer_restarts": render.restarts - restarts_before}))
                 job_count += 1
-                if error is not None and engine == "candidate":
-                    stack.close()
-                    render = benchmark_renderer(stack, engine, candidate, chromium, options)
                 finished = time.perf_counter()
                 if job_count >= options["jobs"] and finished - began >= options["seconds"]:
                     break
@@ -111,6 +126,17 @@ def snapshot(workers, measure_memory=True):
         except (psutil.NoSuchProcess, ProcessLookupError):
             continue
     return cpu, pss / 2**20, rss / 2**20
+
+
+def cgroup_cpu_seconds(before, after):
+    """Return cumulative CPU delta for the same visible cgroup, when available."""
+    keys = ("cpu_usage_path", "cpu_usage_version")
+    if any(before.get(key) is None or before[key] != after.get(key) for key in keys):
+        return None
+    initial, final = before.get("cpu_usage_ns"), after.get("cpu_usage_ns")
+    if initial is None or final is None or final < initial:
+        return None
+    return (final - initial) / 1_000_000_000
 
 
 def collect(events, workers, phase, count, timeout):
@@ -201,6 +227,7 @@ def trial(engine, paths, concurrency, options):
     try:
         cold = options.get("temperature", "warm") == "cold"
         if cold:
+            cgroup_start = read_cgroup()
             options = {**options, "cold_origin": time.perf_counter()}
             sampler.start()
         for index in range(concurrency):
@@ -223,11 +250,14 @@ def trial(engine, paths, concurrency, options):
         else:
             warm = collect(events, workers, "ready", concurrency, options["timeout"])
             baseline_cpu, warm_pss, warm_rss = snapshot(workers)
+            cgroup_start = read_cgroup()
             sampler.start()
             began = time.perf_counter()
             start.set()
             results, jobs, initialized, timed_out = collect_closed(events, workers, concurrency, options["timeout"])
+        cgroup_end = read_cgroup()
         cpu, final_pss, final_rss = snapshot(workers)
+        process_cpu = cpu - baseline_cpu if cpu >= baseline_cpu else None
         elapsed = time.perf_counter() - began if timed_out else max(results.values()) - began
         latencies = [job["service_ms"] / 1000 for job in jobs if job["error"] is None]
         sizes = [job["pdf_bytes"] for job in jobs if job["error"] is None]
@@ -253,11 +283,14 @@ def trial(engine, paths, concurrency, options):
             "pdfs": len(sizes),
             "attempts": len(jobs),
             "render_failures": len(jobs) - len(sizes),
+            "observed_renderer_restarts": sum(job["renderer_restarts"] for job in jobs),
             "jobs": jobs,
             "elapsed_s": elapsed,
             "pdf_per_s": throughput,
-            "cpu_s": cpu - baseline_cpu,
-            "cpu_ms_pdf": 1000 * (cpu - baseline_cpu) / len(sizes) if sizes else None,
+            "cpu_s": process_cpu,
+            "cpu_ms_pdf": 1000 * process_cpu / len(sizes) if sizes and process_cpu is not None else None,
+            "cgroup_cpu_s": cgroup_cpu_seconds(cgroup_start, cgroup_end),
+            "cgroup_memory": cgroup_end,
             "p50_ms": 1000 * percentile(latencies, .50) if latencies else None,
             "p95_ms": 1000 * percentile(latencies, .95) if latencies else None,
             "p99_ms": 1000 * percentile(latencies, .99) if latencies else None,
@@ -347,6 +380,7 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
                 job_id, source, origin, arrival = task
                 started = time.perf_counter()
                 artifact = error = profile = None
+                restarts_before = render.restarts
                 size = 0
                 try:
                     pdf, profile = render(*documents[source])
@@ -361,10 +395,8 @@ def open_worker(index, engine, candidate, chromium, paths, options, tasks, event
                     "phase": "measured", "source": source, "artifact": artifact,
                     "error": error, "native_profile": profile if error is None else None, "arrival_s": arrival, "start_s": started - origin,
                     "end_s": finished - origin, "queue_ms": (started - origin - arrival) * 1000,
-                    "service_ms": (finished - started) * 1000, "pdf_bytes": size}))
-                if error is not None and engine == "candidate":
-                    stack.close()
-                    render = benchmark_renderer(stack, engine, candidate, chromium, options)
+                    "service_ms": (finished - started) * 1000, "pdf_bytes": size,
+                    "renderer_restarts": render.restarts - restarts_before}))
             events.put(("done", index, time.perf_counter()))
             release.wait()
     except Exception:
@@ -401,6 +433,7 @@ def open_trial(engine, paths, concurrency, options):
     try:
         cold = options.get("temperature", "warm") == "cold"
         if cold:
+            cgroup_start = read_cgroup()
             origin = time.perf_counter()
             sampler.start()
         for index in range(concurrency):
@@ -415,6 +448,7 @@ def open_trial(engine, paths, concurrency, options):
         else:
             warm = collect(events, workers, "ready", concurrency, options["timeout"])
             baseline_cpu, warm_pss, warm_rss = snapshot(workers)
+            cgroup_start = read_cgroup()
             sampler.start()
             origin = time.perf_counter()
         deadline = origin + options["timeout"]
@@ -474,9 +508,11 @@ def open_trial(engine, paths, concurrency, options):
                                   "dispatch missed deadline" if arrival <= options["timeout"] else
                                   "not arrived before phase timeout"),
                         "arrival_s": arrival, "start_s": None, "end_s": None,
-                        "queue_ms": None, "service_ms": None, "pdf_bytes": 0})
+                        "queue_ms": None, "service_ms": None, "pdf_bytes": 0, "renderer_restarts": None})
         elapsed = options["timeout"] if timed_out else max(job["end_s"] for job in jobs)
+        cgroup_end = read_cgroup()
         cpu, final_pss, final_rss = snapshot(workers)
+        process_cpu = cpu - baseline_cpu if cpu >= baseline_cpu else None
         stop.set()
         sampler.join()
         if failures:
@@ -498,13 +534,14 @@ def open_trial(engine, paths, concurrency, options):
         else:
             first_pdf = [end - launches[index] for index, (end, _) in warm.items()]
             first_render = [duration for _, duration in warm.values()]
-        return {"timed_out": timed_out, "cgroup_memory": read_cgroup(), "pdfs": len(successful),
+        return {"timed_out": timed_out, "cgroup_memory": cgroup_end, "cgroup_cpu_s": cgroup_cpu_seconds(cgroup_start, cgroup_end), "pdfs": len(successful),
             "scheduled": len(jobs), "attempts": sum(job["attempt"] for job in jobs),
             "not_arrived": sum(job["arrival_s"] > elapsed for job in jobs),
             "dispatch_missed": sum(job["error"] == "dispatch missed deadline" for job in jobs),
             "render_failures": sum(job["attempt"] and job["error"] is not None for job in jobs), "jobs": jobs,
-            "elapsed_s": elapsed, "pdf_per_s": throughput, "cpu_s": cpu - baseline_cpu,
-            "cpu_ms_pdf": 1000 * (cpu - baseline_cpu) / len(successful) if successful else None,
+            "observed_renderer_restarts": sum(job["renderer_restarts"] or 0 for job in jobs),
+            "elapsed_s": elapsed, "pdf_per_s": throughput, "cpu_s": process_cpu,
+            "cpu_ms_pdf": 1000 * process_cpu / len(successful) if successful and process_cpu is not None else None,
             "p50_ms": percentile(end_to_end, .50) if end_to_end else None,
             "p95_ms": percentile(end_to_end, .95) if end_to_end else None,
             "p99_ms": percentile(end_to_end, .99) if end_to_end else None,
