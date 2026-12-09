@@ -96,7 +96,7 @@ def image_data():
         yield base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def generate(directory):
+def generate(directory, *, extended=False):
     directory.mkdir(parents=True, exist_ok=True)
     definitions = []
 
@@ -167,6 +167,29 @@ def generate(directory):
         "article { display:inline-block; vertical-align:top; width:32%; height:23mm;"
         " border:1px solid #bac4cf; margin:1mm .5%; padding:2mm; }",
         min_pages=2, required_text=["ETIQUETA000001", "ETIQUETA000090"], tags=["pagination", "labels"])
+    if extended:
+        data, ids = table(10_000, varied=True)
+        add("table-10000", "Extrato de grande escala", data, min_pages=400,
+            ordered_ids=ids, repeated_text="REFERENCIA", tags=["extended", "table", "pagination"])
+        chapters = "".join(
+            f'<section class="chapter"><h2>CHAPTER {index:03d}</h2>'
+            + "".join(f'<p>Record {index:03d}-{line:02d}. {paragraph * 2}</p>'
+                      for line in range(12)) + "</section>" for index in range(1, 51)
+        )
+        add("dense-text", "Relatório técnico extenso", chapters,
+            ".chapter + .chapter { break-before: page; }", min_pages=50,
+            required_text=[f"CHAPTER {index:03d}" for index in range(1, 51)],
+            tags=["extended", "text", "pagination"])
+        add("modern-layout", "Painel de operações",
+            '<div class="grid"><div><b>SUMMARY</b><p>Regional totals</p></div>'
+            '<div class="flex"><p>EAST</p><p>WEST</p></div></div>',
+            ".grid { display: grid; grid-template-columns: 1fr 1fr; } .flex { display: flex; }",
+            required_text=["SUMMARY", "EAST", "WEST"], tags=["extended", "layout"])
+        add("mixed-scripts", "International typography",
+            "<p>PORTUGUÊS: ação e eficiência.</p><p>中文 日本語 한국어 😀</p>"
+            '<p dir="rtl" lang="ar">مرحبا بالعالم</p>',
+            required_text=["PORTUGUÊS", "中文", "日本語", "한국어", "😀"],
+            tags=["extended", "fonts", "bidi"])
     (directory / "manifest.json").write_text(
         json.dumps({"fixtures": definitions}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

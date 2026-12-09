@@ -20,8 +20,10 @@ import sys
 
 from .corpus import generate, load
 from .engines import check_pdf, read_html, renderer
-from .fidelity import render_manifest, verify
-from .performance import machine, trial
+from .fidelity import Page, normalize, render_manifest, semantic_errors, verify
+from .performance import machine, rate_cost, trial
+from .pdf_size import stored_pdf_bytes
+from .wpt import run_wpt
 
 
 def positive(value):
@@ -58,9 +60,12 @@ def parse(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     init = commands.add_parser("corpus", help="Generate the deterministic HTML corpus")
     init.add_argument("--output", type=Path, default=Path("corpus"))
+    init.add_argument("--extended", action="store_true", help="Include additional scale and coverage fixtures")
     run = commands.add_parser("run", help="Measure warm throughput, resources and first render")
     add_engines(run)
     add_corpus(run)
+    run.add_argument("--audit", action="store_true",
+                     help="Save each timed PDF and independently validate its semantics after the batch")
     run.add_argument("--workers", type=positive, nargs="+", default=[1, 2, 4],
                      help="Process concurrency levels")
     run.add_argument("--cpus", type=positive, help="Limit CPU affinity to N available logical CPUs")
@@ -90,6 +95,18 @@ def parse(argv=None):
     profile = commands.add_parser("profile", help="Profile full WeasyPrint render calls with cProfile")
     add_corpus(profile)
     profile.add_argument("--jobs", type=positive, default=3)
+
+    wpt = commands.add_parser("wpt", help="Run pinned WPT print reftests and compare page by page")
+    add_engines(wpt)
+    wpt.add_argument("--manifest", type=Path, default=Path("tests/wpt_print/manifest.json"),
+                     help="Path to the pinned WPT print reftest manifest")
+    wpt.add_argument("--case", action="append", help="Repeat to select WPT case IDs")
+    wpt.add_argument("--category", action="append", help="Repeat to filter WPT categories")
+    wpt.add_argument("--dpi", type=positive, default=72, help="Raster DPI for PDFium comparison")
+    wpt.add_argument("--pixel-delta", type=int, default=24, help="Maximum channel delta ignored (0-255)")
+    wpt.add_argument("--max-pixel-fraction", type=nonnegative, default=0.005,
+                     help="Maximum changed pixel fraction allowed per page")
+    wpt.add_argument("--output", type=Path, help="New directory for WPT results")
 
     internal = commands.add_parser("_render", help=argparse.SUPPRESS)
     internal.add_argument("engine")
@@ -151,29 +168,108 @@ def write_report(output, records, context):
         json.dumps({**context, "results": records}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     with (output / "results.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(records[0]), lineterminator="\n")
+        writer = csv.DictWriter(handle, fieldnames=list(dict.fromkeys(key for row in records for key in row if key != "jobs")), extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
         writer.writerows(records)
     groups = {}
     for row in records:
         key = row["case"], row["engine"], row["workers"]
         groups.setdefault(key, []).append(row)
+    has_audit = any("audited_valid_pdfs" in row for row in records)
+    has_failures = any("batch_error" in row or row.get("render_failures", 0) for row in records)
     lines = [
         "# HTML to PDF Benchmark", "",
         "Throughput, latency, CPU and cost below are medians across repetitions.",
-        "PSS is the largest sampled peak across repetitions.", "",
-        "| Document | Engine | Workers | Repetitions | PDF/s | p95 ms | CPU ms/PDF | Peak PSS MiB | USD/1,000 |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+        "PSS is the largest sampled peak across repetitions.",
     ]
+    if has_audit or has_failures:
+        lines.append("Failed batch repetitions count as 0.0 PDF/s in throughput medians.")
+    lines.append("")
+    if has_audit:
+        lines.extend([
+            "| Document | Engine | Workers | Repetitions | PDF/s | Valid PDF/s | Render Failures | Audit Failures | Batch Errors | p95 ms | CPU ms/PDF | Peak PSS MiB | Valid USD/1,000 |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ])
+    elif has_failures:
+        lines.extend([
+            "| Document | Engine | Workers | Repetitions | PDF/s | Render Failures | Batch Errors | p95 ms | CPU ms/PDF | Peak PSS MiB | USD/1,000 |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ])
+    else:
+        lines.extend([
+            "| Document | Engine | Workers | Repetitions | PDF/s | p95 ms | CPU ms/PDF | Peak PSS MiB | USD/1,000 |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+        ])
     for (case, engine, workers), rows in sorted(groups.items()):
-        speed, p95, cpu, cost = (
-            statistics.median(row[key] for row in rows)
-            for key in ("pdf_per_s", "p95_ms", "cpu_ms_pdf", "modeled_usd_per_1000")
+        speed_values = [
+            0.0 if row.get("batch_error") else row["pdf_per_s"]
+            for row in rows
+            if row.get("batch_error") or row.get("pdf_per_s") is not None
+        ]
+        speed = statistics.median(speed_values) if speed_values else float("nan")
+        p95, cpu, cost = (
+            statistics.median(values) if (values := [row[key] for row in rows if row.get(key) is not None]) else float("nan")
+            for key in ("p95_ms", "cpu_ms_pdf", "modeled_usd_per_1000")
         )
-        peak = max(row["peak_pss_mib"] for row in rows)
-        lines.append(f"| {case} | {engine} | {workers} | {len(rows)} | {speed:.2f} | {p95:.1f} "
-                     f"| {cpu:.1f} | {peak:.1f} | {cost:.6f} |")
+        peak = max((row.get("peak_pss_mib", 0) for row in rows), default=0)
+        render_failures = sum(row.get("render_failures", 0) for row in rows)
+        batch_errors = sum(1 for row in rows if row.get("batch_error"))
+        if has_audit:
+            valid_values = [
+                0.0 if row.get("batch_error") else row["valid_pdf_per_s"]
+                for row in rows
+                if row.get("batch_error") or row.get("valid_pdf_per_s") is not None
+            ]
+            valid_speed = statistics.median(valid_values) if valid_values else float("nan")
+            valid_cost = (
+                statistics.median(values)
+                if (values := [row["modeled_usd_per_1000_valid"] for row in rows if row.get("modeled_usd_per_1000_valid") is not None])
+                else float("nan")
+            )
+            audit_failures = sum(row.get("audit_failures", 0) for row in rows)
+            lines.append(
+                f"| {case} | {engine} | {workers} | {len(rows)} | {speed:.2f} | {valid_speed:.2f} "
+                f"| {render_failures} | {audit_failures} | {batch_errors} | {p95:.1f} | {cpu:.1f} | {peak:.1f} | {valid_cost:.6f} |"
+            )
+        elif has_failures:
+            lines.append(
+                f"| {case} | {engine} | {workers} | {len(rows)} | {speed:.2f} "
+                f"| {render_failures} | {batch_errors} | {p95:.1f} | {cpu:.1f} | {peak:.1f} | {cost:.6f} |"
+            )
+        else:
+            lines.append(f"| {case} | {engine} | {workers} | {len(rows)} | {speed:.2f} | {p95:.1f} "
+                         f"| {cpu:.1f} | {peak:.1f} | {cost:.6f} |")
     (output / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def audit_jobs(result, fixtures, settings):
+    from pypdf import PdfReader
+
+    sources = {str(fixture.html): fixture for fixture in fixtures}
+    valid = 0
+    for job in result["jobs"]:
+        if job["error"] is not None:
+            continue
+        try:
+            pdf = PdfReader(job["artifact"], strict=True)
+            job["pdf_size_breakdown"] = stored_pdf_bytes(pdf, Path(job["artifact"]).stat().st_size)
+            pages = [
+                Page((float(page.mediabox.width), float(page.mediabox.height)),
+                     normalize(page.extract_text() or ""), {})
+                for page in pdf.pages
+            ]
+            errors = semantic_errors(sources[job["source"]], pages)
+        except Exception as error:
+            errors = [str(error)]
+        job["audit_errors"] = errors
+        valid += not errors
+    result["audited_valid_pdfs"] = valid
+    result["audit_failures"] = result["pdfs"] - valid
+    result["valid_pdf_per_s"] = valid / result["elapsed_s"]
+    result["modeled_usd_per_1000_valid"] = rate_cost(
+        result["valid_pdf_per_s"], settings["vcpus"], settings["memory_gib"],
+        settings["cpu_rate"], settings["memory_rate"],
+    ) if valid else None
 
 
 def run(args, fixtures, output):
@@ -198,7 +294,23 @@ def run(args, fixtures, output):
         randomizer.shuffle(matrix)
         for case, engine, workers in matrix:
             paths = scenarios[case]
-            result = trial(engine, paths, workers, {**options, "jobs": max(args.jobs, len(paths))})
+            settings = {**options, "jobs": max(args.jobs, len(paths))}
+            if args.audit:
+                directory = (output / "audited-pdfs" / f"batch-{len(records) + 1}").resolve()
+                directory.mkdir(parents=True)
+                settings["audit_directory"] = str(directory)
+            try:
+                result = trial(engine, paths, workers, settings)
+            except (RuntimeError, TimeoutError) as error:
+                records.append(dict(case=case, engine=engine, workers=workers, repeat=repeat,
+                                    batch_error=str(error)))
+                write_report(output, records, context)
+                print(f"{case} {engine} workers={workers}: {error}", file=sys.stderr, flush=True)
+                continue
+            if args.audit:
+                audit_jobs(result, fixtures, settings)
+            else:
+                result.pop("jobs")
             row = dict(case=case, engine=engine, workers=workers, repeat=repeat, **result)
             records.append(row)
             write_report(output, records, context)
@@ -231,9 +343,19 @@ def main():
         if args.command == "corpus":
             if args.output.exists():
                 raise ValueError(f"Corpus directory already exists: {args.output}")
-            generate(args.output)
+            generate(args.output, extended=args.extended)
             print(f"Corpus: {args.output.resolve()}")
             return 0
+        if args.command == "wpt":
+            args.engine = list(dict.fromkeys(args.engine or ["weasyprint", "chromium"]))
+            if not 0 <= args.pixel_delta <= 255 or args.max_pixel_fraction > 1:
+                raise ValueError("Invalid visual tolerance")
+            if "candidate" in args.engine and not args.candidate:
+                raise ValueError("--candidate is required when selecting the candidate engine")
+            output = output_dir(args)
+            print(f"Output: {output}", flush=True)
+            options = {key: value for key, value in vars(args).items() if not isinstance(value, Path)}
+            return int(run_wpt(args.manifest, args.engine, options, output))
         fixtures = select(args)
         if args.command != "profile":
             args.engine = list(dict.fromkeys(args.engine or ["weasyprint", "chromium"]))

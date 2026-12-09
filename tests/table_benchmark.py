@@ -19,6 +19,7 @@ from xml.sax.saxutils import escape
 from pypdf.errors import PyPdfError
 
 from invoice_validation import ROOT, PdfReader, corpus, pdfium, weasyprint
+from pdfbench.pdf_size import stored_pdf_bytes
 from table_validation import pdfium_pages, verify_pages
 
 
@@ -146,6 +147,7 @@ def attempt(mode, fixture, output, env):
         record["pdf_bytes"] = len(data)
         record["pdf_sha256"] = hashlib.sha256(data).hexdigest()
         reader = PdfReader(io.BytesIO(data), strict=True)
+        record["pdf_size_breakdown"] = stored_pdf_bytes(reader, len(data))
         text = [page.extract_text() for page in reader.pages]
         other = pdfium_pages(data)
         if len(text) != len(other):
