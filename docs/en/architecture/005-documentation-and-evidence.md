@@ -21,20 +21,20 @@ Generate the Rust reference with `rustdoc` and the HTTP reference from the relea
 | Reference | Types, formats, errors, memory ownership, concurrency, versions, and platform support |
 | Operations and contribution | Protocol, configuration, migration, security, observability, architecture, roadmap, and evidence reproduction |
 
-Each change to public behavior updates affected reference pages, guides, examples, changelog entries, and coverage in the same PR. Mark future interfaces as planned. Run published examples in clean environments and verify the PDF output. CI checks links, site builds, reference generation, and examples. Verify the gates can fail on deliberately broken input and assess accessibility as required by [M11](../roadmap/m11-documentation.md).
+Each change to public behavior updates affected reference pages, guides, examples, changelog entries, and coverage in the same PR. Mark future interfaces as planned. Run published examples in clean environments and verify the PDF output. CI checks links, site builds, reference generation, and examples. Verify the gates can fail on deliberately broken input and assess accessibility as required by [documentation and experience](../roadmap/documentation-experience.md).
 
 ## Implementation and acceptance by milestone
 
 | Milestone | Deliverables and evidence |
 |---|---|
-| [M1–M3](../roadmap/m1-m3.md) | Build the native path for text, layout, invoices, and long tables. Cover positive, negative, boundary, and pagination regression cases. Verify structure, text, and raster output with independent readers. |
-| [M4–M5](../roadmap/m4-m7.md) | Expand document support and benchmark candidates with demonstrated fidelity. Keep failures in the denominator and use dedicated infrastructure for the cost and latency gate. |
-| [M6](../roadmap/m4-m7.md#m6--resilience-and-production) | Apply limits from M1. Validate isolation, blocked resources, protocol, operations, job state, and recovery under failure. |
-| [M7–M9](../roadmap.md#milestones-and-detailed-specifications) | Validate PDF profiles, web platform features, and advanced publishing against their matrices. Cover print readiness in M8 and interactions with fragmentation and PDF semantics. |
-| [M10](../roadmap/m8-m10.md#m10--distributed-scale-and-evolution) | Verify portability, ABI, bindings, SDKs, and upgrades. Run shared fixtures after installation in clean environments and cover errors, concurrency, and ownership. Exercise open-loop load, duplicates, lost leases, cancellation races, and recovery. |
-| [M11](../roadmap/m11-documentation.md) | Deliver documentation alongside each interface. M10 closes after M11. |
+| [Foundations, invoice and pagination](../roadmap/foundations-invoice-pagination.md) | Build the native path for text, layout, invoices, and long tables. Cover positive, negative, boundary, and pagination regression cases. Verify structure, text, and raster output with independent readers. |
+| [documents and performance](../roadmap/documents-performance-production-pdf.md) | Expand document support and benchmark candidates with demonstrated fidelity. Keep failures in the denominator and use dedicated infrastructure for the cost and latency gate. |
+| [resilience and production](../roadmap/documents-performance-production-pdf.md#resilience-and-production) | Apply limits from the foundations. Validate isolation, blocked resources, protocol, operations, job state, and recovery under failure. |
+| [PDF profiles–advanced publishing](../roadmap.md#milestones-and-detailed-specifications) | Validate PDF profiles, web platform features, and advanced publishing against their matrices. Cover print readiness in web compatibility and interactions with fragmentation and PDF semantics. |
+| [distributed scale and evolution](../roadmap/web-publishing-ecosystem.md#distributed-scale-and-evolution) | Verify portability, ABI, bindings, SDKs, and upgrades. Run shared fixtures after installation in clean environments and cover errors, concurrency, and ownership. Exercise open-loop load, duplicates, lost leases, cancellation races, and recovery. |
+| [documentation and experience](../roadmap/documentation-experience.md) | Deliver documentation alongside each interface. distributed scale and evolution closes after documentation and experience. |
 
-The table groups work by technical dependency. M4's full typography fixture depends on bidirectional layout from M8. M5's JavaScript population depends on M8's runtime. M7–M11 can run in parallel when their prerequisites are ready.
+The table groups work by technical dependency. real-document capabilities's full typography fixture depends on bidirectional layout from web compatibility. performance and scale's JavaScript population depends on web compatibility's runtime. PDF profiles through documentation can run in parallel when their prerequisites are ready.
 
 Each matrix defines versions, configuration, cases, and evidence. The [roadmap criteria](../roadmap/validation.md) govern fidelity, performance, and completion. The [benchmark](../benchmark.md) and [quality gates](../quality.md) describe the current tooling.
 

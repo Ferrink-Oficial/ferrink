@@ -9,6 +9,6 @@ Each item needs an issue and complete acceptance criteria before execution; this
 5. **Unicode and shaping:** accented and combining text, ligatures, Unicode mapping and negative cases per M1; full bidi depends on M8.
 6. **PDF and fonts:** embed fonts and ToUnicode; validate structure, pages, extraction and objects with independent readers.
 7. **Security and determinism:** authorized input, deny external assets by default, limits, job isolation and reproducible tests.
-8. **Integrated gate:** fixtures, references, micro/macro tests and CI validating the native engine; demonstrate the criteria and dependencies in `docs/roadmap/m1-m3.md`.
+8. **Integrated gate:** fixtures, references, micro/macro tests and CI validating the native engine; demonstrate the criteria and dependencies in `docs/roadmap/foundations-invoice-pagination.md`.
 
 Items have cross-dependencies. Refine this breakdown without removing M1 requirements; the list alone does not complete the milestone.

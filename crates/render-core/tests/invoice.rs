@@ -442,3 +442,124 @@ impl BlockCheckExt for render_core::layout::LayoutBlock {
         DisplayCheck::Present
     }
 }
+
+#[test]
+fn multipage_table_repeats_headers_and_preserves_rows() {
+    let rows = (0..80)
+        .map(|i| format!("<tr><td>ITEM{i:03}</td></tr>"))
+        .collect::<String>();
+    for collapse in ["collapse", "separate"] {
+        let html = format!(
+            "<style>@page {{ size: 200pt 160pt; margin: 10pt; @bottom-center {{ font: 6pt/8pt sans-serif; content: counter(page) '/' counter(pages); }} }} table {{ border-collapse: {collapse}; }} td, th {{ padding: 2pt; border: 1pt solid black; }}</style><table><thead><tr><th>HEADER</th></tr></thead><tbody>{rows}</tbody></table>"
+        );
+        let output = Engine::default()
+            .render(
+                &RenderInput::from_bytes(html.as_bytes()),
+                &RenderOptions::default(),
+            )
+            .unwrap();
+        let pages = &output.artifacts.paginated.pages;
+        assert!(pages.len() > 1);
+        let mut all = String::new();
+        for (index, page) in pages.iter().enumerate() {
+            let text = page
+                .lines
+                .iter()
+                .flat_map(|line| line.line.runs.iter().map(|run| run.text.as_str()))
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(text.matches("HEADER").count(), 1);
+            assert!(text.contains(&format!("{}/{}", index + 1, pages.len())));
+            assert!(
+                page.lines
+                    .iter()
+                    .filter(|line| line.line.runs.iter().any(|run| run.text.contains("ITEM")))
+                    .all(|line| line.y_top_pt + line.line.line_height_pt
+                        <= page.height_pt - 10.0 + 0.01)
+            );
+            all.push_str(&text);
+        }
+        let mut position = 0;
+        for i in 0..80 {
+            let id = format!("ITEM{i:03}");
+            assert_eq!(all.matches(&id).count(), 1);
+            position += all[position..].find(&id).unwrap() + id.len();
+        }
+    }
+}
+
+#[test]
+fn oversized_table_row_preserves_lines_under_repeated_headers() {
+    let left = (0..18).map(|i| format!("LEFT{i:02}")).collect::<Vec<_>>();
+    let right = (0..12).map(|i| format!("RIGHT{i:02}")).collect::<Vec<_>>();
+    let html = format!(
+        "<style>@page {{ size: 220pt 110pt; margin: 10pt; }} table {{ border-collapse: collapse; }} \
+        td, th {{ padding: 2pt; border: 1pt solid black; background-color: #eee; }} \
+        tr {{ break-inside: avoid; }} td {{ vertical-align: top; line-height: 19pt; }} \
+        .right {{ line-height: 27pt; }}</style>\
+        <table><thead><tr><th>HEADER</th><th>SECOND</th></tr></thead><tbody>\
+        <tr><td>{}</td><td class=right>{}</td></tr><tr><td>AFTER</td></tr></tbody></table>",
+        left.join("<br>"),
+        right.join("<br>")
+    );
+    let engine = Engine::default();
+    let input = RenderInput::from_bytes(html.as_bytes());
+    let options = RenderOptions::default();
+    let output = engine.render(&input, &options).unwrap();
+    let mut text = Vec::new();
+    let pages = &output.artifacts.paginated.pages;
+    assert!(pages.len() >= 4);
+    for page in pages {
+        let words = page
+            .lines
+            .iter()
+            .flat_map(|line| line.line.runs.iter().map(|run| run.text.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(&words[..2], &["HEADER", "SECOND"]);
+        assert!(page.lines.iter().all(
+            |line| line.y_top_pt >= 10.0 && line.y_top_pt + line.line.line_height_pt <= 100.001
+        ));
+        assert!(
+            page.fills
+                .iter()
+                .all(|fill| fill.y_top_pt >= 10.0 && fill.y_top_pt + fill.height_pt <= 100.001)
+        );
+        text.extend(words);
+    }
+    assert_eq!(
+        text.iter()
+            .copied()
+            .filter(|word| word.starts_with("LEFT"))
+            .collect::<Vec<_>>(),
+        left
+    );
+    assert_eq!(
+        text.iter()
+            .copied()
+            .filter(|word| word.starts_with("RIGHT"))
+            .collect::<Vec<_>>(),
+        right
+    );
+    assert_eq!(text.last(), Some(&"AFTER"));
+
+    let mut limited = options;
+    limited.limits.max_pages = 2;
+    let error = engine
+        .render(&input, &limited)
+        .expect_err("page cap must stop continuation");
+    assert_eq!(error.code, ErrorCode::LimitExceeded);
+    assert_eq!(error.stage, PipelineStage::Fragmentation);
+}
+
+#[test]
+fn table_reports_a_line_that_cannot_fit_below_the_header() {
+    let html = "<style>@page { size: 200pt 100pt; margin: 10pt; } td { line-height: 75pt; }</style><table><thead><tr><th>HEADER</th></tr></thead><tr><td>CONTENT</td></tr></table>";
+    let error = Engine::default()
+        .render(
+            &RenderInput::from_bytes(html.as_bytes()),
+            &RenderOptions::default(),
+        )
+        .expect_err("an indivisible line must produce a diagnostic");
+    assert_eq!(error.code, ErrorCode::UnsupportedFeature);
+    assert_eq!(error.stage, PipelineStage::Fragmentation);
+}

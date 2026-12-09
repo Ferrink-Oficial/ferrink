@@ -1,8 +1,8 @@
-# M8–M10: plataforma web, publicación y ecosistema
+# compatibilidad web hasta escala distribuida: plataforma web, publicación y ecosistema
 
 Cada elemento es obligatorio y sigue el [contrato común](validation.md). Para estándares extensos, la conclusión requiere una matriz versionada de especificaciones, versiones, pruebas y excepciones: pasar algunos ejemplos no significa soporte completo.
 
-## M8 — Amplia compatibilidad web
+## Amplia compatibilidad web
 
 **Objetivo:** ejecutar e imprimir documentos de plataforma web, incluidas páginas dinámicas, con compatibilidad demostrable.
 
@@ -13,9 +13,9 @@ Cada elemento es obligatorio y sigue el [contrato común](validation.md). Para e
 - [ ] **Gráficos y medios:** canvas 2D, WebGL, imágenes, SVG, videos y fuentes web en un estado de impresión definido. **Micro:** operaciones y colores; **macro:** renderizar cuadros fijos, comparar contra referencia con tolerancias aprobadas y detectar recursos bloqueados o faltantes.
 - [ ] **Conformidad integral:** mantener inventario explícito de la plataforma objetivo, especificaciones, versiones y resultados WPT, diferencias y casos no soportados; ampliar hasta cubrir el objetivo declarado. **Eval:** ejecutar la suite completa aplicable y pruebas de regresión en entorno fijado; fallo, exclusión y no ejecutado se reportan e impiden afirmar conformidad total.
 
-**Conclusión:** todas las matrices y versiones de la plataforma objetivo deben definirse antes del gate; todos los elementos y la matriz de versión de plataforma objetivo están implementados y validados. Un subconjunto puede entregarse antes, pero no completa M8 ni sustenta una promesa de paridad total.
+**Conclusión:** todas las matrices y versiones de la plataforma objetivo deben definirse antes del gate; todos los elementos y la matriz de versión de plataforma objetivo están implementados y validados. Un subconjunto puede entregarse antes, pero no completa compatibilidad web ni sustenta una promesa de paridad total.
 
-## M9 — Publicación avanzada
+## Publicación avanzada
 
 **Objetivo:** atender composición editorial compleja más allá de la impresión básica de navegador.
 
@@ -26,7 +26,7 @@ Cada elemento es obligatorio y sigue el [contrato común](validation.md). Para e
 
 **Conclusión:** elementos, casos positivos y negativos y documentos de referencia pasan; se publican los detalles soportados y las restricciones normativas.
 
-## M10 — Escala distribuida y evolución
+## Escala distribuida y evolución
 
 **Objetivo:** ofrecer engine y biblioteca para uso eficiente por múltiples clientes y lenguajes, con evolución segura.
 
@@ -34,6 +34,6 @@ Cada elemento es obligatorio y sigue el [contrato común](validation.md). Para e
 - [ ] **Bibliotecas e integraciones:** API Rust, CLI, protocolo y SDKs/bindings para C ABI, Python, JavaScript/TypeScript, Java, Go y .NET; definir gestión de memoria y errores en cada contrato. **Micro:** conversión de tipos, ownership y errores; **macro:** ejecutar ejemplos y la misma matriz de fixtures en cada lenguaje y plataforma soportada, sin uso indebido de memoria.
 - [ ] **Portabilidad:** Linux, Windows y macOS, arquitecturas soportadas, empaquetado y fuentes; reproducir comportamiento con recursos fijados. **Micro:** conversiones de ruta, reloj y codificación; **macro:** matriz CI nativa en cada plataforma y comparación semántica/visual aprobada.
 - [ ] **Versionado y operación:** compatibilidad, migraciones, telemetría, logs, trazabilidad, dependencias y cadena de suministro. **Micro:** pruebas de contrato y snapshots de API; **macro:** actualización/rollback de versiones y reanudación de cargas con fallos inyectados, manteniendo la compatibilidad prometida.
-- [ ] **Documentación y ejemplos:** satisfacer íntegramente [M11](m11-documentation.md), incluidas APIs y bindings de todos los lenguajes declarados. **Macro:** los pipelines construyen la documentación y ejecutan los ejemplos en entornos limpios.
+- [ ] **Documentación y ejemplos:** satisfacer íntegramente [documentación y experiencia](documentation-experience.md), incluidas APIs y bindings de todos los lenguajes declarados. **Macro:** los pipelines construyen la documentación y ejecutan los ejemplos en entornos limpios.
 
 **Conclusión:** la plataforma distribuida y todas las integraciones listadas cumplen pruebas y contratos, sin afirmar soporte en plataformas o versiones no validadas.

@@ -106,3 +106,18 @@ O [protocolo do worker](worker-protocol.md) documenta o formato aceito por `--ca
 ## Resultados iniciais
 
 A [baseline](../baseline/README.md) registra a rodada completa no ambiente de desenvolvimento, com CSV e JSON de medição.
+
+## Medições de tabelas nativas
+
+Com as dependências Python fixadas instaladas, execute o benchmark isolado abaixo. Ele mede as tabelas de 12, 240, 1.200 e 2.400 linhas em 15 rodadas pareadas com semente fixa de embaralhamento. O relatório preserva cada tentativa, seu resultado de auditoria, os tempos das etapas nativas, o tempo de texto em layout e as contagens de medição de largura, além do tempo total de renderização do WeasyPrint. O tempo de texto faz parte do layout e exclui o texto nas margens de página. Cada PDF é verificado no pypdf e PDFium fora do intervalo medido. A medição inclui a leitura da entrada e exclui a inicialização do processo e a gravação do PDF. Os resultados servem para diagnóstico nesta máquina. Uma afirmação sobre desempenho exige evidências separadas de fidelidade visual e carga controlada.
+
+Instale o GNU time em `/usr/bin/time`. Ele mede CPU e pico de RSS do processo inteiro, incluindo inicialização e gravação. O relatório inclui p50, p95, p99 e intervalo interquartil. Trate os percentis de cauda de amostras pequenas como diagnóstico.
+
+```sh
+cargo build --locked --release -p render-core --example profile_render
+python tests/table_benchmark.py --output runs/tables/table-benchmark.json
+```
+
+A amostra isolada mostra menor latência serial na máquina medida. Comparações de produção ainda exigem workers frios e aquecidos, carga concorrente, pico de memória do conjunto de workers e custo por PDF válido em um host Linux controlado. Amplie a carga com texto denso, múltiplos sistemas de escrita, mídia e CSS moderno à medida que a cobertura nativa crescer. Mantenha entradas não suportadas e falhas visíveis no relatório.
+
+Use a referência versionada da API do WeasyPrint como modelo para documentar opções de renderização e estabilidade. A separação entre tutoriais executáveis e cobertura CSS no Vivliostyle ajuda a identificar quais modelos podem ser renderizados nativamente. [WeasyPrint API](https://doc.courtbouillon.org/weasyprint/stable/api_reference.html) · [Vivliostyle documentation](https://vivliostyle.org/documents/)

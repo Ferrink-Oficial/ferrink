@@ -106,3 +106,18 @@ The [worker protocol](worker-protocol.md) documents the format accepted by `--ca
 ## Initial results
 
 The [baseline](../../baseline/README.md) records the full run in the development environment, with measurement CSV and JSON files.
+
+## Native table measurements
+
+With the pinned Python dependencies installed, run the isolated benchmark below. It measures the 12-, 240-, 1,200-, and 2,400-row tables in 15 paired rounds with a fixed shuffle seed. The report retains each attempt, its audit status, native stage times, layout text time and width measurement counts, and WeasyPrint total render time. Text time is part of layout and excludes page margin text. Each PDF is checked in pypdf and PDFium outside the timed interval. The timer includes input loading and excludes process startup and PDF file writes. These results are diagnostics for this host and require separate visual fidelity and controlled load evidence for a performance claim.
+
+Install GNU time at `/usr/bin/time`. Its separate measurements cover CPU and peak RSS for the whole process, including startup and writing. The report includes p50, p95, p99 and IQR. Treat tail percentiles from small samples as diagnostics.
+
+```sh
+cargo build --locked --release -p render-core --example profile_render
+python tests/table_benchmark.py --output runs/tables/table-benchmark.json
+```
+
+The isolated table sample shows lower serial latency on the measured host. Production comparisons still need cold and warm workers, concurrent loads, peak memory across the worker pool, and cost per valid PDF on a controlled Linux host. Expand the workload with dense text, mixed scripts, media and modern CSS as native coverage grows. Keep unsupported inputs and failures visible in the report.
+
+Use WeasyPrint’s versioned API reference as a model for documenting render options and stability. Follow Vivliostyle’s separation of runnable tutorials and CSS support to make it easier to identify which templates can render natively. [WeasyPrint API](https://doc.courtbouillon.org/weasyprint/stable/api_reference.html) · [Vivliostyle documentation](https://vivliostyle.org/documents/)

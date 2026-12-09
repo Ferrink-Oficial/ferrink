@@ -26,7 +26,7 @@ jobs:
       - name: Install benchmark dependencies and pinned Playwright Chromium
         run: |
           sudo apt-get update
-          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils
+          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils time
           python -m pip install -r requirements.txt
           python -m playwright install --with-deps chromium
           chromium_path="$(python - <<'PY'
@@ -47,6 +47,10 @@ jobs:
             --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker' \
             --strict --max-displacement-pt 0 --max-pixel-fraction 0 --pixel-delta 0 \
             --output runs/nightly/worker
+      - name: Capture instrumented native table sample
+        run: |
+          cargo build --locked --release -p render-core --example profile_render
+          python tests/table_benchmark.py --output runs/nightly/tables/table-benchmark.json
       - name: Capture mixed-load sample
         run: |
           python -m pdfbench run --cpus 2 --workers 1 2 --tag quick --mixed-only \
@@ -60,4 +64,5 @@ jobs:
             runs/nightly/fidelity/fidelity.json
             runs/nightly/worker/fidelity.json
             runs/nightly/mixed/
+            runs/nightly/tables/table-benchmark.json
           if-no-files-found: ignore

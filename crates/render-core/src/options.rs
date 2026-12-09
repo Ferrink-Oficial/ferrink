@@ -199,6 +199,7 @@ pub struct RenderLimits {
     pub max_dom_depth: usize,
     pub max_css_bytes: usize,
     pub max_pages: usize,
+    /// Maximum output glyphs, including repeated table headers and page margin text.
     pub max_glyphs: usize,
     pub max_pdf_bytes: usize,
     pub max_resource_bytes: usize,

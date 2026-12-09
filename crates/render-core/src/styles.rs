@@ -192,12 +192,13 @@ pub enum VerticalAlign {
     Bottom,
 }
 
-/// Computed CSS `break-after` / `break-inside` value.
+/// Computed CSS page break value.
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
 pub enum BreakValue {
     #[default]
     Auto,
     Avoid,
+    Page,
 }
 
 /// Content item inside a `@page` margin box (`@bottom-center`, etc.).
@@ -302,6 +303,7 @@ pub struct ComputedStyle {
     pub border_collapse: BorderCollapse,
     pub table_layout: TableLayout,
     pub vertical_align: VerticalAlign,
+    pub break_before: BreakValue,
     pub break_after: BreakValue,
     pub break_inside: BreakValue,
     pub is_block: bool,
@@ -345,6 +347,7 @@ impl ComputedStyle {
             border_collapse: BorderCollapse::Separate,
             table_layout: TableLayout::Auto,
             vertical_align: VerticalAlign::Baseline,
+            break_before: BreakValue::Auto,
             break_after: BreakValue::Auto,
             break_inside: BreakValue::Auto,
             is_block: true,
@@ -385,6 +388,7 @@ impl ComputedStyle {
             border_collapse: parent.border_collapse,
             table_layout: TableLayout::Auto,
             vertical_align: VerticalAlign::Baseline,
+            break_before: BreakValue::Auto,
             break_after: BreakValue::Auto,
             break_inside: BreakValue::Auto,
             is_block: display.is_block_like(),
@@ -462,10 +466,6 @@ const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
     "hyphens",
     "list-style",
     "list-style-type",
-    "break-before",
-    "page-break-before",
-    "page-break-after",
-    "page-break-inside",
     "orphans",
     "widows",
     "columns",
@@ -479,9 +479,34 @@ const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
 
 #[derive(Debug, Clone)]
 struct CssRule {
-    selectors: Vec<SimpleSelector>,
+    selectors: Vec<Selector>,
     declarations: Vec<ParsedDeclaration>,
     order: usize,
+}
+
+#[derive(Debug, Clone)]
+struct Selector {
+    current: SimpleSelector,
+    adjacent: Option<SimpleSelector>,
+}
+
+impl Selector {
+    fn specificity(&self) -> (usize, usize, usize) {
+        let (a, b, c) = self.current.specificity();
+        let (x, y, z) = self
+            .adjacent
+            .as_ref()
+            .map_or((0, 0, 0), SimpleSelector::specificity);
+        (a + x, b + y, c + z)
+    }
+
+    fn matches(&self, element: &NormalizedElement, previous: Option<&NormalizedElement>) -> bool {
+        self.current.matches(element)
+            && self
+                .adjacent
+                .as_ref()
+                .is_none_or(|selector| previous.is_some_and(|element| selector.matches(element)))
+    }
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -625,6 +650,7 @@ enum CssPropertyValue {
     BorderCollapse(BorderCollapse),
     TableLayout(TableLayout),
     VerticalAlign(VerticalAlign),
+    BreakBefore(BreakValue),
     BreakAfter(BreakValue),
     BreakInside(BreakValue),
     DirectionLtr,
@@ -666,18 +692,15 @@ pub fn resolve_styles(
     }
 
     let root_style = ComputedStyle::root_default(page);
-    let mut styled_nodes = Vec::with_capacity(doc.body.len());
-    for node in &doc.body {
-        styled_nodes.push(style_node(
-            node,
-            &root_style,
-            &rules,
-            doc.source_label.as_deref(),
-            limits,
-            resolver,
-            diagnostics,
-        )?);
-    }
+    let styled_nodes = style_siblings(
+        &doc.body,
+        &root_style,
+        &rules,
+        doc.source_label.as_deref(),
+        limits,
+        resolver,
+        diagnostics,
+    )?;
 
     if mode == CompatibilityMode::Strict
         && let Some(first_blocking) = diagnostics.iter().find(|d| {
@@ -706,8 +729,41 @@ pub fn resolve_styles(
     })
 }
 
+fn style_siblings(
+    nodes: &[NormalizedNode],
+    parent_style: &ComputedStyle,
+    rules: &[CssRule],
+    source_label: Option<&str>,
+    limits: &RenderLimits,
+    resolver: &dyn ResourceResolver,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<Vec<StyledNode>, RenderError> {
+    let mut previous = None;
+    let mut styled = Vec::with_capacity(nodes.len());
+    for node in nodes {
+        styled.push(style_node(
+            node,
+            previous,
+            parent_style,
+            rules,
+            source_label,
+            limits,
+            resolver,
+            diagnostics,
+        )?);
+        match node {
+            NormalizedNode::Element(element) => previous = Some(element),
+            NormalizedNode::LineBreak => previous = None,
+            NormalizedNode::Text(_) => {}
+        }
+    }
+    Ok(styled)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn style_node(
     node: &NormalizedNode,
+    previous: Option<&NormalizedElement>,
     parent_style: &ComputedStyle,
     rules: &[CssRule],
     source_label: Option<&str>,
@@ -729,8 +785,8 @@ fn style_node(
                 let best_spec = rule
                     .selectors
                     .iter()
-                    .filter(|s| s.matches(elem))
-                    .map(SimpleSelector::specificity)
+                    .filter(|s| s.matches(elem, previous))
+                    .map(Selector::specificity)
                     .max();
                 if let Some(spec) = best_spec {
                     for decl in &rule.declarations {
@@ -785,18 +841,15 @@ fn style_node(
             }
             computed.is_block = computed.display.is_block_like();
 
-            let mut children = Vec::with_capacity(elem.children.len());
-            for child in &elem.children {
-                children.push(style_node(
-                    child,
-                    &computed,
-                    rules,
-                    source_label,
-                    limits,
-                    resolver,
-                    diagnostics,
-                )?);
-            }
+            let children = style_siblings(
+                &elem.children,
+                &computed,
+                rules,
+                source_label,
+                limits,
+                resolver,
+                diagnostics,
+            )?;
 
             Ok(StyledNode::Element {
                 tag: elem.tag.clone(),
@@ -1053,6 +1106,7 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
         CssPropertyValue::BorderCollapse(bc) => style.border_collapse = *bc,
         CssPropertyValue::TableLayout(tl) => style.table_layout = *tl,
         CssPropertyValue::VerticalAlign(va) => style.vertical_align = *va,
+        CssPropertyValue::BreakBefore(b) => style.break_before = *b,
         CssPropertyValue::BreakAfter(b) => style.break_after = *b,
         CssPropertyValue::BreakInside(b) => style.break_inside = *b,
         CssPropertyValue::DirectionLtr => {}
@@ -1670,14 +1724,14 @@ fn parse_selector_list(
     text: &str,
     loc: SourceLocation,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Vec<SimpleSelector> {
+) -> Vec<Selector> {
     let mut result = Vec::new();
     for raw in text.split(',') {
         let part = raw.trim();
         if part.is_empty() {
             continue;
         }
-        if let Some(sel) = parse_simple_selector(part) {
+        if let Some(sel) = parse_selector(part) {
             result.push(sel);
         } else {
             diagnostics.push(
@@ -1686,7 +1740,7 @@ fn parse_selector_list(
                     "unsupported-css-selector",
                     PipelineStage::Styles,
                     part,
-                    format!("CSS selector '{part}' is not supported in M2"),
+                    format!("CSS selector '{part}' is not supported"),
                 )
                 .with_location(Some(loc.clone()))
                 .with_affects_layout(true),
@@ -1696,7 +1750,24 @@ fn parse_selector_list(
     result
 }
 
+fn parse_selector(part: &str) -> Option<Selector> {
+    if let Some((left, right)) = part.split_once('+') {
+        Some(Selector {
+            adjacent: Some(parse_simple_selector(left.trim())?),
+            current: parse_simple_selector(right.trim())?,
+        })
+    } else {
+        Some(Selector {
+            current: parse_simple_selector(part)?,
+            adjacent: None,
+        })
+    }
+}
+
 fn parse_simple_selector(part: &str) -> Option<SimpleSelector> {
+    if part.is_empty() {
+        return None;
+    }
     if part == "*" {
         return Some(SimpleSelector {
             tag: None,
@@ -2131,26 +2202,39 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
             }
             _ => PropertyParse::InvalidValue,
         },
-        "break-after" => match val.to_ascii_lowercase().as_str() {
-            "auto" => PropertyParse::Supported(CssPropertyValue::BreakAfter(BreakValue::Auto)),
-            "avoid" => PropertyParse::Supported(CssPropertyValue::BreakAfter(BreakValue::Avoid)),
-            "page" | "avoid-page" | "always" | "left" | "right" | "column" | "avoid-column" => {
-                PropertyParse::UnsupportedFeature(format!(
-                    "break-after: {} requires M3 pagination",
-                    val.to_ascii_lowercase()
-                ))
-            }
-            _ => PropertyParse::InvalidValue,
-        },
-        "break-inside" => match val.to_ascii_lowercase().as_str() {
-            "auto" => PropertyParse::Supported(CssPropertyValue::BreakInside(BreakValue::Auto)),
-            "avoid" => PropertyParse::Supported(CssPropertyValue::BreakInside(BreakValue::Avoid)),
-            "avoid-page" | "avoid-column" => PropertyParse::UnsupportedFeature(format!(
-                "break-inside: {} requires M3 pagination",
-                val.to_ascii_lowercase()
-            )),
-            _ => PropertyParse::InvalidValue,
-        },
+        "break-before" | "break-after" | "break-inside" | "page-break-before"
+        | "page-break-after" | "page-break-inside" => {
+            let inside = prop.ends_with("-inside");
+            let legacy = prop.starts_with("page-");
+            let value = val.to_ascii_lowercase();
+            let value = match value.as_str() {
+                "auto" => BreakValue::Auto,
+                "avoid" => BreakValue::Avoid,
+                "avoid-page" if !legacy => BreakValue::Avoid,
+                "page" if !inside && !legacy => BreakValue::Page,
+                "always" if !inside && legacy => BreakValue::Page,
+                "left" | "right" | "recto" | "verso" | "column" | "region" | "always" | "all"
+                    if !inside =>
+                {
+                    return PropertyParse::UnsupportedFeature(format!(
+                        "unsupported pagination value: {prop}: {value}"
+                    ));
+                }
+                "avoid-column" | "avoid-region" if !legacy => {
+                    return PropertyParse::UnsupportedFeature(format!(
+                        "unsupported pagination value: {prop}: {value}"
+                    ));
+                }
+                _ => return PropertyParse::InvalidValue,
+            };
+            PropertyParse::Supported(if inside {
+                CssPropertyValue::BreakInside(value)
+            } else if prop.ends_with("-before") {
+                CssPropertyValue::BreakBefore(value)
+            } else {
+                CssPropertyValue::BreakAfter(value)
+            })
+        }
         "direction" => match val.to_ascii_lowercase().as_str() {
             "ltr" => PropertyParse::Supported(CssPropertyValue::DirectionLtr),
             "rtl" => PropertyParse::UnsupportedFeature(

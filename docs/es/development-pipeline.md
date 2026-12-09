@@ -1,6 +1,6 @@
-# Pipeline de desarrollo para M1
+# Pipeline de desarrollo
 
-El pipeline ejecuta **hasta tres rondas por tarea** por defecto: crea una rama y un worktree aislados desde un HEAD limpio, usa Codex para implementar, ejecuta formato, Clippy y pruebas Rust, y pide a `agy` una revisión independiente del diff preparado. Conserva evidencias, corrige hallazgos y fallos de checks en nuevas rondas y termina en `ready_for_integration` solo después de checks y revisión estructurada sin hallazgos. No integra PR, no hace merge ni cierra hitos automáticamente; todavía no hay cola, integración automática, benchmark completo de fidelidad nativa ni operación distribuida. La existencia del pipeline no demuestra que M1 esté completo.
+El pipeline ejecuta **hasta tres rondas por tarea** por defecto: crea una rama y un worktree aislados desde un HEAD limpio, usa Codex para implementar, ejecuta formato, Clippy y pruebas Rust, y pide a `agy` una revisión independiente del diff preparado. Conserva evidencias, corrige hallazgos y fallos de checks en nuevas rondas y termina en `ready_for_integration` solo después de checks y revisión estructurada sin hallazgos. No integra PR, no hace merge ni cierra hitos automáticamente; todavía no hay cola, integración automática, benchmark completo de fidelidad nativa ni operación distribuida. La existencia del pipeline no demuestra que los fundamentos estén completos.
 
 ## Requisitos
 
@@ -34,4 +34,4 @@ El backlog inicial está en [tasks/m1/backlog.md](../../automation/tasks/m1/back
 python3 -m unittest discover -s tests -p test_automation.py -v
 ```
 
-Las pruebas simulan los ejecutores con repositorios Git y worktrees temporales; cubren éxito pendiente de revisión, revisión vacía, permisos denegados y cambios no autorizados por el revisor. No sustituyen una ejecución real completa con cuentas autenticadas. La CI ejecuta estas pruebas en la suite Python. Los gates del motor deben ampliarse a validación estructural/visual independiente, Unicode y fuentes incrustadas, según [M1](roadmap/m1-m3.md#m1--fundamentos-y-texto).
+Las pruebas simulan los ejecutores con repositorios Git y worktrees temporales; cubren éxito pendiente de revisión, revisión vacía, permisos denegados y cambios no autorizados por el revisor. No sustituyen una ejecución real completa con cuentas autenticadas. La CI ejecuta estas pruebas en la suite Python. Los gates del motor deben ampliarse a validación estructural/visual independiente, Unicode y fuentes incrustadas, según [fundamentos y texto](roadmap/foundations-invoice-pagination.md#fundamentos-y-texto).

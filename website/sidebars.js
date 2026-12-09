@@ -29,10 +29,10 @@ const sidebars = {
       collapsed: false,
       items: [
         'roadmap',
-        'roadmap/m1-m3',
-        'roadmap/m4-m7',
-        'roadmap/m8-m10',
-        'roadmap/m11-documentation',
+        'roadmap/foundations-invoice-pagination',
+        'roadmap/documents-performance-production-pdf',
+        'roadmap/web-publishing-ecosystem',
+        'roadmap/documentation-experience',
         'roadmap/validation',
       ],
     },
@@ -40,7 +40,7 @@ const sidebars = {
       type: 'category',
       label: 'Quality and benchmark',
       collapsed: false,
-      items: ['quality', 'm1-pipeline', 'benchmark', 'baseline', 'translations'],
+      items: ['quality', 'development-pipeline', 'benchmark', 'baseline', 'translations'],
     },
   ],
 };

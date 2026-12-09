@@ -277,7 +277,7 @@ pub struct CoverageEntry {
     pub notes: &'static str,
 }
 
-/// Returns the versioned M1+M2 coverage matrix implemented by `render-core`.
+/// Returns the versioned coverage matrix implemented by `render-core`.
 pub fn coverage_matrix() -> &'static [CoverageEntry] {
     &[
         CoverageEntry {
@@ -338,10 +338,24 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
         },
         CoverageEntry {
             category: "css",
-            feature: "multipage-table-repeat-flex-grid-columns",
-            status: CoverageStatus::PlannedLaterMilestone,
+            feature: "page-break-boundaries-and-adjacent-selector",
+            status: CoverageStatus::Supported,
             milestone: "M3",
-            notes: "Repeated thead across pages, break-before, orphans/widows, flex, grid, columns diagnosed as Unsupported; rejected in Strict mode",
+            notes: "Forced and avoided page boundaries between blocks and body rows, break-inside avoidance for blocks and tables, legacy page-break aliases, and one adjacent sibling combinator",
+        },
+        CoverageEntry {
+            category: "css",
+            feature: "multipage-fixed-layout-tables",
+            status: CoverageStatus::Supported,
+            milestone: "M3",
+            notes: "Table headers repeat and oversized body rows split between cell lines. Headers or indivisible lines that cannot fit return an error. The long-table fidelity gate compares both fixtures with WeasyPrint",
+        },
+        CoverageEntry {
+            category: "css",
+            feature: "orphans-widows-flex-grid-columns",
+            status: CoverageStatus::PlannedLaterMilestone,
+            milestone: "After M3",
+            notes: "Orphans/widows, flex, grid and columns are unsupported",
         },
         CoverageEntry {
             category: "text",

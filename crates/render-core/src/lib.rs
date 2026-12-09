@@ -15,6 +15,7 @@ pub mod styles;
 use std::error::Error;
 use std::fmt;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 pub use diagnostics::{
     CompatibilityMode, CoverageEntry, CoverageStatus, Diagnostic, DiagnosticKind, ErrorCode,
@@ -23,7 +24,7 @@ pub use diagnostics::{
 pub use draw::DisplayList;
 pub use fonts::{FontCatalog, FontFaceData, FontId, FontStyle, FontWeight};
 pub use fragment::PaginatedDocument;
-pub use layout::LayoutDocument;
+pub use layout::{LayoutDocument, TextMetrics};
 pub use normalize::NormalizedDocument;
 pub use options::{
     AuthorizedFileResolver, DenyAllResolver, InputEncoding, Margins, MemoryResolver, PageOptions,
@@ -97,6 +98,29 @@ pub struct RenderOutput {
     pub artifacts: PipelineArtifacts,
 }
 
+/// Wall-clock durations from an instrumented render. Text time is included in Layout.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RenderProfile {
+    /// Stages in execution order. Parsing includes input loading and decoding.
+    pub stages: Vec<(PipelineStage, Duration)>,
+    pub text: TextMetrics,
+}
+
+fn timed<T>(
+    profile: &mut Option<RenderProfile>,
+    stage: PipelineStage,
+    run: impl FnOnce() -> T,
+) -> T {
+    if let Some(profile) = profile {
+        let start = Instant::now();
+        let result = run();
+        profile.stages.push((stage, start.elapsed()));
+        result
+    } else {
+        run()
+    }
+}
+
 /// Deterministic M1 HTML-to-PDF rendering engine holding an immutable pinned [`FontCatalog`].
 ///
 /// ```
@@ -133,53 +157,96 @@ impl Engine {
         input: &RenderInput,
         options: &RenderOptions,
     ) -> Result<RenderOutput, RenderError> {
+        self.run_pipeline(input, options, true, &mut None)
+    }
+
+    /// Measures a single render. Disabling the per-document width cache provides a
+    /// comparison with identical rendering options and an unchanged PDF contract.
+    pub fn render_profiled(
+        &self,
+        input: &RenderInput,
+        options: &RenderOptions,
+        measurement_cache: bool,
+    ) -> Result<(RenderOutput, RenderProfile), RenderError> {
+        let mut profile = Some(RenderProfile::default());
+        let output = self.run_pipeline(input, options, measurement_cache, &mut profile)?;
+        Ok((output, profile.expect("profiling was enabled")))
+    }
+
+    fn run_pipeline(
+        &self,
+        input: &RenderInput,
+        options: &RenderOptions,
+        measurement_cache: bool,
+        profile: &mut Option<RenderProfile>,
+    ) -> Result<RenderOutput, RenderError> {
         let mut diagnostics = Vec::new();
         let mut stages_executed = vec![PipelineStage::Input, PipelineStage::Parsing];
 
-        let parsed = parse::parse_input(input, &options.limits)?;
+        let parsed = timed(profile, PipelineStage::Parsing, || {
+            parse::parse_input(input, &options.limits)
+        })?;
 
         stages_executed.push(PipelineStage::Normalization);
-        let normalized = normalize::normalize_dom(
-            &parsed,
-            &options.limits,
-            options.resolver.as_ref(),
-            &mut diagnostics,
-        )?;
+        let normalized = timed(profile, PipelineStage::Normalization, || {
+            normalize::normalize_dom(
+                &parsed,
+                &options.limits,
+                options.resolver.as_ref(),
+                &mut diagnostics,
+            )
+        })?;
 
         stages_executed.push(PipelineStage::Styles);
-        let styled = styles::resolve_styles(
-            &normalized,
-            &options.page,
-            options.mode,
-            &options.limits,
-            options.resolver.as_ref(),
-            &mut diagnostics,
-        )?;
+        let styled = timed(profile, PipelineStage::Styles, || {
+            styles::resolve_styles(
+                &normalized,
+                &options.page,
+                options.mode,
+                &options.limits,
+                options.resolver.as_ref(),
+                &mut diagnostics,
+            )
+        })?;
 
         stages_executed.push(PipelineStage::Layout);
-        let layout = layout::layout_document(
-            &styled,
-            &options.page,
-            &self.fonts,
-            options.mode,
-            &options.limits,
-            &mut diagnostics,
-        )?;
+        let mut text_work =
+            layout::TextWork::new(&self.fonts, measurement_cache, profile.is_some());
+        let layout = timed(profile, PipelineStage::Layout, || {
+            layout::layout_with_text_work(
+                &styled,
+                &options.page,
+                options.mode,
+                &options.limits,
+                &mut diagnostics,
+                &mut text_work,
+            )
+        })?;
+        if let Some(profile) = profile {
+            profile.text = text_work.metrics;
+        }
+        drop(text_work);
 
         stages_executed.push(PipelineStage::Fragmentation);
-        let paginated = fragment::paginate_document(
-            &layout,
-            &self.fonts,
-            options.mode,
-            &options.limits,
-            &mut diagnostics,
-        )?;
+        let paginated = timed(profile, PipelineStage::Fragmentation, || {
+            fragment::paginate_document(
+                &layout,
+                &self.fonts,
+                options.mode,
+                &options.limits,
+                &mut diagnostics,
+            )
+        })?;
 
         stages_executed.push(PipelineStage::Drawing);
-        let display_list = draw::build_display_list(&paginated, &options.page);
+        let display_list = timed(profile, PipelineStage::Drawing, || {
+            draw::build_display_list(&paginated, &options.page)
+        });
 
         stages_executed.push(PipelineStage::Serialization);
-        let pdf = pdf::serialize_pdf(&display_list, &self.fonts, options.clock, &options.limits)?;
+        let pdf = timed(profile, PipelineStage::Serialization, || {
+            pdf::serialize_pdf(&display_list, &self.fonts, options.clock, &options.limits)
+        })?;
 
         Ok(RenderOutput {
             pdf,

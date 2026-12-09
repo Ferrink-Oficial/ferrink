@@ -1,0 +1,32 @@
+{
+  "reference": "WeasyPrint",
+  "reference_version": "70.0",
+  "pdfium_package_version": "5.15.2",
+  "pypdf_version": "7.3.1",
+  "font_manifest_sha256": "5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3",
+  "dpi": 150,
+  "page_size_pt": [595.275591, 841.889764],
+  "page_size_tolerance_pt": 1.0,
+  "min_matched_word_ratio": 1.0,
+  "max_word_displacement_p95_pt": 1.5,
+  "pixel_delta": 24,
+  "max_pixel_fraction": 0.015,
+  "max_header_fraction": 0.02,
+  "max_rows_fraction": 0.025,
+  "max_footer_fraction": 0.03,
+  "max_break_fraction": 0.03,
+  "margin_guard_pt": 38.0,
+  "footer_bounds_pt": [240.0, 360.0, 8.0],
+  "header_background_rgb": [230, 237, 246],
+  "sample_rgb_tolerance": 2,
+  "fixtures": {
+    "table-240": {
+      "pages": 8,
+      "html_sha256": "85d05aaa2a9299f46746cc7d22021f98901b303e0dd453eb2a7bb0630f90a0b9"
+    },
+    "table-1200": {
+      "pages": 61,
+      "html_sha256": "c64d74e8eb083606e358dfcc9cbb653b288b75f25e8921e9cbafa3388c3cb1af"
+    }
+  }
+}

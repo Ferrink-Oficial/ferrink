@@ -1,31 +1,31 @@
-# M4–M7: documentos, desempenho, produção e PDF
+# documentos reais até perfis PDF: documentos, desempenho, produção e PDF
 
-Os itens são obrigatórios e seguem o [contrato de validação](validacao.md). Valores ainda não definidos devem ser aprovados e versionados antes da execução; sua ausência mantém o item aberto.
+Os itens são obrigatórios e seguem o [contrato de validação](validation.md). Valores ainda não definidos devem ser aprovados e versionados antes da execução; sua ausência mantém o item aberto.
 
-## M4 — Recursos de documentos reais
+## Recursos de documentos reais
 
 **Objetivo:** renderizar os casos de documento e mídia do corpus e templates reais representativos, com comportamento especificado.
 
 - [ ] **Imagens e assets:** PNG, JPEG, transparência, dimensões, proporção, fontes e caminhos relativos; cache por conteúdo e política de resolução. **Micro:** dimensões, corrupção, limites e recursos ausentes; **macro:** `images` e fixtures com assets locais passam comparação visual, links e limites, sem acesso não autorizado.
 - [ ] **SVG:** formas, caminhos, transformações, texto, clipping, gradientes e fontes conforme fixtures de conformidade. **Micro:** geometria e propriedades de cada primitiva; **macro:** `svg` e casos de combinação, bordas e quebra passam comparação raster e verificação de conteúdo vetorial onde exigido.
 - [ ] **Texto e layout de documento:** parágrafos longos, listas, seções, alinhamento, órfãs/viúvas, blocos indivisíveis, quebras explícitas, colunas, etiquetas e tabelas com `rowspan`/`colspan`. **Micro:** casos mínimos por regra e interações com fronteiras; **macro:** `contract`, `page-breaks`, `table-spans`, `columns` e `labels` passam sem perda, com páginas, geometria e texto esperados.
-- [ ] **Tipografia e navegação:** famílias, pesos, itálico, ligações internas/externas, marcadores e metadados; semântica preservada. **Micro:** seleção/fallback e destinos; **macro:** `typography` para os recursos declarados e documentos de navegação são extraídos e abertos em leitores independentes. Bidi complexo deve cumprir M8.
+- [ ] **Tipografia e navegação:** famílias, pesos, itálico, ligações internas/externas, marcadores e metadados; semântica preservada. **Micro:** seleção/fallback e destinos; **macro:** `typography` para os recursos declarados e documentos de navegação são extraídos e abertos em leitores independentes. Bidi complexo deve cumprir compatibilidade web.
 - [ ] **Corpus real e cobertura:** versionar catálogo não vazio de templates anonimizados, fontes, recursos, expectativas e tolerâncias, contemplando documentos curtos, longos e gráficos. **Micro:** casos negativos por recurso; **macro:** cada template passa gates; publicar matriz de conformidade e os casos pendentes. Apenas documentar seleção não conclui este item.
 
-**Conclusão:** todos os itens e fixtures citados passam, inclusive os componentes de texto necessários; matriz de cobertura e relatórios são publicados. Onde a fixture `typography` exige bidi, sua aprovação completa depende de M8 e não pode ser declarada antes.
+**Conclusão:** todos os itens e fixtures citados passam, inclusive os componentes de texto necessários; matriz de cobertura e relatórios são publicados. Onde a fixture `typography` exige bidi, sua aprovação completa depende de compatibilidade web e não pode ser declarada antes.
 
-## M5 — Desempenho e escala
+## Desempenho e escala
 
 **Objetivo:** comprovar vantagem para uma população definida sem sacrificar correção.
 
 - [ ] **Instrumentação:** identificar job, tentativas, erros, fallback, fase, CPU, memória, filas e tempo de cada etapa; auditar validade estrutural e semântica. **Micro:** relógio simulado, contador de falhas e agregação com casos conhecidos; **macro:** injetar corrupção, timeout e fallback e conferir denominador e custos, garantindo que não desapareçam do relatório.
 - [ ] **Carga:** workloads aberto/fechado, concorrência variável, saturação, rajada, cold/warm e execução sustentada. **Micro:** simulador de chegadas com seed e agregação exata; **macro:** relatório de vazão útil, latências de fila e serviço, p50/p95/p99, memória cgroup e falhas para cada classe, com dados brutos.
-- [ ] **Comparação e custo:** executar o protocolo estatístico de [validação](validacao.md), fontes/versões/alocações fixas, repetição pareada, custos completos e correção auditada. **Micro:** fixtures com cálculos de custo e intervalos conhecidos; **macro:** comparar ambas referências compatíveis e documentar a cobertura de cada uma. CI compartilhada não aprova o gate de desempenho.
+- [ ] **Comparação e custo:** executar o protocolo estatístico de [validação](validation.md), fontes/versões/alocações fixas, repetição pareada, custos completos e correção auditada. **Micro:** fixtures com cálculos de custo e intervalos conhecidos; **macro:** comparar ambas referências compatíveis e documentar a cobertura de cada uma. CI compartilhada não aprova o gate de desempenho.
 - [ ] **Alvo:** 20% menos custo por mil PDFs válidos que a referência compatível de menor custo, sem piorar p95, aplicando intervalos de confiança e escopo pré-fixados no contrato. **Eval:** aprovação requer fidelidade de cada documento, evidência estatística e nenhuma exclusão indevida de falhas; quando a condição não é demonstrada permanece aberto.
 
 **Conclusão:** todos os itens e o gate quantitativo passam em runner dedicado e evidência completa fica disponível. Ganho limitado à população medida não significa supremacia universal.
 
-## M6 — Resiliência e produção
+## Resiliência e produção
 
 **Objetivo:** executar com segurança, previsibilidade, diagnóstico e recuperação, inclusive em entradas não confiáveis.
 
@@ -37,7 +37,7 @@ Os itens são obrigatórios e seguem o [contrato de validação](validacao.md). 
 
 **Conclusão:** limites e SLOs pré-aprovados são cumpridos, testes adversariais e recuperação passam e piloto em sombra/canário com rollback produz evidências. Documentação sem execução não conclui o marco.
 
-## M7 — PDF especializado
+## PDF especializado
 
 **Objetivo:** produzir PDFs acessíveis e arquiváveis para perfis identificados, com evidência técnica e humana.
 

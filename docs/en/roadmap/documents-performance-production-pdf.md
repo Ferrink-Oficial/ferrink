@@ -1,20 +1,20 @@
-# M4–M7: documents, performance, production and PDF
+# real documents through PDF profiles: documents, performance, production and PDF
 
 Items are mandatory and follow the [validation contract](validation.md). Values not yet defined must be approved and versioned before execution; their absence keeps the item open.
 
-## M4 — Real-document capabilities
+## Real-document capabilities
 
 **Goal:** render the corpus document and media cases and representative real templates with specified behavior.
 
 - [ ] **Images and assets:** PNG, JPEG, transparency, dimensions, aspect ratio, fonts and relative paths; content-addressed cache and resolution policy. **Micro:** dimensions, corruption, limits and missing resources; **macro:** `images` and fixtures with local assets pass visual comparison, links and limits, without unauthorized access.
 - [ ] **SVG:** shapes, paths, transforms, text, clipping, gradients and fonts per conformance fixtures. **Micro:** geometry and properties of each primitive; **macro:** `svg` and cases with combinations, borders and breaks pass raster comparison and vector content verification where required.
 - [ ] **Document text and layout:** long paragraphs, lists, sections, alignment, orphans/widows, unbreakable blocks, explicit breaks, columns, labels and tables with `rowspan`/`colspan`. **Micro:** minimal cases per rule and boundary interactions; **macro:** `contract`, `page-breaks`, `table-spans`, `columns` and `labels` pass without loss, with expected pages, geometry and text.
-- [ ] **Typography and navigation:** families, weights, italics, internal/external links, bookmarks and metadata; preserved semantics. **Micro:** selection/fallback and destinations; **macro:** `typography` for declared features and navigation documents are extracted and opened in independent readers. Complex bidi must satisfy M8.
+- [ ] **Typography and navigation:** families, weights, italics, internal/external links, bookmarks and metadata; preserved semantics. **Micro:** selection/fallback and destinations; **macro:** `typography` for declared features and navigation documents are extracted and opened in independent readers. Complex bidi must satisfy web compatibility.
 - [ ] **Real corpus and coverage:** version a non-empty catalog of anonymized templates, fonts, resources, expectations and tolerances, covering short, long and graphical documents. **Micro:** negative cases per feature; **macro:** each template passes gates; publish compliance matrix and pending cases. Documenting selection alone does not complete this item.
 
-**Completion:** all cited items and fixtures pass, including required text components; coverage matrix and reports are published. Where the `typography` fixture requires bidi, its full approval depends on M8 and cannot be declared beforehand.
+**Completion:** all cited items and fixtures pass, including required text components; coverage matrix and reports are published. Where the `typography` fixture requires bidi, its full approval depends on web compatibility and cannot be declared beforehand.
 
-## M5 — Performance and scale
+## Performance and scale
 
 **Goal:** prove advantage for a defined population without sacrificing correctness.
 
@@ -25,7 +25,7 @@ Items are mandatory and follow the [validation contract](validation.md). Values 
 
 **Completion:** all items and the quantitative gate pass on a dedicated runner and complete evidence is available. Gain limited to the measured population does not mean universal supremacy.
 
-## M6 — Resilience and production
+## Resilience and production
 
 **Goal:** execute with security, predictability, diagnostics and recovery, including on untrusted inputs.
 
@@ -37,7 +37,7 @@ Items are mandatory and follow the [validation contract](validation.md). Values 
 
 **Completion:** pre-approved limits and SLOs are met, adversarial and recovery tests pass and shadow/canary pilot with rollback produces evidence. Documentation without execution does not close the milestone.
 
-## M7 — Specialized PDF
+## Specialized PDF
 
 **Goal:** produce accessible and archivable PDFs for identified profiles, with technical and human evidence.
 

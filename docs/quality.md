@@ -4,7 +4,7 @@
 
 | Workflow | Roda | Gate e saída |
 |---|---|---|
-| [Checks](../.github/workflows/checks.yml) | PR e push em `main` | Formatação, Clippy, testes Rust/Python, gate independente de PDF nativo M1 com dois leitores (`tests/native_pdf_validation.py` com `pypdf`, `pypdfium2` e Poppler), gate diferencial M2 de `invoice` contra WeasyPrint (`tests/invoice_validation.py` com `tests/invoice_thresholds.json`), política de dependências e teste diferencial estrito pelo binário Rust com WeasyPrint como delegado. Os relatórios de fidelidade ficam nos artefatos. |
+| [Checks](../.github/workflows/checks.yml) | PR e push em `main` | Formatação, Clippy, testes Rust/Python, gate independente de PDF nativo com dois leitores (`tests/native_pdf_validation.py` com `pypdf`, `pypdfium2` e Poppler), gate diferencial de `invoice` contra WeasyPrint (`tests/invoice_validation.py` com `tests/invoice_thresholds.json`), política de dependências e teste diferencial estrito pelo binário Rust com WeasyPrint como delegado. Os relatórios de fidelidade ficam nos artefatos. |
 | [Benchmark corpus](../.github/workflows/benchmark.yml) | Agenda ou execução manual | Verificação semântica de todo o corpus em WeasyPrint e Chromium e comparação estrita pelo worker Rust. Publica métricas de carga mista e diferenças visuais. |
 
 O teste estrito do PR compara a saída de referência com a saída transferida pelo worker. Os tempos em runners compartilhados servem para diagnóstico. Use um runner dedicado e configuração fixa de CPU, memória, fontes e versões para avaliar regressões de tempo e custo.
@@ -17,3 +17,5 @@ O teste estrito do PR compara a saída de referência com a saída transferida p
 - **Release.** Publicar imagem por digest com SBOM. Exercitar o candidato em modo sombra, liberar por versão de template e canário e manter o último motor homologado para rollback. A ativação de CD para Azure depende da assinatura, identidades, registro e ambiente de destino.
 
 As automações atuais geram artefatos de validação. A publicação de imagens e a troca de tráfego entram no pipeline quando houver um worker nativo homologado e infraestrutura de destino.
+
+Execute `python tests/table_validation.py --output runs/ci/tables` após compilar o worker em modo release para verificar `table-240` e `table-1200` com pypdf e PDFium. A verificação cobre texto das células, ordem e contagem das linhas, cabeçalhos repetidos, contadores de página, fontes incorporadas e repetibilidade entre trabalhos intercalados no worker. Ela salva os PDFs e um relatório JSON. Execute `python tests/table_fidelity.py --output runs/ci/table-fidelity` para comparar a geometria e os pixels de cada página e verificar cabeçalhos, linhas, regiões de quebra e rodapés frente ao WeasyPrint. Os limites estão fixados em `tests/table_thresholds.json`. A verificação semântica confirma se a fixture original `page-breaks` tem exatamente seis páginas, cada uma com o título do capítulo e o rodapé correto.

@@ -1,4 +1,4 @@
-# M11 — Documentación, ejemplos y experiencia de desarrollo
+# Documentación, ejemplos y experiencia de desarrollo
 
 **Objetivo:** permitir que usuarios y contribuidores entiendan, instalen, integren, evalúen y operen el engine de forma segura. La documentación se entrega junto con cada funcionalidad, no solo al final del proyecto. El [contrato de validación](validation.md) también se aplica a este hito.
 

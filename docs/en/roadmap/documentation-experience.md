@@ -1,4 +1,4 @@
-# M11 — Documentation, examples and developer experience
+# Documentation, examples and developer experience
 
 **Goal:** enable users and contributors to understand, install, integrate, evaluate and operate the engine safely. Documentation is delivered alongside each feature, not only at the end of the project. The [validation contract](validation.md) also applies to this milestone.
 
