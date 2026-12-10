@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from pdfbench import corpus
+from bench import corpus
 
 WORKER = str(ROOT / "target/release/pdf-worker")
 THRESHOLDS_PATH = ROOT / "tests/real_document_thresholds.json"

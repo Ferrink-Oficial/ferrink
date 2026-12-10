@@ -19,7 +19,7 @@ from xml.sax.saxutils import escape
 from pypdf.errors import PyPdfError
 
 from invoice_validation import ROOT, PdfReader, corpus, pdfium, weasyprint
-from pdfbench.pdf_size import stored_pdf_bytes
+from bench.pdf_size import stored_pdf_bytes
 from table_validation import pdfium_pages, verify_pages
 
 

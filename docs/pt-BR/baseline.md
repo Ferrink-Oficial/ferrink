@@ -1,16 +1,16 @@
 # Baseline inicial
 
-[English](../../baseline/README.md) · **Português (Brasil)** · [Español](../es/baseline.md)
+[English](../../bench/baseline/README.md) · **Português (Brasil)** · [Español](../es/baseline.md)
 
 AMD EPYC 9V74, Linux, afinidade de dois núcleos lógicos e quota de duas CPUs, limite de 8 GiB. WeasyPrint 70.0, Playwright 1.62.0 e Chromium 156.0.8078.79. Cada worker do Chromium mantém seu próprio navegador.
 
 ```bash
-python -m pdfbench corpus
-python -m pdfbench run --cpus 2 --workers 1 2 --mixed --jobs 5 --repeat 1
-python -m pdfbench run --cpus 2 --workers 1 2 --mixed-only \
+python -m bench corpus
+python -m bench run --cpus 2 --workers 1 2 --mixed --jobs 5 --repeat 1
+python -m bench run --cpus 2 --workers 1 2 --mixed-only \
   --tag quick --jobs 12 --seconds 5 --repeat 2
-python -m pdfbench verify
-python -m pdfbench profile --case table-240 --jobs 3
+python -m bench verify
+python -m bench profile --case table-240 --jobs 3
 ```
 
 A matriz exploratória tem 48 células. Ela usa uma repetição e lotes pequenos por documento. É adequada para identificar diferenças grandes, como a vantagem do WeasyPrint na fatura curta e do Chromium na tabela longa. Repita os testes com lotes maiores para comparar mudanças pequenas ou caudas de latência. A carga curta sustentada usa dois lotes de pelo menos cinco segundos por célula, com fatura, tabela de 240 linhas, contrato e SVG.
@@ -27,6 +27,6 @@ Com dois workers, a carga mista curta ficou em **11,43 PDFs/s no WeasyPrint** e 
 
 | Relatório | Dados |
 |---|---|
-| Matriz por documento e carga mista completa | [CSV](../../baseline/matrix.csv) · [JSON](../../baseline/matrix.json) |
-| Carga sustentada com o grupo `quick` | [CSV](../../baseline/sustained.csv) · [JSON](../../baseline/sustained.json) |
-| Fidelidade semântica e comparação entre motores | [JSON](../../baseline/fidelity.json) |
+| Matriz por documento e carga mista completa | [CSV](../../bench/baseline/matrix.csv) · [JSON](../../bench/baseline/matrix.json) |
+| Carga sustentada com o grupo `quick` | [CSV](../../bench/baseline/sustained.csv) · [JSON](../../bench/baseline/sustained.json) |
+| Fidelidade semântica e comparação entre motores | [JSON](../../bench/baseline/fidelity.json) |

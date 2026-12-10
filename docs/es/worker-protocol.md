@@ -12,14 +12,14 @@ El worker Rust valida la entrada, el tamaño de la respuesta y los delimitadores
 ## Probar la interfaz Rust
 
 ```bash
-cargo build --locked --release -p pdf-worker
-python -m pdfbench verify --engine candidate --case table-240 --strict \
-  --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker'
+cargo build --locked --release -p ferrink-worker
+python -m bench verify --engine candidate --case table-240 --strict \
+  --candidate './target/release/pdf-worker --delegate python -m bench.reference_worker'
 ```
 
 `--delegate` inicia un proceso persistente con el mismo protocolo. El adaptador de referencia llama a WeasyPrint con la configuración del benchmark. Las mediciones incluyen el transporte y sirven para caracterizar la integración.
 
-Inicie el prototipo nativo con `pdf-worker --native`. Solo admite texto sencillo, como explica el README; rechaza el corpus actual porque contiene CSS y tablas. Cuando la cobertura sea suficiente, pase ese comando a `--candidate` para compararlo con una referencia en la misma ejecución.
+Inicie el motor nativo con `pdf-worker --native`. Admite un subconjunto documentado de HTML y CSS, incluidas tablas; las funciones de diseño no admitidas se rechazan en modo estricto. Use ese comando en `--candidate` para compararlo con una referencia, conforme al contrato de validación del benchmark.
 
 ## Protocolo de perfil nativo
 
@@ -28,3 +28,22 @@ Inicie el worker nativo con `--native --profile-protocol` para solicitar instrum
 ```json
 {"protocol":"pdfbench-profile-v1","pdf_bytes":123,"stages_ns":{"parsing":1,"normalization":2,"styles":3,"layout":4,"fragmentation":5,"drawing":6,"serialization":7},"text_ns":1,"width_requests":2,"width_cache_hits":1,"width_shapes":1}
 ```
+
+## Protocolo resiliente por trabajo (`ferrink-job-v1`)
+
+Inicie el worker nativo con `--native --job-protocol` (opcionalmente combinado con `--allow-asset-dir DIR`) para recuperación de errores por trabajo sin terminar el proceso. Cada solicitud es una línea JSON UTF-8 de hasta 16 KiB:
+
+```json
+{"id":"job-1","path":"/ruta/abs/factura.html","mode":"strict"}
+```
+
+`mode` admite `"strict"` (predeterminado) o `"compatible"`. Cada respuesta escribe una línea de encabezado JSON acotada (hasta 64 KiB) seguida de `pdf_bytes` bytes PDF sin procesar (`0` bytes cuando `"status":"error"`), manteniendo viva la sesión del worker ante tramas JSON malformadas, rutas relativas, archivos faltantes, rechazos `UnsupportedFeature` en modo estricto y límites cooperativos:
+
+```json
+{"protocol":"ferrink-job-v1","id":"job-1","status":"ok","pdf_bytes":12345,"diagnostics":[]}
+{"protocol":"ferrink-job-v1","id":"job-2","status":"error","pdf_bytes":0,"diagnostics":[],"error":{"code":"unsupported_feature","stage":"styles","message":"..."}}
+```
+
+Cuando los diagnósticos superan el límite de la cabecera, la respuesta los omite todos e incluye `"diagnostics_truncated":true`; los clientes deben considerarlos incompletos. Los mensajes de entrada demasiado grandes se descartan sin mantener toda la línea en memoria.
+
+Los mensajes de error de más de 4.096 bytes UTF-8 se acortan en un límite de carácter e incluyen `"message_truncated":true` en `error`.

@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from pdfbench.plan import batch_order, make_plan, verify_plan
+from bench.plan import batch_order, make_plan, verify_plan
 
 
 class PlanTests(unittest.TestCase):

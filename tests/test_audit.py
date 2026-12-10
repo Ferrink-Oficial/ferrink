@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 from reportlab.pdfgen import canvas
 
-from pdfbench.audit import audit_result
-from pdfbench.corpus import Fixture
-from pdfbench.fidelity import Page
+from bench.audit import audit_result
+from bench.corpus import Fixture
+from bench.fidelity import Page
 
 
 class AuditTests(unittest.TestCase):
@@ -73,10 +73,10 @@ class AuditTests(unittest.TestCase):
             fixture = Fixture("fixture", "test", root / "fixture.html",
                               required_text=("required",), page_counter=False)
             job = {"source": str(fixture.html), "artifact": str(path), "error": None}
-            with patch("pdfbench.audit.pdfium_pages", side_effect=ValueError("reader failure")):
+            with patch("bench.audit.pdfium_pages", side_effect=ValueError("reader failure")):
                 self.assertEqual(audit_result({"jobs": [job]}, [fixture])["valid"], 0)
                 self.assertIn("reader failure", job["audit_errors"][0])
-            with patch("pdfbench.audit.pdfium_pages", return_value=[Page((1, 1), "", {})]):
+            with patch("bench.audit.pdfium_pages", return_value=[Page((1, 1), "", {})]):
                 self.assertEqual(audit_result({"jobs": [job]}, [fixture])["valid"], 0)
                 self.assertTrue(any("PDFium: Missing text" in error for error in job["audit_errors"]))
 

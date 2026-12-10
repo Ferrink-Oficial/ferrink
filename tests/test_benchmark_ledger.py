@@ -1,8 +1,8 @@
 import hashlib
 import unittest
 
-from pdfbench.ledger import build_ledger
-from pdfbench.plan import canonical_json
+from bench.ledger import build_ledger
+from bench.plan import canonical_json
 
 
 class LedgerTests(unittest.TestCase):

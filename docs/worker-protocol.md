@@ -12,14 +12,14 @@ O worker Rust valida a entrada, o tamanho da resposta e os delimitadores do PDF.
 ## Exercitar a fronteira Rust
 
 ```bash
-cargo build --locked --release -p pdf-worker
-python -m pdfbench verify --engine candidate --case table-240 --strict \
-  --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker'
+cargo build --locked --release -p ferrink-worker
+python -m bench verify --engine candidate --case table-240 --strict \
+  --candidate './target/release/pdf-worker --delegate python -m bench.reference_worker'
 ```
 
 `--delegate` inicia um processo persistente com o mesmo protocolo. O adaptador de referência chama o WeasyPrint com a mesma configuração do benchmark. Os números desse caminho incluem o transporte e servem para caracterizar a integração.
 
-O protótipo nativo pode ser iniciado com `pdf-worker --native`. Ele suporta apenas texto simples, conforme o README; o corpus atual contém CSS e tabelas e será rejeitado. Quando a cobertura for suficiente, passe esse comando em `--candidate` para compará-lo com uma referência no mesmo lote.
+Inicie a engine nativa com `pdf-worker --native`. Ela suporta um subconjunto documentado de HTML e CSS, incluindo tabelas; recursos de layout não suportados são rejeitados em modo estrito. Use esse comando em `--candidate` para compará-lo com uma referência, respeitando o contrato de validação do benchmark.
 
 ## Protocolo de perfil nativo
 
@@ -28,3 +28,22 @@ Inicie o worker nativo com `--native --profile-protocol` para solicitar instrume
 ```json
 {"protocol":"pdfbench-profile-v1","pdf_bytes":123,"stages_ns":{"parsing":1,"normalization":2,"styles":3,"layout":4,"fragmentation":5,"drawing":6,"serialization":7},"text_ns":1,"width_requests":2,"width_cache_hits":1,"width_shapes":1}
 ```
+
+## Protocolo resiliente por trabalho (`ferrink-job-v1`)
+
+Inicie o worker nativo com `--native --job-protocol` (opcionalmente combinado a `--allow-asset-dir DIR`) para recuperação de erros por trabalho sem queda do processo. Cada requisição é uma linha JSON UTF-8 de até 16 KiB:
+
+```json
+{"id":"job-1","path":"/caminho/abs/fatura.html","mode":"strict"}
+```
+
+`mode` aceita `"strict"` (padrão) ou `"compatible"`. Cada resposta grava uma linha de cabeçalho JSON limitada (até 64 KiB) seguida por `pdf_bytes` bytes PDF brutos (`0` bytes quando `"status":"error"`), mantendo a sessão do worker viva diante de frames JSON malformados, caminhos relativos, arquivos ausentes, rejeições `UnsupportedFeature` em modo estrito e limites cooperativos:
+
+```json
+{"protocol":"ferrink-job-v1","id":"job-1","status":"ok","pdf_bytes":12345,"diagnostics":[]}
+{"protocol":"ferrink-job-v1","id":"job-2","status":"error","pdf_bytes":0,"diagnostics":[],"error":{"code":"unsupported_feature","stage":"styles","message":"..."}}
+```
+
+Quando os diagnósticos excedem o limite do cabeçalho, a resposta omite todos eles e inclui `"diagnostics_truncated":true`; clientes devem tratá-los como incompletos. Quadros de entrada muito grandes são descartados sem manter a linha inteira em memória.
+
+Mensagens de erro com mais de 4.096 bytes UTF-8 são reduzidas em uma fronteira de caractere e incluem `"message_truncated":true` em `error`.

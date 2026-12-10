@@ -26,3 +26,11 @@ Build an HTML-to-PDF engine exposed as a library and worker, with demonstrated c
 The user prefers Codex to orchestrate and implement and `agy` to review. Use `gemini-4-neon-medium` by default and `gemini-4-neon-high` for large-scale or high-impact reviews. Check model availability; never silently substitute another model. The user authorized `--dangerously-skip-permissions` for `agy` reviews; it grants broad access and is not a sandbox. Use an externally controlled environment with minimal credentials. A read-only prompt is not an enforcement boundary.
 
 In a local headless run, `agy` returned `SUCCESS` with an empty response and `denied_actions` after a command was denied. Check response content, denied actions, diagnostics and diff integrity, not just status or exit code. Retain logs and the reviewed diff hash. A fixed 50-character line limit avoided one overflow but caused premature wrapping; do not treat it as the M1 font metrics solution. See `docs/en/development-pipeline.md` for the experimental pipeline and its limitations.
+
+## Naming and repository structure
+
+- Prefer short, descriptive, context-aware names; avoid repeating information supplied by parent directories.
+- Directory names may differ from published Cargo package names. Use the `ferrink-` prefix for public distribution packages where appropriate; the primary Rust library is imported as `ferrink`.
+- Avoid redundant prefixes such as `render-`, `pdf-` and `ferrink-` in internal directory names.
+- Prefer modules over new crates unless an independent compilation, dependency, distribution or API boundary justifies the separation.
+- Avoid creating directories for speculative future functionality. Preserve clarity when shortening names.

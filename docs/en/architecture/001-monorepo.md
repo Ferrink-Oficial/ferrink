@@ -15,12 +15,14 @@ Implementation, contracts, corpus and documentation evolve together. A **monorep
 | Remote Integrations | `sdks/<language>/` | HTTP clients, packaging and examples |
 | Transport | `contracts/` | OpenAPI and planned protocol schemas, contract fixtures and compatibility rules |
 | Infrastructure | `infra/` | Reference local deployment, Azure deployment and operational configuration |
-| Validation | `pdfbench/`, `tests/`, `baseline/` | Corpus, references, comparison tools and historical evidence |
+| Validation | `bench/`, `tests/`, `bench/baseline/` | Corpus, references, comparison tools and historical evidence |
 | Documentation | `docs/` | Guides, decisions, policies and roadmap |
 
-The core depends on parsing libraries, text, layout and emission. The Rust facade depends on the core. Bindings, CLI and worker depend on the facade or ABI. SDKs depend only on the HTTP contract. Service and infrastructure may depend on the contracts and the worker. The benchmark treats engines as systems under test. Use internal modules to separate engine steps and create crates when a public boundary, dependency policy, or separate distribution requires one.
+The core depends on parsing libraries, text, layout and emission. The Rust facade depends on the core. The CLI depends on the facade; the worker currently depends on the internal engine. Planned bindings may depend on the facade or ABI. SDKs depend only on the HTTP contract. Service and infrastructure may depend on the contracts and the worker. The benchmark treats engines as systems under test. Use internal modules to separate engine steps and create crates when a public boundary, dependency policy, or separate distribution requires one.
 
 When an area gains maintainers, assign reviewers by path. Changes in contract require review of those responsible for the interface and the affected consumers. CI can select tasks by area, with engine changes, contracts or packaging invalidating all relevant consumers.
+
+The current Rust workspace places the `ferrink` facade in `crates/core`, its existing internal `render-core` implementation in `crates/core/engine`, the `ferrink-cli` package in `crates/cli`, and `ferrink-worker` in `crates/worker` (retaining the `pdf-worker` executable). Filesystem aliases preserve the previous benchmark, corpus, WPT, automation, baseline, and site paths; `python -m pdfbench` remains available alongside `python -m bench`.
 
 ## Alternatives and consequences
 

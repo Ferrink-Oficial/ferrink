@@ -2,35 +2,40 @@
 
 A **engine** é o motor de renderização; a **biblioteca** é a interface Rust que o incorpora; o **worker** é o executável com protocolo de entrada e saída. Este guia descreve o motor nativo e seus limites atuais. Os recursos planejados estão no [roadmap](roadmap.md).
 
-## Biblioteca Rust
+## Biblioteca Rust e CLI `ferrink`
 
-No workspace, `render-core` expõe a fachada `Engine` (`RenderInput`, `InputEncoding`, `RenderOptions`, `PageOptions`, `CompatibilityMode`, `RenderLimits`, `DenyAllResolver`, `AuthorizedFileResolver`, `FontCatalog`, `coverage_matrix`), além dos auxiliares de compatibilidade `native::render_html` e `native::NativeRenderer`:
+O crate `ferrink` expõe a fachada pública enxuta em Rust (`render_html`, `Engine`, `EngineBuilder`, `RenderInput`, `RenderOptions`, `CompatibilityMode::{Strict, Compatible}`, `LayoutReport`, `validate_pdf`, `coverage_matrix`) sem expor representações internas das etapas do pipeline:
 
 ```rust
-use render_core::{Engine, RenderInput, RenderOptions};
+use ferrink::{Engine, RenderInput, RenderOptions};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let engine = Engine::default();
-    let input = RenderInput::from_bytes("<p>Olá, mundo!</p>".as_bytes());
+    let pdf = ferrink::render_html("<h1>Olá, Ferrink!</h1>")?;
+    std::fs::write("hello.pdf", pdf.as_bytes())?;
+
+    let engine = Engine::builder().build();
+    let input = RenderInput::from_bytes("<p>Renderização configurada</p>".as_bytes());
     let output = engine.render(&input, &RenderOptions::default())?;
     std::fs::write("output.pdf", output.pdf.as_bytes())?;
     Ok(())
 }
 ```
 
-O auxiliar de compatibilidade para texto simples continua disponível para strings HTML UTF-8:
+A CLI autônoma `ferrink` oferece subcomandos para conversão de documentos, inspeção do sidecar JSON de layout, triagem básica de PDF e consulta da matriz de cobertura:
 
-```rust
-use render_core::native::render_html;
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let pdf = render_html("<p>Olá, mundo!</p>")?;
-    std::fs::write("saida.pdf", pdf.as_bytes())?;
-    Ok(())
-}
+```bash
+cargo run --locked -p ferrink-cli -- render input.html -o output.pdf --strict \
+  --diagnostics-json diag.json --layout-json layout.json --preview-svg-dir previews/
+cargo run --locked -p ferrink-cli -- inspect input.html -o layout.json --compatible
+cargo run --locked -p ferrink-cli -- validate output.pdf --json
+cargo run --locked -p ferrink-cli -- coverage --json
 ```
 
-O crate ainda não está publicado e sua API é pré-1.0. `NativeRenderer` implementa o trait `Renderer` para um caminho de arquivo explicitamente autorizado e reutiliza um `FontCatalog` imutável entre jobs sem estado mutável compartilhado.
+`validate` verifica apenas o enquadramento e offsets de referências cruzadas clássicas. Um resultado positivo não comprova validade estrutural nem conformidade; fluxos xref são rejeitados. Use leitores PDF independentes para validação.
+
+Para renderização e inspeção pela CLI, a entrada padrão respeita o limite padrão de 16 MiB para HTML. O comando de triagem de PDF lê no máximo 256 MiB de arquivo ou entrada padrão.
+
+No workspace, `render-core` permanece como o crate interno de implementação (`Engine::render` descarta representações intermediárias entre etapas; `Engine::render_debug` retém `PipelineArtifacts` para testes micro/macro). Os crates seguem com `publish = false` e API pré-1.0 até a tag de lançamento `v0.1`. `NativeRenderer` implementa o trait `Renderer` para um caminho de arquivo explicitamente autorizado e reutiliza um `FontCatalog` imutável entre jobs sem estado mutável compartilhado.
 
 ### Capacidades de nativo e limites explícitos
 
@@ -48,10 +53,10 @@ Blocos e limites entre linhas do corpo aceitam `break-before` e `break-after` co
 Para executar o gate independente de PDF e o gate diferencial de `invoice` contra o WeasyPrint, instale `requirements.txt` (`pypdf==7.3.1`, `pypdfium2==5.15.2`, `Pillow==13.0.0`, `weasyprint==70.0`) em ambiente isolado, compile o `pdf-worker` e execute:
 
 ```bash
-cargo build --locked --release -p pdf-worker
+cargo build --locked --release -p ferrink-worker
 python tests/native_pdf_validation.py
-python tests/invoice_validation.py --output runs/invoice-report.json
-python tests/table_validation.py --output runs/tables
+python tests/fidelity/invoice.py --output runs/invoice-report.json
+python tests/fidelity/table.py --output runs/tables
 python tests/table_fidelity.py --output runs/table-fidelity
 python tests/real_document_validation.py --output runs/real-documents-report.json
 ```
@@ -60,7 +65,7 @@ Os gates validam estrutura, fontes incorporadas, `/ToUnicode`, imagens (`/SMask`
 
 ## Worker persistente
 
-Compile com `cargo build --locked -p pdf-worker` e inicie `target/debug/pdf-worker --native` (passe `--allow-asset-dir DIR` apenas quando folhas de estilo relativas, imagens ou fontes `@font-face` dentro de `DIR` forem explicitamente confiáveis). Envie linhas JSON com caminhos absolutos e leia o tamanho decimal e os bytes PDF conforme o [protocolo](worker-protocol.md). A saída padrão é binária enquadrada, não um arquivo PDF direto. Uma falha de entrada ou renderização encerra o processo. `--delegate` oferece integração com outro processo e não é renderização nativa.
+Compile com `cargo build --locked -p ferrink-worker` e inicie `target/debug/pdf-worker --native` (passe `--allow-asset-dir DIR` apenas quando folhas de estilo relativas, imagens ou fontes `@font-face` dentro de `DIR` forem explicitamente confiáveis). No modo padrão de benchmark, envie linhas JSON com caminhos absolutos e leia o tamanho decimal e os bytes PDF conforme o [protocolo](worker-protocol.md); uma falha de entrada ou renderização encerra o processo. Passe `--job-protocol` (`target/debug/pdf-worker --native --job-protocol`) para usar o enquadramento resiliente por trabalho (`ferrink-job-v1`), que retorna cabeçalhos estruturados de erro e diagnósticos sem encerrar a sessão do worker. `--delegate` oferece integração com outro processo e não é renderização nativa.
 
 ## Outras linguagens
 

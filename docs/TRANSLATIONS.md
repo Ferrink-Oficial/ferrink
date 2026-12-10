@@ -20,6 +20,6 @@ English is the canonical repository language. User-facing documentation must be 
 | [web compatibility through distributed scale milestone details](en/roadmap/web-publishing-ecosystem.md) | Complete | [Complete](roadmap/web-publishing-ecosystem.md) | [Complete](es/roadmap/web-publishing-ecosystem.md) |
 | [documentation and experience documentation details](en/roadmap/documentation-experience.md) | Complete | [Complete](roadmap/documentation-experience.md) | [Complete](es/roadmap/documentation-experience.md) |
 | [Validation contract](en/roadmap/validation.md) | Complete | [Complete](roadmap/validation.md) | [Complete](es/roadmap/validation.md) |
-| [Baseline documentation](../baseline/README.md) | Complete | [Complete](pt-BR/baseline.md) | [Complete](es/baseline.md) |
+| [Baseline documentation](../bench/baseline/README.md) | Complete | [Complete](pt-BR/baseline.md) | [Complete](es/baseline.md) |
 
 A translation is complete only when every requirement, command, link, warning and example is checked against the canonical text and runnable examples are validated. Preserve exact paths, identifiers, versions and flags. The legacy Portuguese documentation is the current source for the detailed content until the English canonical pages are migrated and reviewed; no content should be removed during migration.

@@ -38,13 +38,13 @@ jobs:
           printf 'PDFBENCH_CHROMIUM=%s\n' "$chromium_path" >> "$GITHUB_ENV"
       - name: Verify full WeasyPrint and Chromium corpus
         run: |
-          python -m pdfbench corpus
-          python -m pdfbench verify --chromium "$PDFBENCH_CHROMIUM" --output runs/nightly/fidelity
+          python -m bench corpus
+          python -m bench verify --chromium "$PDFBENCH_CHROMIUM" --output runs/nightly/fidelity
       - name: Verify the Rust protocol over the full corpus
         run: |
-          cargo build --locked --release -p pdf-worker
-          python -m pdfbench verify --engine candidate \
-            --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker' \
+          cargo build --locked --release -p ferrink-worker
+          python -m bench verify --engine candidate \
+            --candidate './target/release/pdf-worker --delegate python -m bench.reference_worker' \
             --strict --max-displacement-pt 0 --max-pixel-fraction 0 --pixel-delta 0 \
             --output runs/nightly/worker
       - name: Capture instrumented native table sample
@@ -53,12 +53,12 @@ jobs:
           python tests/table_benchmark.py --output runs/nightly/tables/table-benchmark.json
       - name: Capture mixed-load sample
         run: |
-          python -m pdfbench run --cpus 2 --workers 1 2 --tag quick --mixed-only \
+          python -m bench run --cpus 2 --workers 1 2 --tag quick --mixed-only \
             --chromium "$PDFBENCH_CHROMIUM" --jobs 20 --seconds 5 --repeat 2 \
             --output runs/nightly/mixed
       - name: Capture audited open-load sample
         run: |
-          python -m pdfbench run --engine weasyprint --engine chromium --engine candidate \
+          python -m bench run --engine weasyprint --engine chromium --engine candidate \
             --candidate './target/release/pdf-worker --native' --chromium "$PDFBENCH_CHROMIUM" \
             --case invoice --workers 1 2 --jobs 8 --repeat 2 --warmup 0 --arrival-rate 8 \
             --audit --output runs/nightly/open-load

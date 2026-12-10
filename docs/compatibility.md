@@ -4,7 +4,7 @@
 
 Esta matriz resume os recursos suportados pelo motor nativo `render-core`, os recursos ignorados conforme os padrões CSS (`IgnoredByStandard`) e os recursos que seguem planejados para marcos posteriores (`CompatibilityMode::Strict` falha de forma fechada quando encontra recurso não suportado que afeta o layout ou recurso não autorizado). Chamadores programáticos podem consultar a lista versionada retornada por `render_core::coverage_matrix()`.
 
-> **Ressalva de Bidi:** A aprovação integral da fixture `typography` do corpus exige ordenação bidirecional árabe da direita para a esquerda (`dir="rtl"`, caracteres árabes). O algoritmo bidirecional está planejado para o item de compatibilidade web; em `CompatibilityMode::Strict`, `dir="rtl"` e scripts RTL falham de forma fechada com `bidi-rtl-unsupported`. Todos os recursos tipográficos em escrita latina, cirílica e grega de `typography_ltr` são suportados e verificados contra o WeasyPrint 70.0.
+> **Ressalva de Bidi:** A aprovação integral da fixture `typography` do corpus exige ordenação bidirecional árabe da direita para a esquerda (`dir="rtl"`, caracteres árabes). O algoritmo bidirecional (UAX #9) está planejado para o marco de CSS moderno estático e bidi; em `CompatibilityMode::Strict`, `dir="rtl"` e scripts RTL falham de forma fechada com `bidi-rtl-unsupported`. Todos os recursos tipográficos em escrita latina, cirílica e grega de `typography_ltr` são suportados e verificados contra o WeasyPrint 70.0.
 
 ## Estado de suporte
 
@@ -21,19 +21,22 @@ Esta matriz resume os recursos suportados pelo motor nativo `render-core`, os re
 | Recursos CSS ignorados | Propriedades CSS desconhecidas e valores inválidos | IgnoredByStandard | Registrados como diagnósticos sem falhar no modo `Strict` |
 | Navegação e saída PDF | Links, marcadores, metadados, fontes | Suportado | Anotações internas `#id` (`/Dest`) e externas `https://`, `http://`, `mailto:` (`/URI`); `/Outlines` hierárquico a partir de `h1`–`h6`; metadados `/Info`; fontes Type0/CIDFontType2 + `/ToUnicode`; `javascript:` e `#id` quebrado falham em modo `Strict` |
 | Segurança e limites | Política de recursos e limites cooperativos | Suportado | `DenyAllResolver` por padrão; `AuthorizedFileResolver::with_directory` com confinamento canônico de diretório; bloqueio de traversal, limites para imagens descomprimidas, recursão SVG, DOM, CSS, glifos e páginas |
-| CSS Flexbox e Grid | `display: flex`, `display: grid` | Planejado | Diagnosticado como `Unsupported`; falha de forma fechada em modo `Strict` |
-| Bidi / RTL complexo | `dir="rtl"`, ordenação bidirecional árabe/hebraico | Planejado | Diagnosticado como `bidi-rtl-unsupported`; falha de forma fechada em modo `Strict` |
+| CSS Flexbox, Grid e CSS moderno estático | `display: flex`, `display: grid`, `var(--*)`, `calc()`, `position: relative\|absolute\|fixed` | Planejado | Previsto em CSS moderno estático e bidi; diagnosticado como `Unsupported` e falha de forma fechada em modo `Strict` |
+| Bidi / RTL complexo | `dir="rtl"`, ordenação bidirecional árabe/hebraico (UAX #9) | Planejado | Previsto em CSS moderno estático e bidi; diagnosticado como `bidi-rtl-unsupported` e falha de forma fechada em modo `Strict` |
+| Modos de compatibilidade e sidecar de layout | `CompatibilityMode::Strict`, `CompatibilityMode::Compatible`, sidecar JSON estruturado `LayoutReport`, previews `SVG` por página da display list | Suportado | Disponíveis na fachada e CLI `ferrink` (`render`, `inspect`); exportação raster `PNG` segue planejada |
+| Fachada Rust pública, CLI e recuperação do worker | Crate `ferrink` (`render_html`, `Engine::builder`), CLI `ferrink` (`render`, `inspect`, `validate`, `coverage`), `pdf-worker --job-protocol` | Suportado | Crates mantêm `publish = false` antes da `v0.1`; `ferrink merge` para PDFs externos segue planejado pós-consolidação |
 | Scripts e mídia interativa | `<script>`, `<canvas>`, `<video>`, `<audio>`, `<form>`, `<input>`, `<iframe>` | Planejado | Diagnosticado como `Unsupported`; falha de forma fechada em modo `Strict` |
-| Perfis PDF especializados | Conformidade PDF/A (1–4) e PDF/UA (1–2) | Planejado | Arquivamento e árvore estruturada de acessibilidade seguem planejados |
+| Perfis PDF especializados e fiscais | Validação ISO 32000 Arlington, PDF/A (1–4), Factur-X/ZUGFeRD XML, PDF/UA (1–2 / EAA), assinaturas PAdES | Planejado | Arquivamento, acessibilidade regulatória, XML fiscal híbrido e assinaturas digitais seguem planejados |
+| WebAssembly e bindings de linguagens | `wasm32` / WASI, ABI C, Ferrink SDK (Python, JS/TS, Java, Go, .NET) | Planejado | `ferrink`, `render-core` e `pdf-worker` em Rust rodam hoje; WASM, ABI C e bindings seguem planejados |
 
 ## Evidências de validação
 
 As capacidades nativas são verificadas por dois leitores PDF independentes (`pypdf` 7.3.1 em modo estrito e `pypdfium2` 5.15.2) e calibradas contra o WeasyPrint 70.0:
 
 - `python tests/native_pdf_validation.py`
-- `python tests/invoice_validation.py --output runs/invoice/report.json`
-- `python tests/table_validation.py --output runs/tables`
+- `python tests/fidelity/invoice.py --output runs/invoice/report.json`
+- `python tests/fidelity/table.py --output runs/tables`
 - `python tests/table_fidelity.py --output runs/table-fidelity`
 - `python tests/real_document_validation.py --output runs/real-documents/report.json`
 
-O catálogo versionado de documentos reais fica em [corpus/real/catalog.json](../corpus/real/catalog.json) com os limites diferenciais e verificações negativas congelados em [tests/real_document_thresholds.json](../tests/real_document_thresholds.json).
+O catálogo versionado de documentos reais fica em [tests/corpus/real/catalog.json](../tests/corpus/real/catalog.json) com os limites diferenciais e verificações negativas congelados em [tests/real_document_thresholds.json](../tests/real_document_thresholds.json).

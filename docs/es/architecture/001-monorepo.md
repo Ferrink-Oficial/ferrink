@@ -15,12 +15,14 @@ Implementación, contratos, corpus y documentación evolucionan juntos. Un **mon
 | Integraciones remotas | `sdks/<lenguaje>/` | Clientes HTTP, empaquetado y ejemplos |
 | Transporte | `contracts/` | OpenAPI y esquemas de protocolo planificados, fixtures de contrato y reglas de compatibilidad |
 | Infraestructura | `infra/` | Ejecución local de referencia, implementación Azure y configuración operativa |
-| Validación | `pdfbench/`, `tests/`, `baseline/` | Corpus, referencias, herramientas de comparación y evidencias históricas |
+| Validación | `bench/`, `tests/`, `bench/baseline/` | Corpus, referencias, herramientas de comparación y evidencias históricas |
 | Documentación | `docs/` | Guías, decisiones, políticas y roadmap |
 
-El núcleo depende de las bibliotecas de parsing, texto, diseño y emisión. La fachada Rust depende del núcleo. Bindings, CLI y worker dependen de la fachada o de la ABI. Los SDKs dependen sólo del contrato HTTP. Servicio e infraestructura pueden depender de los contratos y del worker. El benchmark trata motores como sistemas bajo prueba. Usar módulos internos para separar las etapas de la engine y crear crates cuando haya frontera pública, política de dependencias o necesidad de distribución propia.
+El núcleo depende de las bibliotecas de parsing, texto, diseño y emisión. La fachada Rust depende del núcleo. La CLI depende de la fachada; el worker depende actualmente del motor interno. Los bindings planificados pueden depender de la fachada o de la ABI. Los SDKs dependen sólo del contrato HTTP. Servicio e infraestructura pueden depender de los contratos y del worker. El benchmark trata motores como sistemas bajo prueba. Usar módulos internos para separar las etapas de la engine y crear crates cuando haya frontera pública, política de dependencias o necesidad de distribución propia.
 
 Cuando un área gana mantenedores, asignar revisión por el camino. Los cambios de contrato requieren una revisión de los responsables de la interfaz y de los consumidores afectados. CI puede seleccionar tareas por área, con cambios de engine, contratos o empaquetado invalidando a todos los consumidores pertinentes.
+
+El workspace Rust actual sitúa la fachada `ferrink` en `crates/core`, la implementación interna existente `render-core` en `crates/core/engine`, el paquete `ferrink-cli` en `crates/cli` y `ferrink-worker` en `crates/worker` (conservando el ejecutable `pdf-worker`). Los alias de archivos preservan las rutas anteriores de benchmark, corpus, WPT, automatización, baseline y sitio; `python -m pdfbench` sigue disponible junto a `python -m bench`.
 
 ## Alternativas y consecuencias
 

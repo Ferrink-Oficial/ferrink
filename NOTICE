@@ -1,0 +1,55 @@
+Ferrink — The open-source document engine, built in Rust
+Copyright 2026 Ferrink Contributors
+
+This product includes software developed by the Ferrink Contributors
+(https://github.com/ferrink/ferrink) and is licensed under the Apache License,
+Version 2.0 (see LICENSE).
+
+================================================================================
+Bundled Font Assets (assets/fonts/)
+================================================================================
+
+Ferrink bundles unmodified open-license TrueType font files recorded with
+SHA-256 checksums in `assets/fonts/MANIFEST.json` for deterministic layout,
+font metrics, and PDF embedding:
+
+1. DejaVu Fonts (`DejaVuSans.ttf`, `DejaVuSans-Bold.ttf`, `DejaVuSerif.ttf`,
+   `DejaVuSerif-Bold.ttf`, `DejaVuSansMono.ttf`, `DejaVuSansMono-Bold.ttf`,
+   `DejaVuSansMono-Oblique.ttf`)
+   - Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved.
+   - Copyright (c) 2006 by Tavmjong Bah. All Rights Reserved.
+   - DejaVu changes are in the public domain.
+   - Full license and conditions: `assets/fonts/LICENSE-DejaVu.txt`
+
+2. Liberation Sans Fonts (`LiberationSans-Regular.ttf`,
+   `LiberationSans-Bold.ttf`, `LiberationSans-Italic.ttf`,
+   `LiberationSans-BoldItalic.ttf`)
+   - Copyright 2012 Red Hat, Inc. and Liberation Fonts contributors.
+   - Distributed unmodified under the SIL Open Font License, Version 1.1.
+   - Full license and conditions: `assets/fonts/LICENSE-Liberation.txt`
+
+================================================================================
+Web Platform Tests Print Reftests (tests/wpt/)
+================================================================================
+
+`tests/wpt/` includes print reftest fixtures derived from the
+web-platform-tests project:
+- Copyright (c) web-platform-tests contributors.
+- Licensed under the 3-Clause BSD License.
+- Full license text: `tests/wpt/LICENSE`
+
+================================================================================
+Synthetic Validation Corpus (corpus/real/)
+================================================================================
+
+All HTML templates, stylesheets, vector graphics, and raster images under
+`corpus/real/` are synthetic validation artifacts authored for Ferrink Bench
+and contain no personal data or third-party proprietary documents.
+
+================================================================================
+Third-Party Dependencies
+================================================================================
+
+Rust workspace dependencies are pinned in `Cargo.lock` and audited via
+`deny.toml` (`cargo-deny`) to permissive licenses compatible with Apache-2.0
+distribution (`Apache-2.0`, `MIT`, `BSD-3-Clause`, `Unicode-3.0`, `Zlib`).

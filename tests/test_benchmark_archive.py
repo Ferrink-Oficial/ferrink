@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pdfbench.__main__ import main
-from pdfbench.archive import create_index, verify_index
+from bench.__main__ import main
+from bench.archive import create_index, verify_index
 
 
 class ArchiveTests(unittest.TestCase):
