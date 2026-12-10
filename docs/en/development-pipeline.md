@@ -11,9 +11,9 @@ The user authorized `--dangerously-skip-permissions` for `agy`: it allows comman
 ## Run
 
 ```bash
-python3 automation/run_m1.py --task automation/tasks/m1/01-font-metrics.md
+python3 tools/agents/run_m1.py --task tools/agents/tasks/m1/01-font-metrics.md
 # For a high-impact review:
-python3 automation/run_m1.py --task automation/tasks/m1/01-font-metrics.md --high-impact
+python3 tools/agents/run_m1.py --task tools/agents/tasks/m1/01-font-metrics.md --high-impact
 ```
 
 The cycle uses existing CLI credentials and starts real processes, consuming quota and potentially machine resources. Do not use a tree with unsaved changes. To monitor a long execution, optionally run it in `tmux`; tmux does not determine execution state.
@@ -26,7 +26,7 @@ The run creates a fresh local virtual environment per round and installs `requir
 
 `environment_failed`, `implementation_failed`, `no_changes`, `no_progress`, `review_findings_remain`, `checks_failed`, `review_failed`, `review_incomplete`, `implementation_changed_worktree`, `environment_changed_worktree`, `review_changed_worktree`, `checks_changed_worktree`, `model_unavailable`, `unexpected_head_change` and `error` block the cycle. A `SUCCESS` review is rejected when empty, incomplete, blocked, containing denied actions or denial diagnostics, or reporting a hash different from the diff. The structured review must declare a consistent verdict, checks and limitations. Diff hash, HEAD, branch and main checkout state are checked after checks and again after review, even when review fails; unstaged changes and non-ignored files are also checked. `ready_for_integration` means checks and structured review completed without findings; it **does not guarantee full correctness or integrate changes**. An integrator should inspect the review and evidence, assess limitations and run other required gates before integration.
 
-The initial backlog is at [tasks/m1/backlog.md](../../automation/tasks/m1/backlog.md). Each task requires verifiable criteria and roadmap links; the initial metrics task does not permit replacing real measurement with an arbitrary character limit.
+The initial backlog is at [tasks/m1/backlog.md](../../tools/agents/tasks/m1/backlog.md). Each task requires verifiable criteria and roadmap links; the initial metrics task does not permit replacing real measurement with an arbitrary character limit.
 
 ## Pipeline validation
 

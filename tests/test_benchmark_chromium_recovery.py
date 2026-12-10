@@ -4,7 +4,7 @@ from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from pdfbench.engines import renderer
+from bench.engines import renderer
 
 
 class Page:

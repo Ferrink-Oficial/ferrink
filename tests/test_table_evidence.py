@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from table_benchmark import attempt, parse_metrics, parse_resources, summarize
-from invoice_validation import corpus
+from tests.fidelity.invoice import corpus
 
 
 class TableBenchmarkEvidenceTest(unittest.TestCase):

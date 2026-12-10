@@ -13,12 +13,18 @@ import tempfile
 
 from PIL import ImageChops
 
-from invoice_validation import (
+import sys as _sys
+from pathlib import Path as _Path
+_repo_root = _Path(__file__).resolve().parents[1]
+if str(_repo_root) not in _sys.path:
+    _sys.path.insert(0, str(_repo_root))
+
+from tests.fidelity.invoice import (
     ROOT, PdfReader, corpus, normalize_text, pdfium, raster_diff_fraction,
     render_native, verify_embedded_fonts,
 )
 from table_benchmark import WEASY_RUNNER, checked_font_manifest, reference_environment
-from table_validation import ROW_ID, pdfium_pages, verify_pages
+from tests.fidelity.table import ROW_ID, pdfium_pages, verify_pages
 
 
 THRESHOLDS = ROOT / "tests/table_thresholds.json"

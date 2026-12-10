@@ -14,12 +14,12 @@ import unittest
 
 from reportlab.pdfgen import canvas
 
-from pdfbench.audit import audit_result
-from pdfbench.comparison import comparison_report
-from pdfbench.corpus import Fixture
-from pdfbench.ledger import build_ledger
-from pdfbench.performance import arrival_schedule, execute_render, open_trial, percentile, trial
-from pdfbench.plan import canonical_json
+from bench.audit import audit_result
+from bench.comparison import comparison_report
+from bench.corpus import Fixture
+from bench.ledger import build_ledger
+from bench.performance import arrival_schedule, execute_render, open_trial, percentile, trial
+from bench.plan import canonical_json
 
 
 FAULT_WORKER = '''

@@ -1,6 +1,6 @@
 import unittest
 
-from pdfbench.performance import cgroup_cpu_seconds
+from bench.performance import cgroup_cpu_seconds
 
 
 class CpuAccountingTests(unittest.TestCase):

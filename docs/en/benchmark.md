@@ -12,7 +12,7 @@ sudo apt-get install python3-venv chromium poppler-utils fonts-dejavu-core \
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m pdfbench corpus
+python -m bench corpus
 ```
 
 Chromium comes from the system. To compare machines or commits, pin its version, system libraries, fonts and transitive Python dependencies in the execution environment. Use `--chromium /path/to/binary` to select another installation.
@@ -21,24 +21,25 @@ Chromium comes from the system. To compare machines or commits, pin its version,
 
 ```bash
 # Content, pagination, position and visual difference checks.
-python -m pdfbench verify --output runs/fidelity
+python -m bench verify --output runs/fidelity
 
 # Quick run on one core.
-python -m pdfbench run --tag quick --cpus 1 --workers 1 --jobs 10 --repeat 1
+python -m bench run --tag quick --cpus 1 --workers 1 --jobs 10 --repeat 1
 
 # Full matrix, with individual documents and a mixed load.
-python -m pdfbench run --cpus 2 --workers 1 2 4 --jobs 20 --repeat 3 --mixed
+python -m bench run --cpus 2 --workers 1 2 4 --jobs 20 --repeat 3 --mixed
 
 # Sustained mixed load. The per-phase timeout must accommodate the batch.
-python -m pdfbench run --tag quick --mixed-only --seconds 30 --workers 1 2 4 --timeout 180
+python -m bench run --tag quick --mixed-only --seconds 30 --workers 1 2 4 --timeout 180
 
 # Profile the Python path, outside performance measurement.
-python -m pdfbench profile --case table-240 --case table-1200 --jobs 3
+python -m bench profile --case table-240 --case table-1200 --jobs 3
 
 python -m unittest discover -s tests -v
+python -m unittest discover -s bench/tests -v
 ```
 
-`--case`, `--tag` and `--engine` can be repeated. Selection by name and by tag is cumulative between the two filters. Each command writes its results to a new directory under `runs/` by default. See `python -m pdfbench run --help` for available parameters.
+`--case`, `--tag` and `--engine` can be repeated. Selection by name and by tag is cumulative between the two filters. Each command writes its results to a new directory under `runs/` by default. See `python -m bench run --help` for available parameters.
 
 ## Corpus
 
@@ -107,7 +108,7 @@ The [worker protocol](worker-protocol.md) documents the format accepted by `--ca
 
 ## Initial results
 
-The [baseline](../../baseline/README.md) records the full run in the development environment, with measurement CSV and JSON files.
+The [baseline](../../bench/baseline/README.md) records the full run in the development environment, with measurement CSV and JSON files.
 
 ## Native table measurements
 
@@ -128,7 +129,7 @@ Use `run --audit` to save timed worker outputs and audit their page counts and t
 
 Generate the optional workloads with `corpus --extended`. They add a 10,000-row table, 50 chapters of dense text, a Grid/Flex layout and mixed scripts. The report retains failed batches and continues the matrix. Audited PDF reports separate stored font, image and page-content streams from other reachable streams and the file remainder. The remainder includes PDF syntax and cross-reference data.
 
-Add `--real-catalog corpus/real/catalog.json` to the corpus command to include the catalog’s hash-checked documents and assets. Set the native worker’s `--allow-asset-dir` to the imported `real` directory when running those fixtures. An extended corpus contains `scripted-summary`, which requires JavaScript execution to produce its expected text.
+Add `--real-catalog tests/corpus/real/catalog.json` to the corpus command to include the catalog’s hash-checked documents and assets. Set the native worker’s `--allow-asset-dir` to the imported `real` directory when running those fixtures. An extended corpus contains `scripted-summary`, which requires JavaScript execution to produce its expected text.
 
 ## Open workloads and paired comparison
 
@@ -143,29 +144,29 @@ Use `--native-stage-timings` with `--candidate "./target/release/pdf-worker --na
 Pass `--fallback-engine` (and `--fallback-candidate` when falling back to a candidate worker) to record per-job fallback usage (`fallback`, `fallback_engine`, `primary_error`) and batch `fallbacks` counts without excluding fallback attempts or costs from denominators. Full post-run audits (`--audit`) record `mode: "full"` and `sampling_rule: "100% of attempted jobs"`.
 
 ```sh
-cargo build --locked --release -p pdf-worker
-python -m pdfbench run --case invoice --engine candidate --engine weasyprint --engine chromium \
+cargo build --locked --release -p ferrink-worker
+python -m bench run --case invoice --engine candidate --engine weasyprint --engine chromium \
   --candidate './target/release/pdf-worker --native' --workers 1 2 --jobs 8 --repeat 2 \
   --arrival-rate 8 --audit --output runs/open-invoice
-python -m pdfbench compare ledger.json --seed 31 --resamples 10000 --confidence .95 \
+python -m bench compare ledger.json --seed 31 --resamples 10000 --confidence .95 \
   --output runs/paired-comparison
 ```
 
 To freeze a run before collecting timings, pass `--write-plan plan.json` with the intended `run` flags. Execute the same command with `--plan plan.json` in its place. The plan pins the selected workload, batch order, corpus and tool fingerprints, and visible allocation limits. The run records the plan hash and rejects drift. Keep the plan outside the corpus directory. The plan does not verify runner isolation or replace the fidelity and cost evidence.
 
-For a frozen run, use `python -m pdfbench ledger runs/open-invoice/results.json costs.json coverage.json --output ledger.json` to derive the ledger, including missing batches. Supply a cost array keyed by `case`, `engine`, `workers` and `repeat`, and a case-to-engine coverage map. Supply charges explicitly for every batch used in a comparison.
+For a frozen run, use `python -m bench ledger runs/open-invoice/results.json costs.json coverage.json --output ledger.json` to derive the ledger, including missing batches. Supply a cost array keyed by `case`, `engine`, `workers` and `repeat`, and a case-to-engine coverage map. Supply charges explicitly for every batch used in a comparison.
 
 For evidence-bound coverage, add `--fidelity-contract contract.json` when freezing and running the plan. The JSON array declares each report’s `id`, `reference`, `fixtures` (name to corpus-relative path), `engines`, `options` (`strict`, `dpi`, `pixel_delta`, `max_displacement_pt`, `max_pixel_fraction`) and `min_word_coverage`. Give `ledger` a `--fidelity-report ID=PATH` for each report in place of the manual coverage file. The campaign checks the retained evidence against the plan again. Missing or mismatched records leave coverage unknown.
 
 Use `--cost-policy rates.json` when freezing and running the plan to predeclare a common currency and six rates. Each rate has an `amount` and `unit` under `rates`. Then pass `ledger --usage` and provide batch records with `usage` entries giving a `quantity` and matching `unit` for each component. The campaign recalculates the charges from retained quantities. Supply quantities for every component, including components with zero rates.
 
-For multiple frozen workloads, pass a campaign JSON file and the matching ledgers to `python -m pdfbench campaign campaign.json ledger-a.json ledger-b.json --output runs/campaign`. Declare `candidate`, `reference`, `seed`, `resamples`, `confidence` and `scenarios` before timing. Each scenario supplies `id`, `class`, positive `weight`, `case`, `workers` and its complete frozen `plan`. Prepare a campaign per reference. Include every planned case and worker count. The report gives scenario, class and aggregate intervals from paired repetitions sampled within each scenario. It applies weights to each engine’s scenario cost per valid PDF and mean repetition p95 before dividing. Missing or instrumented evidence leaves the aggregate inconclusive.
+For multiple frozen workloads, pass a campaign JSON file and the matching ledgers to `python -m bench campaign campaign.json ledger-a.json ledger-b.json --output runs/campaign`. Declare `candidate`, `reference`, `seed`, `resamples`, `confidence` and `scenarios` before timing. Each scenario supplies `id`, `class`, positive `weight`, `case`, `workers` and its complete frozen `plan`. Prepare a campaign per reference. Include every planned case and worker count. The report gives scenario, class and aggregate intervals from paired repetitions sampled within each scenario. It applies weights to each engine’s scenario cost per valid PDF and mean repetition p95 before dividing. Missing or instrumented evidence leaves the aggregate inconclusive.
 
-To retain both reference comparisons and select the lowest observed weighted cost on one frozen population, replace `reference` with a `references` array in the campaign manifest and use `python -m pdfbench select-reference campaign.json ledger-a.json ledger-b.json --output runs/references`. Unknown compatibility leaves selection inconclusive. Matching strict evidence checks available font inventories and Poppler binaries against the plan.
+To retain both reference comparisons and select the lowest observed weighted cost on one frozen population, replace `reference` with a `references` array in the campaign manifest and use `python -m bench select-reference campaign.json ledger-a.json ledger-b.json --output runs/references`. Unknown compatibility leaves selection inconclusive. Matching strict evidence checks available font inventories and Poppler binaries against the plan.
 
-Run `python -m pdfbench readiness campaign.json ledger.json --output runs/readiness` to inventory planned and observed workload dimensions. Use scenario `workload_classes` for declared populations and `readiness_claims` for declared saturation or sustained loads. Claims require independent evidence.
+Run `python -m bench readiness campaign.json ledger.json --output runs/readiness` to inventory planned and observed workload dimensions. Use scenario `workload_classes` for declared populations and `readiness_claims` for declared saturation or sustained loads. Claims require independent evidence.
 
-Use `python -m pdfbench archive runs/campaign --output runs/campaign-index.json` to write an external SHA-256 index of an evidence directory, and `python -m pdfbench archive runs/campaign --verify runs/campaign-index.json` to verify its file bytes and directory entries against post-indexing changes.
+Use `python -m bench archive runs/campaign --output runs/campaign-index.json` to write an external SHA-256 index of an evidence directory, and `python -m bench archive runs/campaign --verify runs/campaign-index.json` to verify its file bytes and directory entries against post-indexing changes.
 
 For the second command, supply a JSON ledger with `records` and `coverage`. Each record has `case`, `workers`, `repeat`, `engine`, `attempts`, `audited`, `valid`, `p95_ms`, and `costs`. Use `batch_error` for a failed batch. Costs are monetary amounts in one currency and require `startup`, `idle`, `queue`, `processing`, `storage` and `other`. Allocate charges once, including charges for failed attempts. Use the same load, resource policy and latency definition within each ledger. Set `coverage[case][engine]` to true only with fidelity evidence, false for incompatible inputs or null when unknown.
 
@@ -173,4 +174,4 @@ The report compares each reference independently using paired percentile bootstr
 
 ### WPT print reftests
 
-Run the pinned Web Platform Tests (WPT) print reftests (`tests/wpt_print/manifest.json`) page by page against PDFium with `python -m pdfbench wpt --manifest tests/wpt_print/manifest.json --engine weasyprint --engine candidate --candidate "./target/release/pdf-worker --native"`. The runner classifies each test as `pass`, `visual_diff`, `unsupported`, or `error` in `wpt-results.json` and `summary.md`, keeping unsupported features distinct from visual regressions. [WPT print reftests](https://web-platform-tests.org/writing-tests/print-reftests.html)
+Run the pinned Web Platform Tests (WPT) print reftests (`tests/wpt/manifest.json`) page by page against PDFium with `python -m bench wpt --manifest tests/wpt/manifest.json --engine weasyprint --engine candidate --candidate "./target/release/pdf-worker --native"`. The runner classifies each test as `pass`, `visual_diff`, `unsupported`, or `error` in `wpt-results.json` and `summary.md`, keeping unsupported features distinct from visual regressions. [WPT print reftests](https://web-platform-tests.org/writing-tests/print-reftests.html)

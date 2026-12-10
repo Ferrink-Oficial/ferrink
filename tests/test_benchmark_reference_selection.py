@@ -2,8 +2,8 @@ import copy
 import hashlib
 import unittest
 
-from pdfbench.plan import canonical_json
-from pdfbench.reference_selection import select_reference
+from bench.plan import canonical_json
+from bench.reference_selection import select_reference
 
 
 def fixture():

@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](../resilience-production.md) · [Español](../es/resilience-production.md)
 
-This guide describes the M6 security, isolation, limits, Protocol v2, operations, and release controls implemented in `render-core`, `pdf-worker`, and `pdfbench/release.py`.
+This guide describes the M6 security, isolation, limits, Protocol v2, operations, and release controls implemented in `render-core`, `pdf-worker`, and `bench/release.py`.
 
 ## Threat Model and Isolation
 
@@ -11,6 +11,8 @@ This guide describes the M6 security, isolation, limits, Protocol v2, operations
 - **Authorized local files (`AuthorizedFileResolver`):** rejects null bytes, backslashes, percent-encoded traversal (`%2e`, `%2f`, `%5c`, `%00`), `..` parent components, remote `file://host/...` authorities, symlinks escaping `base_dir`, and non-regular files.
 - **Tenant/job cache isolation:** setting `RenderOptions.tenant_id` or calling `Engine::render_isolated` isolates `AssetCache` entries per job/tenant so decoded images and fonts are never shared across tenants.
 - **OS sandbox (`pdf-worker --sandbox`):** scrubs the environment (`env_clear()`), isolates a `0700` per-job `TMPDIR`, applies `prlimit` (`--cpu`, `--as`, `--fsize`, `--nofile`, `--core=0`) and `setpriv --no-new-privs`, and enables network/mount namespaces via `bwrap --unshare-net` (or `unshare -r -n` fallback). Pass `--require-net-ns` to fail closed if kernel unprivileged user namespaces are unavailable.
+
+`--require-net-ns` requires network isolation, not a mount namespace. The `unshare` fallback does not isolate the filesystem; the report records whether the `bwrap` mount-isolation check actually ran. Sandbox stdin is bounded to 32 MiB before the child starts; the wall-clock timeout covers both input buffering and child execution.
 
 ## Resource Limits and Cooperative Cancellation
 
@@ -33,12 +35,12 @@ See [worker-protocol.md](worker-protocol.md) for framing details.
 ## Operations: Observability, Idempotency, and Atomic Publication
 
 - **Sanitized logging & metrics (`pdf-worker --log-json --metrics-file PATH`):** emits JSON logs to `stderr` with `trace_id`, `span_id`, `job_id`, and hashed `tenant_hash`. `sanitize_log_text` redacts `Bearer` tokens, query strings, credentials, and HTML/XML content. Metrics export in JSON and Prometheus text formats.
-- **Atomic publication & idempotency (`pdf_worker::ops::JobStore`):** binds `(tenant_id, idempotency_key)` to an immutable SHA-256 `JobSpec` using exclusive lock files (`create_new`), `sync_all()`, and atomic `rename()` for both the PDF artifact and `.json` commit manifest. Duplicate deliveries with matching `spec_hash` return `IdempotentHit`; mutated specs return `IdempotencyConflict`. Retryable failures retry up to `max_attempts`.
+- **Atomic publication & idempotency (`ferrink_worker::ops::JobStore`):** binds `(tenant_id, idempotency_key)` to an immutable SHA-256 `JobSpec` using exclusive lock files (`create_new`), `sync_all()`, and atomic `rename()` for both the PDF artifact and `.json` commit manifest. Duplicate deliveries with matching `spec_hash` return `IdempotentHit`; mutated specs return `IdempotencyConflict`. Retryable failures retry up to `max_attempts`.
 
 ## Release Controls, SLOs, and Rollout
 
 - **Frozen pilot SLOs:** [release/slo-policy.json](../../release/slo-policy.json) pins valid PDF rate (`>= 0.995`), max error rate (`<= 0.005`), per-class p95 ceilings, resource limits, canary steps (`10%`, `50%`, `100%`), and automatic rollback thresholds.
-- **SBOM and provenance (`python -m pdfbench.release`):**
+- **SBOM and provenance (`python -m bench.release`):**
   - `generate-sbom`: generates a CycloneDX 1.5 JSON SBOM from `Cargo.lock`, `requirements.txt`, `rust-toolchain.toml`, and `deny.toml`.
   - `generate-manifest` / `verify-manifest`: binds the `pdf-worker` binary SHA-256, SBOM, `Cargo.lock`, `deny.toml`, `slo-policy.json`, git commit, and `rollback_target` digest, failing closed on any mismatch.
   - `rollout`: runs an audited shadow, canary, and fault-injection automatic rollback exercise against real `pdf-worker` subprocesses.
@@ -48,6 +50,6 @@ See [worker-protocol.md](worker-protocol.md) for framing details.
 
 ```bash
 cargo test --locked --workspace
-cargo build --locked --release -p pdf-worker
+cargo build --locked --release -p ferrink-worker
 python tests/resilience_validation.py --output runs/ci/resilience/report.json --require-net-ns
 ```

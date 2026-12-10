@@ -12,14 +12,14 @@ El worker Rust valida la entrada, el tamaño de la respuesta y los delimitadores
 ## Probar la interfaz Rust
 
 ```bash
-cargo build --locked --release -p pdf-worker
-python -m pdfbench verify --engine candidate --case table-240 --strict \
-  --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker'
+cargo build --locked --release -p ferrink-worker
+python -m bench verify --engine candidate --case table-240 --strict \
+  --candidate './target/release/pdf-worker --delegate python -m bench.reference_worker'
 ```
 
 `--delegate` inicia un proceso persistente con el mismo protocolo. El adaptador de referencia llama a WeasyPrint con la configuración del benchmark. Las mediciones incluyen el transporte y sirven para caracterizar la integración.
 
-Inicie el prototipo nativo con `pdf-worker --native`. Solo admite texto sencillo, como explica el README; rechaza el corpus actual porque contiene CSS y tablas. Cuando la cobertura sea suficiente, pase ese comando a `--candidate` para compararlo con una referencia en la misma ejecución.
+Inicie el motor nativo con `pdf-worker --native`. Admite un subconjunto documentado de HTML y CSS, incluidas tablas; las funciones de diseño no admitidas se rechazan en modo estricto. Use ese comando en `--candidate` para compararlo con una referencia, conforme al contrato de validación del benchmark.
 
 ## Protocolo de perfil nativo
 
@@ -50,3 +50,28 @@ pdf-worker --protocol v2 [opciones v2] --delegate PROGRAM [ARG ...]
    - `status`: `"ok"`, `"error"`, `"cancelled"` o `"rejected"` (backpressure cuando `in_flight >= --max-in-flight`).
    - Los errores por trabajo devuelven `{ "code", "stage", "message", "retryable" }` estructurados sin terminar el worker; los fallos del delegado reinician un nuevo proceso delegado para los siguientes trabajos.
    - Los errores fatales de framing (JSON inválido, solicitud que supera el límite, versión no soportada) emiten `{"type":"protocol_error",...}` y terminan con error.
+
+## Protocolo resiliente por trabajo (`ferrink-job-v1`)
+
+Inicie el worker nativo con `--native --job-protocol` (opcionalmente combinado con `--allow-asset-dir DIR`) para recuperación de errores por trabajo sin terminar el proceso. Cada solicitud es una línea JSON UTF-8 de hasta 16 KiB:
+
+```json
+{"id":"job-1","path":"/ruta/abs/factura.html","mode":"strict"}
+```
+
+`mode` admite `"strict"` (predeterminado) o `"compatible"`. Cada respuesta escribe una línea de encabezado JSON acotada (hasta 64 KiB) seguida de `pdf_bytes` bytes PDF sin procesar (`0` bytes cuando `"status":"error"`), manteniendo viva la sesión del worker ante tramas JSON malformadas, rutas relativas, archivos faltantes, rechazos `UnsupportedFeature` en modo estricto y límites cooperativos:
+
+```json
+{"protocol":"ferrink-job-v1","id":"job-1","status":"ok","pdf_bytes":12345,"diagnostics":[]}
+{"protocol":"ferrink-job-v1","id":"job-2","status":"error","pdf_bytes":0,"diagnostics":[],"error":{"code":"unsupported_feature","stage":"styles","message":"..."}}
+```
+
+Cuando los diagnósticos superan el límite de la cabecera, la respuesta los omite todos e incluye `"diagnostics_truncated":true`; los clientes deben considerarlos incompletos. Los mensajes de entrada demasiado grandes se descartan sin mantener toda la línea en memoria.
+
+Los mensajes de error de más de 4.096 bytes UTF-8 se acortan en un límite de carácter e incluyen `"message_truncated":true` en `error`.
+
+### Límites operativos e idempotencia
+
+Un error fatal de framing se emite después de que terminen los trabajos aceptados y es la última trama. La cancelación y los plazos nativos son cooperativos entre etapas. En trabajos delegados interrumpen y recolectan el proceso hijo directo mientras esperan la respuesta. En Unix el worker también señaliza su grupo de procesos mientras el líder esté activo; los descendientes separados y el aislamiento estricto de recursos requieren un sandbox/supervisor externo.
+
+Con `--ops-store`, la huella v2 incluye bytes e identidad de la entrada, límites efectivos y tipo y configuración del backend (directorio autorizado o programa y argumentos delegados); los archivos nativos se renderizan desde los bytes capturados. Los inquilinos anónimos y explícitamente nombrados usan namespaces separados. El nuevo namespace `v2-spec-2` no reutiliza registros anteriores; conserve y migre los stores existentes explícitamente. Con recursos locales autorizados o renderizado delegado, un acierto de caché vuelve a renderizar y compara el PDF antes de devolverlo. Esto puede costar tanto como un renderizado nuevo y no detecta cambios en recursos que produzcan salida idéntica; las lecturas de archivos y los efectos externos del delegado no se capturan atómicamente. La idempotencia con recursos inmutables completos sigue pendiente.

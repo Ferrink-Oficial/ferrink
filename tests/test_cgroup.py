@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from pdfbench.cgroup import read_cgroup
+from bench.cgroup import read_cgroup
 
 
 def put(path, text):

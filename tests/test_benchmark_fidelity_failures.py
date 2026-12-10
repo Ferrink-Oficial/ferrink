@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from pdfbench.fidelity import Page, verify
+from bench.fidelity import Page, verify
 
 
 class FidelityFailureTests(unittest.TestCase):
@@ -34,9 +34,9 @@ class FidelityFailureTests(unittest.TestCase):
             if path.parent.name == 'candidate' and path.stem == 'b':
                 raise ValueError('broken PDF')
             return [Page((1, 1), '', {})]
-        with patch('pdfbench.fidelity.render_isolated', side_effect=render), \
-             patch('pdfbench.fidelity.analyze', side_effect=analyze), \
-             patch('pdfbench.fidelity.compare', return_value={'same_page_count': True,
+        with patch('bench.fidelity.render_isolated', side_effect=render), \
+             patch('bench.fidelity.analyze', side_effect=analyze), \
+             patch('bench.fidelity.compare', return_value={'same_page_count': True,
                     'same_page_size_within_1pt': True, 'same_text_by_page': True,
                     'matched_word_positions_ratio': None, 'word_position_displacement_p95_pt': None,
                     'visual_changed_fraction_max': 0}):
@@ -56,17 +56,17 @@ class FidelityFailureTests(unittest.TestCase):
         diff = {'same_page_count': True, 'same_page_size_within_1pt': True, 'same_text_by_page': True,
                 'matched_word_positions_ratio': .5, 'word_position_displacement_p95_pt': None,
                 'visual_changed_fraction_max': None}
-        with patch('pdfbench.fidelity.render_isolated', side_effect=render), \
-             patch('pdfbench.fidelity.analyze', return_value=[Page((1, 1), 'word', {('word', 1): (0, 0)})]), \
-             patch('pdfbench.fidelity.compare', return_value=diff):
+        with patch('bench.fidelity.render_isolated', side_effect=render), \
+             patch('bench.fidelity.analyze', return_value=[Page((1, 1), 'word', {('word', 1): (0, 0)})]), \
+             patch('bench.fidelity.compare', return_value=diff):
             self.assertTrue(verify(self.fixtures[:1], ['ref', 'candidate'], self.options, self.output))
         row = json.loads((self.output / 'fidelity.json').read_text())['results'][1]
         self.assertEqual(len(row['errors']), 3)
         diff['matched_word_positions_ratio'] = None
         self.options['dpi'] = 0
-        with patch('pdfbench.fidelity.render_isolated', side_effect=render), \
-             patch('pdfbench.fidelity.analyze', return_value=[Page((1, 1), '', {})]), \
-             patch('pdfbench.fidelity.compare', return_value=diff):
+        with patch('bench.fidelity.render_isolated', side_effect=render), \
+             patch('bench.fidelity.analyze', return_value=[Page((1, 1), '', {})]), \
+             patch('bench.fidelity.compare', return_value=diff):
             self.assertFalse(verify(self.fixtures[:1], ['ref', 'candidate'], self.options, self.output))
 
 

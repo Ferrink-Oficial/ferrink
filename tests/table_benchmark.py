@@ -18,9 +18,15 @@ from xml.sax.saxutils import escape
 
 from pypdf.errors import PyPdfError
 
-from invoice_validation import ROOT, PdfReader, corpus, pdfium, weasyprint
-from pdfbench.pdf_size import stored_pdf_bytes
-from table_validation import pdfium_pages, verify_pages
+import sys as _sys
+from pathlib import Path as _Path
+_repo_root = _Path(__file__).resolve().parents[1]
+if str(_repo_root) not in _sys.path:
+    _sys.path.insert(0, str(_repo_root))
+
+from tests.fidelity.invoice import ROOT, PdfReader, corpus, pdfium, weasyprint
+from bench.pdf_size import stored_pdf_bytes
+from tests.fidelity.table import pdfium_pages, verify_pages
 
 
 EXAMPLE = ROOT / "target/release/examples/profile_render"

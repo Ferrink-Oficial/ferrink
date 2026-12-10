@@ -5,8 +5,8 @@ import sys
 import tempfile
 import unittest
 
-from pdfbench.engines import decode_profile_header, renderer
-from pdfbench.performance import open_trial, trial
+from bench.engines import decode_profile_header, renderer
+from bench.performance import open_trial, trial
 
 
 STAGES = dict.fromkeys(('parsing', 'normalization', 'styles', 'layout', 'fragmentation',

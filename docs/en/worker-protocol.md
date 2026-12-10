@@ -12,14 +12,14 @@ The Rust worker validates input, response size and PDF delimiters. The `verify` 
 ## Exercise the Rust boundary
 
 ```bash
-cargo build --locked --release -p pdf-worker
-python -m pdfbench verify --engine candidate --case table-240 --strict \
-  --candidate './target/release/pdf-worker --delegate python -m pdfbench.reference_worker'
+cargo build --locked --release -p ferrink-worker
+python -m bench verify --engine candidate --case table-240 --strict \
+  --candidate './target/release/pdf-worker --delegate python -m bench.reference_worker'
 ```
 
 `--delegate` starts a persistent process using the same protocol. The reference adapter calls WeasyPrint with the benchmark configuration. Measurements include transport and characterize the integration.
 
-Start the native prototype with `pdf-worker --native`. It supports only simple text, as described in the README; it rejects the current corpus because it contains CSS and tables. Once coverage is sufficient, pass that command to `--candidate` to compare it against a reference in the same run.
+Start the native engine with `pdf-worker --native`. It supports a documented subset of HTML and CSS, including tables; unsupported layout features are rejected in strict mode. Pass that command to `--candidate` for a comparison against a reference, subject to the benchmark validation contract.
 
 ## Native profiling protocol
 
@@ -50,3 +50,28 @@ pdf-worker --protocol v2 [v2 options] --delegate PROGRAM [ARG ...]
    - `status`: `"ok"`, `"error"`, `"cancelled"`, or `"rejected"` (backpressure when `in_flight >= --max-in-flight`).
    - Per-job errors return structured `{ "code", "stage", "message", "retryable" }` without terminating the worker; delegate failures respawn a fresh delegate for subsequent jobs.
    - Fatal framing errors (invalid JSON, oversized request, unsupported version) emit `{"type":"protocol_error",...}` and exit with failure.
+
+## Resilient per-job protocol (`ferrink-job-v1`)
+
+Start the native worker with `--native --job-protocol` (optionally combined with `--allow-asset-dir DIR`) for non-terminating per-job error recovery. Each request is a UTF-8 JSON line up to 16 KiB:
+
+```json
+{"id":"job-1","path":"/abs/path/invoice.html","mode":"strict"}
+```
+
+`mode` accepts `"strict"` (default) or `"compatible"`. Each response writes one bounded JSON header line (up to 64 KiB) followed by `pdf_bytes` raw PDF bytes (`0` bytes when `"status":"error"`), keeping the worker session alive across malformed JSON frames, relative paths, missing files, strict-mode `UnsupportedFeature` errors, and cooperative limit breaches:
+
+```json
+{"protocol":"ferrink-job-v1","id":"job-1","status":"ok","pdf_bytes":12345,"diagnostics":[]}
+{"protocol":"ferrink-job-v1","id":"job-2","status":"error","pdf_bytes":0,"diagnostics":[],"error":{"code":"unsupported_feature","stage":"styles","message":"..."}}
+```
+
+When the diagnostics would exceed the header limit, the response omits all diagnostics and includes `"diagnostics_truncated":true`; clients must treat the diagnostics as incomplete. Oversized input frames are drained without retaining the entire line.
+
+Error messages longer than 4,096 UTF-8 bytes are shortened at a character boundary and include `"message_truncated":true` inside `error`.
+
+### Operational limits and idempotency
+
+A fatal framing error is emitted after accepted jobs drain, making it the final frame. Cancellation and deadline checks are cooperative at native pipeline stage boundaries. For a delegated job they interrupt and reap the direct child while waiting for its response. On Unix the worker also signals its process group while the leader is alive; detached descendants and hard resource isolation require an external sandbox/supervisor.
+
+With `--ops-store`, the v2 fingerprint includes input bytes, input identity, effective limits and backend type and configuration (authorized directory or delegate program and arguments); native file inputs are rendered from the captured bytes. Anonymous and explicitly named tenants use separate namespaces. The new `v2-spec-2` namespace does not reuse old records; preserve and migrate existing stores explicitly. For authorized local assets or delegated rendering, cache hits rerender and compare the PDF before returning it. This can cost as much as a fresh render and cannot detect resource changes that produce identical output; delegate file reads and delegate side effects are not atomically snapshotted. Full immutable-resource idempotency remains open.

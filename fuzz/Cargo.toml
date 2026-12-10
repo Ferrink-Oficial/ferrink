@@ -1,0 +1,43 @@
+[package]
+name = "ferrink-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ferrink = { path = "../crates/core" }
+
+[[bin]]
+name = "fuzz_html_render"
+path = "fuzz_targets/fuzz_html_render.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_css_styles"
+path = "fuzz_targets/fuzz_css_styles.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_svg_vector"
+path = "fuzz_targets/fuzz_svg_vector.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_table_pagination"
+path = "fuzz_targets/fuzz_table_pagination.rs"
+test = false
+doc = false
+bench = false
