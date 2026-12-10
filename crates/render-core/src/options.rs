@@ -6,8 +6,10 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
-use crate::diagnostics::CompatibilityMode;
+use crate::diagnostics::{CompatibilityMode, ErrorCode, PipelineStage, RenderError};
 
 /// Explicit or automatic character encoding for HTML inputs.
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq)]
@@ -214,6 +216,8 @@ pub struct RenderLimits {
     pub max_images: usize,
     pub max_fonts: usize,
     pub max_svg_nodes: usize,
+    /// Optional cooperative wall-clock deadline in milliseconds.
+    pub deadline_ms: Option<u64>,
 }
 
 impl Default for RenderLimits {
@@ -232,7 +236,85 @@ impl Default for RenderLimits {
             max_images: 1_000,
             max_fonts: 64,
             max_svg_nodes: 50_000,
+            deadline_ms: None,
         }
+    }
+}
+
+/// Cooperative cancellation and wall-clock deadline token for rendering jobs.
+#[derive(Debug, Clone, Default)]
+pub struct CancelToken {
+    cancelled: Arc<AtomicBool>,
+    deadline: Option<Instant>,
+}
+
+impl CancelToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_deadline(duration: Duration) -> Self {
+        Self {
+            cancelled: Arc::new(AtomicBool::new(false)),
+            deadline: Instant::now().checked_add(duration),
+        }
+    }
+
+    pub fn with_deadline_ms(deadline_ms: Option<u64>) -> Self {
+        match deadline_ms {
+            Some(ms) => Self::with_deadline(Duration::from_millis(ms)),
+            None => Self::new(),
+        }
+    }
+
+    pub fn with_shared_and_deadline(shared: Option<&Self>, deadline_ms: Option<u64>) -> Self {
+        let cancelled = shared
+            .map(|token| Arc::clone(&token.cancelled))
+            .unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
+        let token_deadline = shared.and_then(|token| token.deadline);
+        let limit_deadline =
+            deadline_ms.and_then(|ms| Instant::now().checked_add(Duration::from_millis(ms)));
+        let deadline = match (token_deadline, limit_deadline) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        Self {
+            cancelled,
+            deadline,
+        }
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+
+    pub fn is_expired(&self) -> bool {
+        self.deadline.is_some_and(|d| Instant::now() >= d)
+    }
+
+    /// Returns `Err(RenderError)` with `Cancelled` or `DeadlineExceeded` if triggered.
+    pub fn check(&self, stage: PipelineStage) -> Result<(), RenderError> {
+        if self.is_cancelled() {
+            return Err(RenderError::new(
+                ErrorCode::Cancelled,
+                stage,
+                "render cancelled by caller",
+                Vec::new(),
+            ));
+        }
+        if self.is_expired() {
+            return Err(RenderError::new(
+                ErrorCode::DeadlineExceeded,
+                stage,
+                "render exceeded configured deadline",
+                Vec::new(),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -311,17 +393,7 @@ impl AuthorizedFileResolver {
 
 impl ResourceResolver for AuthorizedFileResolver {
     fn resolve(&self, uri: &str, max_bytes: usize) -> Result<Vec<u8>, ResourceError> {
-        let lower = uri.trim().to_ascii_lowercase();
-        if lower.starts_with("http://")
-            || lower.starts_with("https://")
-            || lower.starts_with("data:")
-            || lower.starts_with("ftp://")
-        {
-            return Err(ResourceError::Denied(format!(
-                "network or inline scheme not authorized: {uri}"
-            )));
-        }
-        let rel = uri.strip_prefix("file://").unwrap_or(uri);
+        let rel = crate::security::validate_file_uri_input(uri)?;
         let candidate = Path::new(rel);
         let joined = if candidate.is_absolute() {
             candidate.to_path_buf()
@@ -348,19 +420,32 @@ impl ResourceResolver for AuthorizedFileResolver {
                 "path is not in caller allowlist: {uri}"
             )));
         }
-        let meta =
-            fs::metadata(&canonical).map_err(|e| ResourceError::Io(format!("{uri}: {e}")))?;
+        use std::io::Read;
+        let file =
+            fs::File::open(&canonical).map_err(|e| ResourceError::Io(format!("{uri}: {e}")))?;
+        let meta = file
+            .metadata()
+            .map_err(|e| ResourceError::Io(format!("{uri}: {e}")))?;
         if !meta.is_file() {
             return Err(ResourceError::Denied(format!(
                 "authorized resource must be a regular file: {uri}"
             )));
         }
-        if meta.len() as usize > max_bytes {
+        if meta.len() > max_bytes as u64 {
             return Err(ResourceError::LimitExceeded(format!(
                 "{uri} exceeds {max_bytes} bytes"
             )));
         }
-        fs::read(&canonical).map_err(|e| ResourceError::Io(format!("{uri}: {e}")))
+        let mut buf = Vec::new();
+        file.take((max_bytes as u64).saturating_add(1))
+            .read_to_end(&mut buf)
+            .map_err(|e| ResourceError::Io(format!("{uri}: {e}")))?;
+        if buf.len() > max_bytes {
+            return Err(ResourceError::LimitExceeded(format!(
+                "{uri} exceeds {max_bytes} bytes"
+            )));
+        }
+        Ok(buf)
     }
 }
 
@@ -400,6 +485,10 @@ pub struct RenderOptions {
     pub clock: PdfTimestamp,
     pub locale: String,
     pub resolver: Arc<dyn ResourceResolver>,
+    /// Optional cooperative cancellation token.
+    pub cancel_token: Option<CancelToken>,
+    /// Optional tenant/job identifier; when set, asset caching is isolated from shared cache.
+    pub tenant_id: Option<String>,
 }
 
 impl Default for RenderOptions {
@@ -411,6 +500,8 @@ impl Default for RenderOptions {
             clock: PdfTimestamp::FIXED_DEFAULT,
             locale: "en-US".to_string(),
             resolver: Arc::new(DenyAllResolver),
+            cancel_token: None,
+            tenant_id: None,
         }
     }
 }
@@ -423,6 +514,7 @@ impl fmt::Debug for RenderOptions {
             .field("limits", &self.limits)
             .field("clock", &self.clock)
             .field("locale", &self.locale)
+            .field("tenant_id", &self.tenant_id)
             .finish_non_exhaustive()
     }
 }

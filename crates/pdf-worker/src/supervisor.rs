@@ -1,0 +1,116 @@
+//! External process supervisor enforcing wall-clock deadlines, reaping, and cleanup.
+
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::sandbox::{IsolationReport, SandboxConfig, build_sandboxed_command};
+
+#[derive(Debug, Clone)]
+pub struct SupervisorConfig {
+    pub worker_bin: PathBuf,
+    pub worker_args: Vec<OsString>,
+    pub wall_timeout: Duration,
+    pub sandbox: SandboxConfig,
+    pub cleanup_job_dir: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct SupervisorResult {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub exit_code: Option<i32>,
+    pub timed_out: bool,
+    pub isolation: IsolationReport,
+}
+
+/// Runs a single sandboxed worker invocation, enforcing `wall_timeout` externally
+/// and reaping the process on timeout or completion.
+pub fn run_sandboxed_job(
+    cfg: &SupervisorConfig,
+    stdin_bytes: &[u8],
+) -> io::Result<SupervisorResult> {
+    let (mut cmd, isolation) =
+        build_sandboxed_command(&cfg.worker_bin, &cfg.worker_args, &cfg.sandbox)?;
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+
+    let mut child = cmd.spawn()?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let payload = stdin_bytes.to_vec();
+        thread::spawn(move || {
+            let _ = stdin.write_all(&payload);
+            let _ = stdin.flush();
+        });
+    }
+
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+
+    let stdout_handle = thread::spawn(move || -> Vec<u8> {
+        let mut buf = Vec::new();
+        if let Some(mut out) = stdout_pipe {
+            let _ = out.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let stderr_handle = thread::spawn(move || -> Vec<u8> {
+        let mut buf = Vec::new();
+        if let Some(mut err) = stderr_pipe {
+            let _ = err.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let start = Instant::now();
+    let mut timed_out = false;
+    let status = loop {
+        if let Some(st) = child.try_wait()? {
+            break st;
+        }
+        if start.elapsed() >= cfg.wall_timeout {
+            timed_out = true;
+            #[cfg(unix)]
+            {
+                let pgid = child.id();
+                let _ = Command::new("kill")
+                    .args(["-9", &format!("-{pgid}")])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
+            let _ = child.kill();
+            break child.wait()?;
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
+
+    let stdout = stdout_handle.join().unwrap_or_default();
+    let stderr = stderr_handle.join().unwrap_or_default();
+
+    if cfg.cleanup_job_dir {
+        let _ = fs::remove_dir_all(&cfg.sandbox.job_dir);
+    } else {
+        let _ = fs::remove_dir_all(cfg.sandbox.job_dir.join("tmp"));
+    }
+
+    Ok(SupervisorResult {
+        stdout,
+        stderr,
+        exit_code: status.code(),
+        timed_out,
+        isolation,
+    })
+}

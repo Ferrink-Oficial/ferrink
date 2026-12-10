@@ -709,6 +709,7 @@ fn resolve_img_element(
 
     if asset.mime.as_deref() == Some("image/svg+xml") || looks_like_svg(&asset.bytes) {
         let svg_tree = SvgTree::from_xml_bytes(&asset.bytes, limits)?;
+        validate_svg_security(&svg_tree.root, base_uri, resolver, limits, loc, diagnostics)?;
         return Ok(ImgResolved::Svg(Arc::new(svg_tree)));
     }
 

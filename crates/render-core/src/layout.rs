@@ -3459,7 +3459,8 @@ fn resolve_units_and_fonts(
                 });
             }
             InlineContent::Svg { svg, attrs } => {
-                let picture = Arc::new(svg.lower(&piece.style, fonts)?);
+                let picture =
+                    Arc::new(svg.lower_with_limit(&piece.style, fonts, limits.max_svg_nodes)?);
                 let (intr_w, intr_h) = svg.intrinsic_size_pt();
                 let resolved_box = resolve_replaced_box(
                     ReplacedContent::Svg(picture),

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "policy_id": "pdf-render-pilot-slo-v1",
+  "slos": {
+    "min_valid_pdf_rate": 0.995,
+    "max_error_rate": 0.005,
+    "max_p95_latency_ms": {
+      "short": 250,
+      "long": 2500,
+      "graphical": 1500
+    },
+    "max_peak_memory_bytes": 536870912,
+    "max_cpu_seconds_per_job": 30,
+    "max_wall_timeout_ms": 30000
+  },
+  "limits": {
+    "max_input_bytes": 16777216,
+    "max_dom_nodes": 200000,
+    "max_dom_depth": 256,
+    "max_css_bytes": 2097152,
+    "max_pages": 1000,
+    "max_glyphs": 2000000,
+    "max_pdf_bytes": 134217728,
+    "max_resource_bytes": 4194304,
+    "max_image_pixels": 25000000,
+    "max_decoded_image_bytes": 67108864,
+    "max_images": 1000,
+    "max_fonts": 64,
+    "max_svg_nodes": 50000
+  },
+  "rollout": {
+    "shadow_required": true,
+    "canary_steps_percent": [10, 50, 100],
+    "min_samples_per_step": 5,
+    "auto_rollback_on": {
+      "error_rate_above": 0.01,
+      "invalid_pdf_count_above": 0,
+      "p95_regression_ratio_above": 1.25
+    }
+  }
+}

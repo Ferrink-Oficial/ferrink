@@ -28,3 +28,25 @@ Start the native worker with `--native --profile-protocol` to request instrument
 ```json
 {"protocol":"pdfbench-profile-v1","pdf_bytes":123,"stages_ns":{"parsing":1,"normalization":2,"styles":3,"layout":4,"fragmentation":5,"drawing":6,"serialization":7},"text_ns":1,"width_requests":2,"width_cache_hits":1,"width_shapes":1}
 ```
+
+## Protocol v2 (`--protocol v2`)
+
+Protocol v1 (`--protocol v1`, default) remains unchanged for existing benchmark consumers. Start Protocol v2 with:
+
+```bash
+pdf-worker --protocol v2 --native [--allow-asset-dir DIR] [--max-in-flight N] [--max-request-bytes N] [--max-pdf-bytes N] [--deadline-ms N] [--log-json] [--metrics-file PATH] [--ops-store DIR]
+pdf-worker --protocol v2 [v2 options] --delegate PROGRAM [ARG ...]
+```
+
+(When using `--delegate`, place v2 options before `--delegate` because `--delegate` forwards all trailing arguments to the child process.)
+
+1. **Requests (UTF-8 JSON lines on stdin):**
+   - `{"type":"hello","version":2,"client":"..."}` -> `{"type":"hello_ack","version":2,...}`
+   - `{"type":"ping","id":"..."}` -> `{"type":"pong","id":"..."}`
+   - `{"type":"render","job_id":"...","path":"/abs/file.html"}` (or `"html_base64":"..."`, optional `deadline_ms`, `tenant_id`, `idempotency_key` used when `--ops-store DIR` is enabled, and `limits` overrides: `max_pages`, `max_glyphs`, `max_input_bytes`, `max_pdf_bytes`, `deadline_ms`)
+   - `{"type":"cancel","job_id":"..."}`
+   - `{"type":"shutdown"}` (or clean EOF between requests drains in-flight jobs and exits `0`)
+2. **Responses (UTF-8 JSON line on stdout, followed immediately by `pdf_bytes` binary bytes when `status == "ok"`):**
+   - `status`: `"ok"`, `"error"`, `"cancelled"`, or `"rejected"` (backpressure when `in_flight >= --max-in-flight`).
+   - Per-job errors return structured `{ "code", "stage", "message", "retryable" }` without terminating the worker; delegate failures respawn a fresh delegate for subsequent jobs.
+   - Fatal framing errors (invalid JSON, oversized request, unsupported version) emit `{"type":"protocol_error",...}` and exit with failure.

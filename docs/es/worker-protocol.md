@@ -28,3 +28,25 @@ Inicie el worker nativo con `--native --profile-protocol` para solicitar instrum
 ```json
 {"protocol":"pdfbench-profile-v1","pdf_bytes":123,"stages_ns":{"parsing":1,"normalization":2,"styles":3,"layout":4,"fragmentation":5,"drawing":6,"serialization":7},"text_ns":1,"width_requests":2,"width_cache_hits":1,"width_shapes":1}
 ```
+
+## Protocolo v2 (`--protocol v2`)
+
+El Protocolo v1 (`--protocol v1`, por defecto) permanece sin cambios para los consumidores actuales de benchmark. Inicie el Protocolo v2 con:
+
+```bash
+pdf-worker --protocol v2 --native [--allow-asset-dir DIR] [--max-in-flight N] [--max-request-bytes N] [--max-pdf-bytes N] [--deadline-ms N] [--log-json] [--metrics-file PATH] [--ops-store DIR]
+pdf-worker --protocol v2 [opciones v2] --delegate PROGRAM [ARG ...]
+```
+
+(Al usar `--delegate`, coloque las opciones v2 antes de `--delegate`, ya que `--delegate` reenvía todos los argumentos siguientes al proceso hijo.)
+
+1. **Solicitudes (líneas JSON UTF-8 en stdin):**
+   - `{"type":"hello","version":2,"client":"..."}` -> `{"type":"hello_ack","version":2,...}`
+   - `{"type":"ping","id":"..."}` -> `{"type":"pong","id":"..."}`
+   - `{"type":"render","job_id":"...","path":"/abs/file.html"}` (o `"html_base64":"..."`, opcionales `deadline_ms`, `tenant_id`, `idempotency_key` usado cuando `--ops-store DIR` está activo, y `limits`: `max_pages`, `max_glyphs`, `max_input_bytes`, `max_pdf_bytes`, `deadline_ms`)
+   - `{"type":"cancel","job_id":"..."}`
+   - `{"type":"shutdown"}` (o EOF limpio entre solicitudes drena los trabajos en curso y sale con `0`)
+2. **Respuestas (línea JSON UTF-8 en stdout, seguida inmediatamente por `pdf_bytes` bytes binarios cuando `status == "ok"`):**
+   - `status`: `"ok"`, `"error"`, `"cancelled"` o `"rejected"` (backpressure cuando `in_flight >= --max-in-flight`).
+   - Los errores por trabajo devuelven `{ "code", "stage", "message", "retryable" }` estructurados sin terminar el worker; los fallos del delegado reinician un nuevo proceso delegado para los siguientes trabajos.
+   - Los errores fatales de framing (JSON inválido, solicitud que supera el límite, versión no soportada) emiten `{"type":"protocol_error",...}` y terminan con error.

@@ -4,7 +4,7 @@
 
 | Workflow | Roda | Gate e saída |
 |---|---|---|
-| [Checks](../.github/workflows/checks.yml) | PR e push em `main` | Formatação, Clippy, testes Rust/Python, gate independente de PDF nativo com dois leitores (`tests/native_pdf_validation.py` com `pypdf`, `pypdfium2` e Poppler), gate diferencial de `invoice` contra WeasyPrint (`tests/invoice_validation.py` com `tests/invoice_thresholds.json`), política de dependências e teste diferencial estrito pelo binário Rust com WeasyPrint como delegado. Os relatórios de fidelidade ficam nos artefatos. |
+| [Checks](../.github/workflows/checks.yml) | PR e push em `main` | Formatação, Clippy, testes Rust/Python, gate independente de PDF nativo com dois leitores (`tests/native_pdf_validation.py` com `pypdf`, `pypdfium2` e Poppler), gate diferencial de `invoice` contra WeasyPrint (`tests/invoice_validation.py` com `tests/invoice_thresholds.json`), gate M6 de resiliência/isolamento/protocolo-v2/release (`tests/resilience_validation.py`), política de dependências e teste diferencial estrito pelo binário Rust com WeasyPrint como delegado. Os relatórios de fidelidade e resiliência ficam nos artefatos. |
 | [Benchmark corpus](../.github/workflows/benchmark.yml) | Agenda ou execução manual | Verificação semântica de todo o corpus em WeasyPrint e Chromium e comparação estrita pelo worker Rust. Publica métricas de carga mista e diferenças visuais. |
 
 O teste estrito do PR compara a saída de referência com a saída transferida pelo worker. Os tempos em runners compartilhados servem para diagnóstico. Use um runner dedicado e configuração fixa de CPU, memória, fontes e versões para avaliar regressões de tempo e custo.
