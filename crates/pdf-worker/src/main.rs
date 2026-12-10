@@ -59,7 +59,7 @@ impl Drop for Delegate {
 }
 
 const USAGE: &str = "Usage:\n  \
-  pdf-worker [--protocol v1|v2] --native [--allow-asset-dir DIR] [v2 options]\n  \
+  pdf-worker [--protocol v1|v2] --native [--profile-protocol] [--allow-asset-dir DIR] [v2 options]\n  \
   pdf-worker [--protocol v1|v2] --delegate PROGRAM [ARG ...] [v2 options]\n  \
   pdf-worker --sandbox --job-dir DIR [--cpu-seconds N] [--memory-bytes N] [--wall-timeout-ms N] [--require-net-ns] [--allow-ro-path PATH] -- PROGRAM [ARG ...]";
 
@@ -333,20 +333,37 @@ fn run() -> io::Result<()> {
 
     let option = args.next();
     if option.as_deref().is_some_and(|arg| arg == "--native") {
-        if let Some(flag) = args.next() {
-            if flag.to_str() != Some("--allow-asset-dir") {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
+        let mut asset_dir = None;
+        let mut profiled = false;
+        while let Some(flag) = args.next() {
+            match flag.to_str() {
+                Some("--profile-protocol") if !profiled => profiled = true,
+                Some("--allow-asset-dir") if asset_dir.is_none() => {
+                    asset_dir = Some(
+                        args.next()
+                            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, USAGE))?,
+                    );
+                }
+                _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE)),
             }
-            let Some(dir) = args.next() else {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
-            };
-            if args.next().is_some() {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
-            }
-            let mut renderer = NativeRenderer::with_asset_dir(dir.into());
-            return protocol::serve(io::stdin().lock(), io::stdout().lock(), &mut renderer);
         }
-        return protocol::serve(io::stdin().lock(), io::stdout().lock(), &mut NativeRenderer);
+        if let Some(dir) = asset_dir {
+            let mut renderer = NativeRenderer::with_asset_dir(dir.into());
+            return if profiled {
+                protocol::serve_profiled(io::stdin().lock(), io::stdout().lock(), |path| {
+                    renderer.render_profiled(path)
+                })
+            } else {
+                protocol::serve(io::stdin().lock(), io::stdout().lock(), &mut renderer)
+            };
+        }
+        return if profiled {
+            protocol::serve_profiled(io::stdin().lock(), io::stdout().lock(), |path| {
+                NativeRenderer.render_profiled(path)
+            })
+        } else {
+            protocol::serve(io::stdin().lock(), io::stdout().lock(), &mut NativeRenderer)
+        };
     }
     let Some(program) = args
         .next()
