@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from pdfbench.cost_policy import COMPONENTS, derive_costs, validate_policy, verify_ledger_charges
+from bench.cost_policy import COMPONENTS, derive_costs, validate_policy, verify_ledger_charges
 
 
 def policy():

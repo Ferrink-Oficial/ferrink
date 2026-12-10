@@ -11,11 +11,11 @@ from PIL import Image
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, NameObject, NumberObject, StreamObject
 
-from pdfbench.__main__ import audit_jobs, write_report
-from pdfbench.corpus import generate, load
-from pdfbench.pdf_size import stored_pdf_bytes
-from pdfbench.performance import trial
-from pdfbench.wpt import classify_error, compare_pdfs_pdfium, load_manifest, run_wpt
+from bench.__main__ import audit_jobs, write_report
+from bench.corpus import generate, load
+from bench.pdf_size import stored_pdf_bytes
+from bench.performance import trial
+from bench.wpt import classify_error, compare_pdfs_pdfium, load_manifest, run_wpt
 
 
 def _make_pdf_bytes(color: str, pages: int = 1) -> bytes:
@@ -97,9 +97,9 @@ class WptAndAuditTests(unittest.TestCase):
                 outside.unlink(missing_ok=True)
 
     def test_shipped_wpt_manifest_loads_and_matches_hashes(self):
-        manifest = load_manifest(Path("tests/wpt_print/manifest.json"))
+        manifest = load_manifest(Path("tests/wpt/manifest.json"))
         self.assertEqual(len(manifest.cases), 8)
-        self.assertTrue(Path("tests/wpt_print/LICENSE").is_file())
+        self.assertTrue(Path("tests/wpt/LICENSE").is_file())
 
     def test_classify_error_is_strict_to_candidate_unsupported(self):
         self.assertEqual(

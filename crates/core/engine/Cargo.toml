@@ -1,0 +1,31 @@
+[package]
+name = "render-core"
+version = "0.1.0"
+description = "Core HTML/CSS-to-PDF layout, pagination, and emission engine for Ferrink"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../../README.md"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = "0.22.1"
+encoding_rs = "0.8.44"
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+harfrust = "0.16.2"
+html5ever = "0.40.1"
+jpeg-decoder = { version = "0.3", default-features = false }
+markup5ever_rcdom = "0.40.1"
+png = "0.17"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10.9"
+skrifa = "0.50.0"
+unicode-linebreak = "0.1.5"
+unicode-normalization = "0.1.26"
+unicode-segmentation = "1.13.3"

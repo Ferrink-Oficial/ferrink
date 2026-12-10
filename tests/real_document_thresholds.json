@@ -2,7 +2,7 @@
   "version": "1.0.0",
   "font_manifest_path": "assets/fonts/MANIFEST.json",
   "font_manifest_sha256": "5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3",
-  "catalog_path": "corpus/real/catalog.json",
+  "catalog_path": "tests/corpus/real/catalog.json",
   "catalog_sha256": "868206c13df7ec0ece776751ceef9dffa8096d86a0ce787ac6d1fd3fa587ae68",
   "dpi": 150,
   "pixel_delta": 16,

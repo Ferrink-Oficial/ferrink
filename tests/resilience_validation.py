@@ -25,7 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from pdfbench.release import (  # noqa: E402
+from bench.release import (  # noqa: E402
     generate_manifest,
     generate_sbom,
     run_rollout_exercise,
@@ -33,6 +33,17 @@ from pdfbench.release import (  # noqa: E402
 )
 
 DEFAULT_WORKER = REPO_ROOT / "target" / "release" / "pdf-worker"
+
+
+def has_bwrap_mount_support() -> bool:
+    try:
+        result = subprocess.run(
+            ["bwrap", "--ro-bind", "/", "/", "--unshare-net", "true"],
+            capture_output=True, timeout=5, check=False,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def has_net_ns_support() -> bool:
@@ -58,6 +69,7 @@ def assert_valid_pdf_bytes(pdf_bytes: bytes) -> int:
 
 def macro_sandbox_and_isolation(worker_bin: Path, require_net_ns: bool) -> dict[str, Any]:
     net_ns_available = has_net_ns_support()
+    mount_ns_available = has_bwrap_mount_support()
     if require_net_ns and not net_ns_available:
         raise RuntimeError("--require-net-ns set, but bwrap/unshare -r -n is unavailable")
 
@@ -152,7 +164,7 @@ def macro_sandbox_and_isolation(worker_bin: Path, require_net_ns: bool) -> dict[
             assert res_cross_native.returncode != 0, "native cross-job file read must fail"
             assert b"SECRET_TENANT_DATA" not in res_cross_native.stdout
 
-            if net_ns_available:
+            if mount_ns_available:
                 # Inside bwrap mount namespace, secret_file outside job_dir/asset_dir is invisible.
                 cross_del_py = f"open({str(secret_file)!r}, 'rb').read()"
                 res_cross_del = subprocess.run(
@@ -200,6 +212,7 @@ def macro_sandbox_and_isolation(worker_bin: Path, require_net_ns: bool) -> dict[
             return {
                 "passed": True,
                 "net_ns_available": net_ns_available,
+                "mount_ns_verified": mount_ns_available,
                 "canary_hits": len(hits),
                 "ok_pdf_pages": pages,
             }

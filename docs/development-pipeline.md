@@ -11,9 +11,9 @@ O usuário autorizou `--dangerously-skip-permissions` para o `agy`: essa opção
 ## Executar
 
 ```bash
-python3 automation/run_m1.py --task automation/tasks/m1/01-font-metrics.md
+python3 tools/agents/run_m1.py --task tools/agents/tasks/m1/01-font-metrics.md
 # Para revisão de alto impacto:
-python3 automation/run_m1.py --task automation/tasks/m1/01-font-metrics.md --high-impact
+python3 tools/agents/run_m1.py --task tools/agents/tasks/m1/01-font-metrics.md --high-impact
 ```
 
 O ciclo utiliza credenciais já existentes nos CLIs e inicia processos reais, consumindo cota e potencialmente recursos da máquina. Não use numa árvore com alterações não salvas. Para acompanhar uma execução longa é possível iniciá-la dentro de `tmux`; o tmux é opcional e não determina o estado da execução.
@@ -26,7 +26,7 @@ A execução cria um ambiente virtual local novo por rodada e instala as depend�
 
 `environment_failed`, `implementation_failed`, `no_changes`, `no_progress`, `review_findings_remain`, `checks_failed`, `review_failed`, `review_incomplete`, `implementation_changed_worktree`, `environment_changed_worktree`, `review_changed_worktree`, `checks_changed_worktree`, `model_unavailable`, `unexpected_head_change` e `error` bloqueiam o ciclo. Revisão com status `SUCCESS` é rejeitada quando vazia, incompleta, bloqueada, com ações negadas, diagnóstico de negação ou hash observado diferente do diff. O parecer estruturado deve declarar veredito consistente, verificações e limitações. O hash de diff, o HEAD, a branch e o estado do checkout principal são conferidos após os checks e novamente após a revisão, inclusive quando esta falha; alterações unstaged e arquivos não ignorados também são verificadas. `ready_for_integration` indica que checks e revisão estruturada terminaram sem achados; isso **não garante correção completa nem integra alterações**. Um integrador deve verificar o parecer e as evidências, avaliar as limitações e executar outros gates necessários antes de integrar.
 
-O primeiro backlog está em [tasks/m1/backlog.md](../automation/tasks/m1/backlog.md). Cada tarefa precisa de critérios verificáveis e links ao roadmap; a tarefa inicial de métricas não permite substituir medição real por limite arbitrário de caracteres.
+O primeiro backlog está em [tasks/m1/backlog.md](../tools/agents/tasks/m1/backlog.md). Cada tarefa precisa de critérios verificáveis e links ao roadmap; a tarefa inicial de métricas não permite substituir medição real por limite arbitrário de caracteres.
 
 ## Validação da esteira
 

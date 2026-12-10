@@ -5,9 +5,14 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
-from pdfbench.release import generate_manifest, generate_sbom, verify_manifest
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from bench.release import generate_manifest, generate_sbom, verify_manifest
 
 
 class ResilienceReleaseTests(unittest.TestCase):
@@ -19,7 +24,7 @@ class ResilienceReleaseTests(unittest.TestCase):
             self.assertEqual(sbom["specVersion"], "1.5")
             names = {c["name"] for c in sbom["components"]}
             self.assertIn("render-core", names)
-            self.assertIn("pdf-worker", names)
+            self.assertIn("ferrink-worker", names)
             self.assertIn("pypdf", names)
 
     def test_manifest_verification_fails_closed_on_tampering(self) -> None:
@@ -47,6 +52,19 @@ class ResilienceReleaseTests(unittest.TestCase):
             manifest.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaises(ValueError):
                 verify_manifest(manifest_path=manifest, binary_path=fake_bin, sbom_path=sbom)
+
+class IsolationProbeTests(unittest.TestCase):
+    def test_unshare_network_support_does_not_imply_mount_isolation(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from tests import resilience_validation
+
+        def probe(command, **_kwargs):
+            return SimpleNamespace(returncode=0 if command[0] == "unshare" else 1)
+
+        with patch.object(resilience_validation.subprocess, "run", side_effect=probe):
+            self.assertTrue(resilience_validation.has_net_ns_support())
+            self.assertFalse(resilience_validation.has_bwrap_mount_support())
 
 
 if __name__ == "__main__":

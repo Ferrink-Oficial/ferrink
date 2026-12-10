@@ -2,7 +2,7 @@
 python tests/real_document_validation.py [--output report.json].
 
 Validates all corpus fixtures (`images`, `svg`, `contract`, `page-breaks`, `table-spans`,
-`columns`, `labels`, `typography_ltr`) and the versioned real-document catalog (`corpus/real/`)
+`columns`, `labels`, `typography_ltr`) and the versioned real-document catalog (`tests/corpus/real/`)
 through `target/release/pdf-worker --native` against WeasyPrint 70.0 using frozen thresholds in
 `tests/real_document_thresholds.json`, two independent PDF readers (`pypdf` + `pypdfium2`), plus negative
 security, link, SVG, image, and web-compatibility bidi-strict rejection checks.
@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from pdfbench import corpus
+from bench import corpus
 
 WORKER = str(ROOT / "target/release/pdf-worker")
 THRESHOLDS_PATH = ROOT / "tests/real_document_thresholds.json"
@@ -304,7 +304,7 @@ def run_negative_checks(cdir: Path, bl_pdf: bytes, bl_weasy: bytes, spec: dict, 
         raise AssertionError("unmodified typography.html with RTL unexpectedly succeeded")
 
     # 2. Default DenyAllResolver denies business-letter.html local asset resolution.
-    real_dir = (ROOT / "corpus/real").resolve()
+    real_dir = (ROOT / "tests/corpus/real").resolve()
     try:
         render_native(real_dir / "business-letter.html", asset_dir=None)
     except RuntimeError as err:
@@ -408,7 +408,7 @@ def main() -> None:
                 name, npdf, wpdf, spec, thresholds
             )
 
-        real_dir = (ROOT / "corpus/real").resolve()
+        real_dir = (ROOT / "tests/corpus/real").resolve()
         templates = {t["name"]: t for t in catalog["templates"]}
         bl_pair = None
         for name, spec in thresholds["real_templates"].items():

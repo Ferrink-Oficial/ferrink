@@ -13,9 +13,9 @@ import unittest
 
 from reportlab.pdfgen import canvas
 
-from pdfbench.audit import audit_result
-from pdfbench.corpus import Fixture
-from pdfbench.performance import open_trial, trial
+from bench.audit import audit_result
+from bench.corpus import Fixture
+from bench.performance import open_trial, trial
 
 
 LOAD_WORKER = '''

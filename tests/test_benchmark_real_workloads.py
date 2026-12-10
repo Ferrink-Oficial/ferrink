@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from pdfbench.corpus import generate, load, real_fixtures
+from bench.corpus import generate, load, real_fixtures
 
 
 CATALOG = Path(__file__).resolve().parent.parent / "corpus" / "real" / "catalog.json"

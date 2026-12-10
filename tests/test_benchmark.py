@@ -7,10 +7,10 @@ import unittest
 
 from PIL import Image
 
-from pdfbench.corpus import Fixture, load
-from pdfbench.engines import check_pdf, renderer
-from pdfbench.fidelity import Page, page_difference, semantic_errors
-from pdfbench.performance import arrival_schedule, open_trial, percentile, rate_cost, trial
+from bench.corpus import Fixture, load
+from bench.engines import check_pdf, renderer
+from bench.fidelity import Page, page_difference, semantic_errors
+from bench.performance import arrival_schedule, open_trial, percentile, rate_cost, trial
 
 
 # A protocol fixture whose only purpose is exercising framing and orchestration.

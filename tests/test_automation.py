@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SPEC = importlib.util.spec_from_file_location('run_m1', Path(__file__).resolve().parents[1] / 'automation' / 'run_m1.py')
+SPEC = importlib.util.spec_from_file_location('run_m1', Path(__file__).resolve().parents[1] / 'tools' / 'agents' / 'run_m1.py')
 runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
 
@@ -23,7 +23,7 @@ class PipelineTests(unittest.TestCase):
             subprocess.run(['git', 'config', 'user.email', 'test@example.org'], cwd=root, check=True)
             subprocess.run(['git', 'config', 'user.name', 'Test'], cwd=root, check=True)
             (root / '.gitignore').write_text('.automation-runs/\n')
-            prompts = root / 'automation' / 'prompts'
+            prompts = root / 'tools' / 'agents' / 'prompts'
             prompts.mkdir(parents=True)
             for name in ('codex.md', 'agy.md'):
                 (prompts / name).write_text('prompt')

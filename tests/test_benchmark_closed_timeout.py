@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pdfbench.performance import open_trial, trial
+from bench.performance import open_trial, trial
 
 
 WORKER = '''

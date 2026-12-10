@@ -11,9 +11,9 @@ El usuario autorizó `--dangerously-skip-permissions` para `agy`: permite comand
 ## Ejecutar
 
 ```bash
-python3 automation/run_m1.py --task automation/tasks/m1/01-font-metrics.md
+python3 tools/agents/run_m1.py --task tools/agents/tasks/m1/01-font-metrics.md
 # Para una revisión de alto impacto:
-python3 automation/run_m1.py --task automation/tasks/m1/01-font-metrics.md --high-impact
+python3 tools/agents/run_m1.py --task tools/agents/tasks/m1/01-font-metrics.md --high-impact
 ```
 
 El ciclo usa las credenciales existentes en los CLI e inicia procesos reales, consumiendo cuota y recursos de la máquina. No lo use en un árbol con cambios sin guardar. Para observar una ejecución larga se puede iniciar en `tmux`; tmux es opcional y no determina el estado de la ejecución.
@@ -26,7 +26,7 @@ La ejecución crea un entorno virtual local nuevo por ronda e instala las depend
 
 `environment_failed`, `implementation_failed`, `no_changes`, `no_progress`, `review_findings_remain`, `checks_failed`, `review_failed`, `review_incomplete`, `implementation_changed_worktree`, `environment_changed_worktree`, `review_changed_worktree`, `checks_changed_worktree`, `model_unavailable`, `unexpected_head_change` y `error` bloquean el ciclo. Una revisión `SUCCESS` se rechaza si está vacía, incompleta, bloqueada, tiene acciones denegadas o diagnósticos de denegación, o informa un hash distinto del diff. El informe estructurado debe declarar un veredicto coherente, verificaciones y limitaciones. Se comprueban hash del diff, HEAD, rama y estado del checkout principal después de los checks y de nuevo después de la revisión, incluso si esta falla; también se comprueban cambios sin preparar y archivos no ignorados. `ready_for_integration` indica que terminaron los checks y la revisión estructurada sin hallazgos; **no garantiza corrección completa ni integra cambios**. Un integrador debe examinar el informe y las evidencias, evaluar las limitaciones y ejecutar los demás gates necesarios antes de integrar.
 
-El backlog inicial está en [tasks/m1/backlog.md](../../automation/tasks/m1/backlog.md). Cada tarea necesita criterios verificables y enlaces al roadmap; la tarea inicial de métricas no permite sustituir la medición real por un límite arbitrario de caracteres.
+El backlog inicial está en [tasks/m1/backlog.md](../../tools/agents/tasks/m1/backlog.md). Cada tarea necesita criterios verificables y enlaces al roadmap; la tarea inicial de métricas no permite sustituir la medición real por un límite arbitrario de caracteres.
 
 ## Validación del pipeline
 
