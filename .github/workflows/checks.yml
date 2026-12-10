@@ -34,16 +34,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils
           python -m pip install -r requirements.txt
-      - name: Python unit tests and strict Rust protocol round trip
+      - name: Python unit tests
         run: |
           python -m unittest discover -s tests -v
           python -m unittest discover -s bench/tests -v
-          python tests/native_pdf_validation.py
+      - name: Native PDF validation
+        run: python tests/native_pdf_validation.py
+      - name: Fidelity validation
+        run: |
           python tests/fidelity/invoice.py --output runs/ci/invoice/report.json
           python tests/fidelity/table.py --output runs/ci/tables
           python tests/table_fidelity.py --output runs/ci/table-fidelity
           python tests/real_document_validation.py --output runs/ci/real-documents/report.json
-          python tests/resilience_validation.py --output runs/ci/resilience/report.json
+      - name: Resilience validation
+        run: python tests/resilience_validation.py --output runs/ci/resilience/report.json
+      - name: Strict Rust protocol round trip
+        run: |
           python -m bench corpus
           python -m bench verify --engine candidate \
             --candidate './target/release/pdf-worker --delegate python -m bench.reference_worker' \
