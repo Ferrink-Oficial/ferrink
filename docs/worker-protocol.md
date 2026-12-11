@@ -1,6 +1,6 @@
 # Protocolo do worker persistente
 
-O executor mantém um processo por worker. Cada solicitação recebe uma resposta, na mesma ordem. O protocolo atual se destina ao benchmark local com arquivos do corpus.
+O protocolo padrão de benchmark, que transmite apenas o comprimento, mantém um processo por worker. Cada solicitação recebe uma resposta, na mesma ordem. O protocolo atual se destina ao benchmark local com arquivos do corpus.
 
 1. Escreva em stdin uma linha JSON UTF-8 com o caminho absoluto do HTML, como `{"path":"/corpus/fatura.html"}`. A quebra de linha é obrigatória. O limite da linha é 16 KiB, incluindo o terminador.
 2. O motor resolve assets relativos ao arquivo e gera o PDF.
@@ -66,7 +66,7 @@ Inicie o worker nativo com `--native --job-protocol` (opcionalmente combinado a 
 {"protocol":"ferrink-job-v1","id":"job-2","status":"error","pdf_bytes":0,"diagnostics":[],"error":{"code":"unsupported_feature","stage":"styles","message":"..."}}
 ```
 
-Quando os diagnósticos excedem o limite do cabeçalho, a resposta omite todos eles e inclui `"diagnostics_truncated":true`; clientes devem tratá-los como incompletos. Quadros de entrada muito grandes são descartados sem manter a linha inteira em memória.
+Quando os diagnósticos excedem o limite do cabeçalho, a resposta omite todos eles e inclui `"diagnostics_truncated":true`; clientes devem tratá-los como incompletos. Quadros de entrada muito grandes são descartados até a próxima quebra de linha sem manter a linha inteira em memória; a resposta é enviada após o descarte. Um quadro final sem quebra de linha recebe um erro no EOF e encerra a sessão. JSON inválido e quadros grandes demais não têm ID recuperável. Falhas de I/O e encerramento do processo não são erros por trabalho; este protocolo não oferece cancelamento nem prazo imposto externamente.
 
 Mensagens de erro com mais de 4.096 bytes UTF-8 são reduzidas em uma fronteira de caractere e incluem `"message_truncated":true` em `error`.
 

@@ -86,6 +86,7 @@ jobs:
             runs/ci/tables/
             runs/ci/table-fidelity/
             runs/ci/real-documents/report.json
+            runs/ci/worker-memory.json
             runs/ci/resilience/report.json
             runs/ci/worker-memory.json
             runs/ci/iso32000/report.json

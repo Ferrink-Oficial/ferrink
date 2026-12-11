@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Añade una regresión de memoria sostenida en Linux para el worker persistente por trabajo, con carga acotada, RSS por trabajo, RSS máximo y comprobaciones que fallan sin evidencia.
+
 - Actualiza las dependencias del sitio de documentación para corregir los avisos de npm audit; la compilación del sitio ahora requiere Node.js 22.12.0 o posterior.
 
 - Añade la primera etapa de M7: un validador estructural ISO 32000 sin dependencias externas (`render_core::pdf_structure::validate_pdf_iso32000`, `ferrink::validate_pdf_iso32000`, `ferrink validate --iso32000`) que cubre tablas y flujos xref clásicos, flujos de objetos, cadenas `/Prev`, integridad de `/Length` y FlateDecode de flujos, referencias colgantes, `/Size`/`/Root` del tráiler, `/Count` del árbol de páginas, descriptores de fuentes y espacios de color, con pruebas micro en Rust y una puerta macro en Python (`tests/iso32000_validation.py`, con qpdf y dos lectores independientes cuando están disponibles) y una [guía de conformidad](iso32000-conformance.md). Esto sustituye parcialmente la nota de cribado limitado de xref clásico siguiente; no establece la conformidad completa con ISO 32000, PDF/A o PDF/UA.
