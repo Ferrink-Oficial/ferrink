@@ -1,6 +1,6 @@
 # Persistent worker protocol
 
-The benchmark keeps one process per worker. Each request receives one response, in order. This protocol currently targets local benchmarks using corpus files.
+The default length-only benchmark protocol keeps one process per worker. Each request receives one response, in order. This protocol currently targets local benchmarks using corpus files.
 
 1. Write a UTF-8 JSON line to stdin containing the absolute HTML path, e.g. `{"path":"/corpus/invoice.html"}`. A newline is required. The line limit is 16 KiB, including the terminator.
 2. The engine resolves assets relative to the file and generates the PDF.
@@ -66,7 +66,7 @@ Start the native worker with `--native --job-protocol` (optionally combined with
 {"protocol":"ferrink-job-v1","id":"job-2","status":"error","pdf_bytes":0,"diagnostics":[],"error":{"code":"unsupported_feature","stage":"styles","message":"..."}}
 ```
 
-When the diagnostics would exceed the header limit, the response omits all diagnostics and includes `"diagnostics_truncated":true`; clients must treat the diagnostics as incomplete. Oversized input frames are drained without retaining the entire line.
+When the diagnostics would exceed the header limit, the response omits all diagnostics and includes `"diagnostics_truncated":true`; clients must treat the diagnostics as incomplete. Oversized input frames are drained through the next newline without retaining the entire line; the response is sent after the drain. An unterminated final frame receives an error at EOF and ends the session. Invalid JSON and oversized frames have no recoverable ID. I/O failures and process termination are not per-job errors; this job protocol provides no cancellation or externally enforced deadlines.
 
 Error messages longer than 4,096 UTF-8 bytes are shortened at a character boundary and include `"message_truncated":true` inside `error`.
 

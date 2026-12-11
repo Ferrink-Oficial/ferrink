@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a Linux sustained-memory regression for the persistent job worker with bounded workload, per-job RSS, peak RSS, and fail-closed checks.
+
 - Update documentation site dependencies to address npm audit advisories; building the site now requires Node.js 22.12.0 or newer.
 
 - Implement M6 resilience and production controls: `render_core::security` (`UrlSecurityPolicy`, SSRF IP/obfuscated-host/redirect/DNS-rebinding checks, hardened `AuthorizedFileResolver`), `CancelToken` & `deadline_ms` cooperative cancellation, tenant-isolated `AssetCache`, SVG `<use>` expansion bounds, OS sandbox & supervisor (`pdf-worker --sandbox`), Protocol v2 (`--protocol v2`) with backpressure, cancellation and per-job error recovery, sanitized JSON logging & Prometheus/JSON metrics, atomic idempotent `JobStore` (`ferrink_worker::ops`), frozen pilot SLOs (`release/slo-policy.json`), CycloneDX SBOM, provenance manifest, and audited shadow/canary/rollback (`python -m bench.release`, `tests/resilience_validation.py`).

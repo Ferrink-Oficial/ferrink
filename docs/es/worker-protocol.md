@@ -1,6 +1,6 @@
 # Protocolo del worker persistente
 
-El ejecutor del benchmark mantiene un proceso por worker. Cada solicitud recibe una respuesta, en orden. El protocolo actual está destinado a benchmarks locales con archivos del corpus.
+El protocolo predeterminado del benchmark, que transmite solo la longitud, mantiene un proceso por worker. Cada solicitud recibe una respuesta, en orden. El protocolo actual está destinado a benchmarks locales con archivos del corpus.
 
 1. Escriba en stdin una línea JSON UTF-8 con la ruta absoluta del HTML, por ejemplo `{"path":"/corpus/invoice.html"}`. El salto de línea es obligatorio. El límite es de 16 KiB, incluido el terminador.
 2. El motor resuelve los recursos relativos al archivo y genera el PDF.
@@ -66,7 +66,7 @@ Inicie el worker nativo con `--native --job-protocol` (opcionalmente combinado c
 {"protocol":"ferrink-job-v1","id":"job-2","status":"error","pdf_bytes":0,"diagnostics":[],"error":{"code":"unsupported_feature","stage":"styles","message":"..."}}
 ```
 
-Cuando los diagnósticos superan el límite de la cabecera, la respuesta los omite todos e incluye `"diagnostics_truncated":true`; los clientes deben considerarlos incompletos. Los mensajes de entrada demasiado grandes se descartan sin mantener toda la línea en memoria.
+Cuando los diagnósticos superan el límite de la cabecera, la respuesta los omite todos e incluye `"diagnostics_truncated":true`; los clientes deben considerarlos incompletos. Las tramas de entrada demasiado grandes se descartan hasta el siguiente salto de línea sin mantener toda la línea en memoria; la respuesta se envía después del descarte. Una trama final sin salto de línea recibe un error en EOF y termina la sesión. El JSON inválido y las tramas demasiado grandes no tienen ID recuperable. Los fallos de E/S y la terminación del proceso no son errores por trabajo; este protocolo no ofrece cancelación ni plazos impuestos externamente.
 
 Los mensajes de error de más de 4.096 bytes UTF-8 se acortan en un límite de carácter e incluyen `"message_truncated":true` en `error`.
 
