@@ -55,6 +55,14 @@ const DOCS = [
     },
   },
   {
+    id: 'iso32000-conformance',
+    sources: {
+      en: 'docs/en/iso32000-conformance.md',
+      'pt-BR': 'docs/iso32000-conformance.md',
+      es: 'docs/es/iso32000-conformance.md',
+    },
+  },
+  {
     id: 'architecture',
     sources: {
       en: 'docs/en/architecture.md',

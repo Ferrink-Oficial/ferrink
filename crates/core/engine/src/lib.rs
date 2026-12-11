@@ -12,6 +12,7 @@ pub mod normalize;
 pub mod options;
 pub mod parse;
 pub mod pdf;
+pub mod pdf_structure;
 pub mod security;
 pub mod styles;
 pub mod svg;
@@ -43,6 +44,9 @@ pub use options::{
     ResourceResolver,
 };
 pub use parse::ParsedDom;
+pub use pdf_structure::{
+    Iso32000Report, StructureFinding, StructureSeverity, validate_pdf_iso32000,
+};
 pub use security::{HttpPolicy, UrlSecurityPolicy, ValidatedUrl};
 pub use styles::{
     BorderCollapse, BorderSide, BorderStyle, BoxSizing, BreakValue, Color, ComputedStyle,

@@ -25,6 +25,8 @@ jobs:
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo test --locked --workspace
           cargo build --locked --release -p ferrink-worker
+      - name: Sustained native worker memory regression
+        run: python3 tools/validation/worker_memory.py --output runs/ci/worker-memory.json
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
@@ -32,7 +34,7 @@ jobs:
       - name: Install benchmark dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils
+          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils qpdf
           python -m pip install -r requirements.txt
       - name: Python unit tests
         run: |
@@ -48,6 +50,10 @@ jobs:
           python tests/real_document_validation.py --output runs/ci/real-documents/report.json
       - name: Resilience validation
         run: python tests/resilience_validation.py --output runs/ci/resilience/report.json
+      - name: ISO 32000 structural validation
+        run: |
+          cargo build --locked --release -p ferrink-cli
+          python tests/iso32000_validation.py --output runs/ci/iso32000/report.json --require-qpdf
       - name: Strict Rust protocol round trip
         run: |
           python -m bench corpus
@@ -81,6 +87,8 @@ jobs:
             runs/ci/table-fidelity/
             runs/ci/real-documents/report.json
             runs/ci/resilience/report.json
+            runs/ci/worker-memory.json
+            runs/ci/iso32000/report.json
           if-no-files-found: ignore
 
   dependency-policy:

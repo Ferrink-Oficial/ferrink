@@ -30,6 +30,7 @@ cargo run --locked -p ferrink-cli -- render input.html -o output.pdf --strict \
   --diagnostics-json diag.json --layout-json layout.json --preview-svg-dir previews/
 cargo run --locked -p ferrink-cli -- inspect input.html -o layout.json --compatible
 cargo run --locked -p ferrink-cli -- validate output.pdf --json
+cargo run --locked -p ferrink-cli -- validate output.pdf --iso32000 --json
 cargo run --locked -p ferrink-cli -- coverage --json
 ```
 
@@ -37,7 +38,7 @@ Para renderizar e inspeccionar con la CLI, la entrada estándar respeta el lími
 
 Las vistas SVG son aproximadas: se omiten recortes, las imágenes que no son JPEG usan marcadores, los degradados son aproximados y el texto usa fuentes del visor. Los diagnósticos de vista indican las tres primeras limitaciones; el PDF no se ve afectado.
 
-`validate` comprueba solo el encuadre y los desplazamientos de referencias cruzadas clásicas. Un resultado positivo no demuestra validez estructural ni conformidad; los flujos xref se rechazan. Use lectores PDF independientes para validar.
+`validate` comprueba solo el encuadre y los desplazamientos de referencias cruzadas clásicas. Un resultado positivo no demuestra validez estructural ni conformidad; los flujos xref se rechazan. Use lectores PDF independientes para validar. Añada `--iso32000` para analizar estructuralmente la cadena de referencias cruzadas (tablas y flujos), los flujos de objetos, las longitudes de flujos, las referencias, el árbol de páginas y los descriptores de fuentes; véase la [guía de conformidad ISO 32000](iso32000-conformance.md).
 
 
 Dentro del workspace, `render-core` permanece como el crate interno de implementación (`Engine::render` libera representaciones intermedias entre etapas; `Engine::render_debug` conserva `PipelineArtifacts` para pruebas micro/macro). Los crates mantienen `publish = false` y API pre-1.0 hasta la etiqueta de publicación `v0.1`. `NativeRenderer` implementa `Renderer` para una ruta de archivo autorizada explícitamente y reutiliza un `FontCatalog` inmutable y una caché mutable limitada y direccionada por contenido entre trabajos comunes; los renderizados aislados o por inquilino usan una caché nueva.

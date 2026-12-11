@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use ferrink::diagnostics::{Diagnostic, DiagnosticKind, ErrorCode, PipelineStage, RenderError};
 use ferrink::options::{AuthorizedFileResolver, RenderInput, RenderOptions};
-use ferrink::{CompatibilityMode, Engine, coverage_matrix, validate_pdf};
+use ferrink::{CompatibilityMode, Engine, coverage_matrix, validate_pdf, validate_pdf_iso32000};
 use serde::Serialize;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -18,12 +18,16 @@ Ferrink — The open-source document engine, built in Rust.
 Usage:
   ferrink render <INPUT|-> -o <OUTPUT.pdf|-> [options]
   ferrink inspect <INPUT|-> [-o <LAYOUT.json|->] [options]
-  ferrink validate <INPUT.pdf|-> [--json]
+  ferrink validate <INPUT.pdf|-> [--json] [--iso32000]
   ferrink coverage [--json]
   ferrink --version | --help
 
 The validate command screens basic PDF framing and classic xref offsets only;
-a passing result does not establish PDF validity or conformance.
+a passing result does not establish PDF validity or conformance. With
+--iso32000 it additionally parses the cross-reference chain (tables and
+streams), object streams, stream lengths, references, the page tree, and
+font descriptors; a passing result still does not establish full ISO 32000
+conformance.
 
 Options for `render` and `inspect`:
   -o, --output <FILE|->         Output destination (`-` writes to stdout)
@@ -419,6 +423,7 @@ fn cmd_inspect(args: &[String]) -> ExitCode {
 fn cmd_validate(args: &[String]) -> ExitCode {
     let mut input_arg: Option<String> = None;
     let mut as_json = false;
+    let mut iso32000 = false;
 
     for arg in args {
         match arg.as_str() {
@@ -427,6 +432,7 @@ fn cmd_validate(args: &[String]) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             "--json" => as_json = true,
+            "--iso32000" => iso32000 = true,
             flag if flag.starts_with('-') && flag != "-" => {
                 eprintln!("ferrink validate: unknown option '{flag}'");
                 return ExitCode::from(2);
@@ -453,6 +459,53 @@ fn cmd_validate(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    if iso32000 {
+        let report = validate_pdf_iso32000(&bytes);
+        if as_json {
+            match serde_json::to_string_pretty(&report) {
+                Ok(s) => println!("{s}"),
+                Err(err) => {
+                    eprintln!("ferrink validate: JSON error: {err}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        } else if report.valid {
+            println!(
+                "PDF passed ISO 32000 structural checks: {} ({} bytes, {} objects, {} streams, {} pages, {} warnings)",
+                report.pdf_version.as_deref().unwrap_or("unknown"),
+                report.byte_len,
+                report.object_count,
+                report.stream_count,
+                report
+                    .page_count
+                    .map_or_else(|| "?".to_string(), |n| n.to_string()),
+                report.findings.len()
+            );
+            for finding in &report.findings {
+                eprintln!(
+                    "  - warning {} ({}): {}",
+                    finding.code, finding.clause, finding.message
+                );
+            }
+        } else {
+            eprintln!("PDF failed ISO 32000 structural checks:");
+            for finding in &report.findings {
+                let object = finding
+                    .object
+                    .map_or_else(|| "?".to_string(), |id| id.to_string());
+                eprintln!(
+                    "  - {:?} {} (object {}, {}): {}",
+                    finding.severity, finding.code, object, finding.clause, finding.message
+                );
+            }
+        }
+        return if report.valid {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
 
     let report = validate_pdf(&bytes);
     if as_json {
