@@ -19,14 +19,14 @@ The macro gate renders corpus fixtures with the native engine, validates them wi
 | Area | Finding codes | Notes |
 |---|---|---|
 | File header | `missing-header`, `invalid-version`, `missing-eof`, `missing-binary-comment` | Binary comment absence is a warning. |
-| Cross-reference tables | `xref-table-invalid`, `xref-offset`, `invalid-startxref`, `missing-startxref`, `xref-prev-cycle`, `trailer-size-mismatch` | Classic tables, including `/Prev` chains and hybrid `/XRefStm`. |
+| Cross-reference tables | `xref-table-invalid`, `xref-offset`, `invalid-startxref`, `missing-startxref`, `xref-prev-cycle`, `trailer-size-mismatch`, `too-many-objects` | Classic tables, including `/Prev` chains and hybrid `/XRefStm`. |
 | Cross-reference streams | `xref-stream-invalid` | `/W`, `/Index`, decoded entry length; FlateDecode with PNG/TIFF predictors, ASCIIHex/ASCII85/RunLength supported. |
 | Object streams | `object-stream-invalid` | `/N` and `/First` consistency, header pairs, compressed-object indexes. |
-| Indirect objects and references | `object-parse-error`, `dangling-reference` | Every indirect reference must resolve to a materialised object. |
-| Streams | `stream-length-invalid`, `stream-length-mismatch`, `stream-decode-failed`, `unknown-filter` | `/Length` is authoritative for the data boundary; the separator EOL before `endstream` is not data. FlateDecode integrity is verified within a decoded-size bound. Unknown filter names are warnings. |
-| Trailer and catalog | `root-missing`, `root-not-catalog`, `encrypted-unsupported` | Encrypted documents are reported, not decrypted. |
+| Indirect objects and references | `object-parse-error`, `dangling-reference` | References inside objects that do not resolve are warnings (ISO 32000 treats undefined objects as null); dangling trailer references such as `/Root` are errors. |
+| Streams | `stream-length-invalid`, `stream-length-mismatch`, `stream-decode-failed`, `unknown-filter`, `stream-eol-missing` | `/Length` is authoritative for the data boundary; the separator EOL before `endstream` is not data. FlateDecode integrity is verified within a decoded-size bound. Unknown filter names are warnings. |
+| Trailer and catalog | `root-missing`, `root-not-catalog`, `trailer-size-missing`, `trailer-size-invalid`, `encrypted-unsupported` | Encrypted documents are reported, not decrypted. |
 | Page tree | `pages-missing`, `page-tree-invalid`, `page-tree-cycle`, `pages-count-mismatch` | Every `/Pages` node's `/Count` is compared with its subtree leaf total. |
-| Fonts | `font-subtype-invalid`, `descendant-font-missing`, `font-descriptor-missing`, `font-descriptor-missing-field`, `font-file-missing`, `font-field-missing`, `tounicode-missing` | Missing embedded programs are errors for CIDFonts and warnings for simple fonts; missing `/ToUnicode` is a warning. |
+| Fonts | `font-subtype-invalid`, `descendant-font-missing`, `font-descriptor-missing`, `font-descriptor-missing-field`, `font-file-missing`, `font-field-missing`, `tounicode-missing` | Missing embedded programs are warnings for every subtype (non-embedded fonts are legal ISO 32000); missing `/ToUnicode` is also a warning. |
 | Color spaces | `colorspace-invalid` | Names and array families are checked against the ISO 32000 color-space families, including resource dictionaries. |
 
 ## Limitations
@@ -35,4 +35,4 @@ The macro gate renders corpus fixtures with the native engine, validates them wi
 - Content-stream operators, rendering intent, ICC profiles, and layout semantics are not interpreted.
 - Filters other than FlateDecode, ASCIIHexDecode, ASCII85Decode, and RunLengthDecode are not decoded (streams are still length-checked); the TIFF predictor is supported only at 8 bits per component.
 - `/DecodeParms` references inside xref stream dictionaries are not resolved (direct dictionaries are supported); stream `/Length` references are resolved through materialised objects.
-- Decoded streams are bounded (128 MiB per stream); exceeding the bound is reported as a decode failure, not silently accepted.
+- Decoded streams are bounded (128 MiB cumulative per stream, across the whole filter chain); exceeding the bound is reported as a decode failure, not silently accepted.

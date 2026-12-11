@@ -110,10 +110,14 @@ def qpdf_check(pdf_path: Path):
     proc = subprocess.run(
         [qpdf, "--check", str(pdf_path)], capture_output=True, text=True
     )
+    output = proc.stdout + proc.stderr
     return {
         "status": "executed",
         "exit_code": proc.returncode,
-        "output_first_lines": (proc.stdout + proc.stderr).splitlines()[:5],
+        # qpdf can report damage while still exiting 0; surface it as a
+        # gate failure instead of trusting the exit code alone.
+        "damaged_reported": "damaged" in output.lower(),
+        "output_first_lines": output.splitlines()[:5],
     }
 
 
@@ -204,8 +208,10 @@ def main() -> None:
             entry["readers"] = reader_checks(dest)
             if not entry["valid"]:
                 failures.append(f"{name}: structural validator rejected native output")
-            if entry["qpdf"]["status"] == "executed" and entry["qpdf"]["exit_code"] != 0:
-                failures.append(f"{name}: qpdf --check failed")
+            if entry["qpdf"]["status"] == "executed" and (
+                entry["qpdf"]["exit_code"] != 0 or entry["qpdf"].get("damaged_reported")
+            ):
+                failures.append(f"{name}: qpdf --check failed or reported damage")
             if (
                 entry["qpdf"]["status"] == "not_executed"
                 and args.require_qpdf
@@ -249,7 +255,10 @@ def main() -> None:
         match = re.search(rb"/Length (\d+)", bytes(mutated))
         assert match, "no stream /Length found to corrupt"
         wrong = int(match.group(1)) + 25
-        mutated[match.start(1) : match.end(1)] = str(wrong).encode()
+        # Preserve the token width so following xref offsets do not shift
+        # (unless the corrupted value itself needs more digits).
+        width = len(match.group(1))
+        mutated[match.start(1) : match.end(1)] = f"{wrong:0{width}d}".encode()
         negative("stream-length", bytes(mutated), "stream-length-mismatch")
 
         mutated = invoice_bytes.replace(b"/Root 1 0 R", b"/Root 99 0 R", 1)
@@ -269,8 +278,10 @@ def main() -> None:
         if not report["xref_stream"]["valid"]:
             failures.append("xref-stream fixture was rejected by the validator")
         qpdf_entry = report["xref_stream"]["qpdf"]
-        if qpdf_entry["status"] == "executed" and qpdf_entry["exit_code"] != 0:
-            failures.append("xref-stream fixture: qpdf --check failed")
+        if qpdf_entry["status"] == "executed" and (
+            qpdf_entry["exit_code"] != 0 or qpdf_entry.get("damaged_reported")
+        ):
+            failures.append("xref-stream fixture: qpdf --check failed or reported damage")
         if qpdf_entry["status"] == "not_executed" and args.require_qpdf:
             failures.append("xref-stream fixture: qpdf not executed but required")
 

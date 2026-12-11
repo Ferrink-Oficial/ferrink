@@ -253,16 +253,23 @@ fn decode_parms(doc: &Document<'_>, parms: &Option<PdfObject>) -> DecodeParms {
 }
 
 fn apply_filter(data: &[u8], filter: &str, parms: DecodeParms) -> Result<Vec<u8>, String> {
-    match filter {
+    let out = match filter {
         "FlateDecode" | "Fl" => {
             let inflated = inflate_limited(data)?;
             apply_predictor(&inflated, parms, None)
         }
         "ASCIIHexDecode" | "AHx" => ascii_hex_decode(data),
         "ASCII85Decode" | "A85" => ascii85_decode(data),
-        "RunLengthDecode" | "RL" => Ok(run_length_decode(data)),
+        "RunLengthDecode" | "RL" => run_length_decode(data),
         _ => Err(format!("unsupported filter {filter}")),
+    }?;
+    // The bound applies to the cumulative output of the whole filter
+    // chain, not only to inflation: a later RunLength stage must not be
+    // able to amplify a bounded inflated stream without limit.
+    if out.len() > MAX_DECODED_STREAM_BYTES {
+        return Err("decoded stream exceeds size limit".to_string());
     }
+    Ok(out)
 }
 
 fn inflate_limited(data: &[u8]) -> Result<Vec<u8>, String> {
@@ -292,11 +299,26 @@ fn apply_predictor(
     if parms.predictor == 1 {
         return Ok(data.to_vec());
     }
+    if data.is_empty() {
+        return Ok(Vec::new());
+    }
     let colors = usize::try_from(parms.colors.max(1)).unwrap_or(1);
     let bpc = usize::try_from(parms.bits_per_component.max(1)).unwrap_or(8);
     let columns = usize::try_from(parms.columns.max(1)).unwrap_or(1);
-    let row_bytes = row_len_override.unwrap_or_else(|| (colors * columns * bpc).div_ceil(8).max(1));
-    let bpp = ((colors * bpc).div_ceil(8)).max(1);
+    // Hostile /DecodeParms values (e.g. Columns near i64::MAX) must not
+    // overflow the row-size computation or trigger a huge allocation.
+    let row_bits = colors
+        .checked_mul(columns)
+        .and_then(|v| v.checked_mul(bpc))
+        .ok_or("predictor row size overflow")?;
+    let bpp_bits = colors
+        .checked_mul(bpc)
+        .ok_or("predictor row size overflow")?;
+    let row_bytes = row_len_override.unwrap_or_else(|| row_bits.div_ceil(8).max(1));
+    let bpp = bpp_bits.div_ceil(8).max(1);
+    if row_bytes == 0 || row_bytes > MAX_DECODED_STREAM_BYTES || row_bytes > data.len() {
+        return Err("predictor row size exceeds decoded stream bound".to_string());
+    }
     if parms.predictor == 2 {
         if bpc != 8 {
             return Err("TIFF predictor with BitsPerComponent != 8 is not supported".to_string());
@@ -438,7 +460,7 @@ fn ascii85_decode(data: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-fn run_length_decode(data: &[u8]) -> Vec<u8> {
+fn run_length_decode(data: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let mut i = 0usize;
     while i < data.len() {
@@ -457,11 +479,16 @@ fn run_length_decode(data: &[u8]) -> Vec<u8> {
             if i < data.len() {
                 let byte = data[i];
                 i += 1;
+                // Repetition is an amplification vector: enforce the same
+                // decoded-size bound as inflation, during decoding.
+                if out.len() + count > MAX_DECODED_STREAM_BYTES {
+                    return Err("decoded stream exceeds size limit".to_string());
+                }
                 out.extend(std::iter::repeat_n(byte, count));
             }
         }
     }
-    out
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -482,11 +509,20 @@ fn is_whitespace(byte: u8) -> bool {
 struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    /// Furthest byte position (relative to `bytes`) already scanned while
+    /// searching for `endstream` fallback boundaries. Materialisation in
+    /// file-offset order shares this floor across objects so hostile files
+    /// with many unterminated streams stay linear instead of quadratic.
+    furthest_scanned: usize,
 }
 
 impl<'a> Parser<'a> {
     fn new(bytes: &'a [u8], pos: usize) -> Self {
-        Self { bytes, pos }
+        Self {
+            bytes,
+            pos,
+            furthest_scanned: 0,
+        }
     }
 
     fn skip_ws_and_comments(&mut self) {
@@ -769,16 +805,51 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
             }
             let data_start = self.pos;
-            let Some(end_rel) = find_subslice(&self.bytes[data_start..], b"endstream") else {
-                return Err("unterminated stream (missing endstream)".to_string());
-            };
-            // Keep the range up to `endstream` untrimmed: the declared
-            // /Length is authoritative for the data boundary because the
-            // data itself may end with CR or LF bytes that a blind
-            // EOL trim before `endstream` would incorrectly consume.
-            let data_end = data_start + end_rel;
-            stream_range = Some((data_start, data_end));
-            self.pos = data_start + end_rel + b"endstream".len();
+            // /Length is authoritative for the data boundary: stream data
+            // may itself contain the bytes "endstream" and may end with CR
+            // or LF, so a blind search/trim around `endstream` mis-slices
+            // conforming streams. Use a direct integer /Length when one is
+            // present; fall back to searching for `endstream` only when
+            // /Length is absent, indirect, or out of bounds (resolution of
+            // indirect lengths happens later, once objects are materialised).
+            let direct_len = dict_int(&value, "Length")
+                .and_then(|declared| usize::try_from(declared).ok())
+                .and_then(|len| data_start.checked_add(len))
+                .filter(|data_end| *data_end <= self.bytes.len());
+            if let Some(data_end) = direct_len {
+                self.furthest_scanned = self.furthest_scanned.max(data_end);
+                stream_range = Some((data_start, data_end));
+                let mut after = data_end;
+                if self.bytes[after..].starts_with(b"\r\n") {
+                    after += 2;
+                } else if matches!(self.bytes.get(after), Some(b'\n' | b'\r')) {
+                    after += 1;
+                }
+                self.pos = if self.bytes[after..].starts_with(b"endstream") {
+                    after + b"endstream".len()
+                } else {
+                    data_end
+                };
+            } else {
+                // Fallback search honours the monotonic scan floor: bytes
+                // already scanned past are never rescanned.
+                let search_from = data_start.max(self.furthest_scanned);
+                match find_subslice(&self.bytes[search_from..], b"endstream") {
+                    Some(end_rel) => {
+                        let endstream_start = search_from + end_rel;
+                        self.furthest_scanned = endstream_start;
+                        // Keep the fallback range up to `endstream`
+                        // untrimmed; the check phase re-slices by the
+                        // resolved /Length.
+                        stream_range = Some((data_start, endstream_start));
+                        self.pos = endstream_start + b"endstream".len();
+                    }
+                    None => {
+                        self.furthest_scanned = self.bytes.len();
+                        return Err("unterminated stream (missing endstream)".to_string());
+                    }
+                }
+            }
         }
         Ok(IndirectObject {
             id,
@@ -927,12 +998,38 @@ impl<'a> XrefWalk<'a> {
                 );
                 return (table, PdfObject::Dict(Vec::new()), None);
             };
+            // A hostile subsection header must not make the parser iterate
+            // billions of times over a tiny file: cap the declared count
+            // before looping, and stop at the first token-less iteration.
+            if count > MAX_OBJECTS as u32 {
+                self.error(
+                    "too-many-objects",
+                    "cross-reference tables",
+                    format!("xref subsection starting at {start} declares {count} entries, exceeding the object limit"),
+                );
+                return (table, PdfObject::Dict(Vec::new()), None);
+            }
             table.covered_max = table.covered_max.max(start.saturating_add(count));
             for idx in 0..count {
                 let off_token = parser.read_token();
+                if off_token.is_empty() {
+                    self.error(
+                        "xref-table-invalid",
+                        "cross-reference tables",
+                        "truncated xref subsection entries".to_string(),
+                    );
+                    return (table, PdfObject::Dict(Vec::new()), None);
+                }
                 let gen_token = parser.read_token();
                 let flag_token = parser.read_token();
-                let id = start + idx;
+                let Some(id) = start.checked_add(idx) else {
+                    self.error(
+                        "xref-table-invalid",
+                        "cross-reference tables",
+                        format!("xref subsection object number overflow at {start} + {idx}"),
+                    );
+                    return (table, PdfObject::Dict(Vec::new()), None);
+                };
                 match (off_token.parse::<usize>(), gen_token.parse::<u16>()) {
                     (Ok(obj_offset), Ok(generation)) if flag_token == "n" => {
                         table.entries.insert(
@@ -958,7 +1055,7 @@ impl<'a> XrefWalk<'a> {
                         "cross-reference tables",
                         "xref table exceeds object limit".to_string(),
                     );
-                    break;
+                    return (table, PdfObject::Dict(Vec::new()), None);
                 }
             }
         }
@@ -1034,13 +1131,37 @@ impl<'a> XrefWalk<'a> {
             );
             return None;
         }
+        let size_u64 = u64::try_from(size).unwrap_or(0);
         let index_pairs: Vec<(u32, u32)> = match dict_int_array(&object.value, "Index") {
-            Some(values) if values.len() % 2 == 0 && !values.is_empty() => values
-                .chunks(2)
-                .filter_map(|pair| {
-                    Some((u32::try_from(pair[0]).ok()?, u32::try_from(pair[1]).ok()?))
-                })
-                .collect(),
+            Some(values) if values.len() % 2 == 0 && !values.is_empty() => {
+                let mut pairs = Vec::new();
+                for pair in values.chunks(2) {
+                    let (Ok(start), Ok(count)) = (u32::try_from(pair[0]), u32::try_from(pair[1]))
+                    else {
+                        self.error(
+                            "xref-stream-invalid",
+                            "cross-reference streams",
+                            format!(
+                                "xref stream /Index pair [{}, {}] is negative or out of range",
+                                pair[0], pair[1]
+                            ),
+                        );
+                        return None;
+                    };
+                    if u64::from(start) + u64::from(count) > size_u64 {
+                        self.error(
+                            "xref-stream-invalid",
+                            "cross-reference streams",
+                            format!(
+                                "xref stream /Index range {start}+{count} exceeds /Size {size}"
+                            ),
+                        );
+                        return None;
+                    }
+                    pairs.push((start, count));
+                }
+                pairs
+            }
             Some(_) => {
                 self.error(
                     "xref-stream-invalid",
@@ -1061,7 +1182,17 @@ impl<'a> XrefWalk<'a> {
                 }
             },
         };
-        let total_entries: usize = index_pairs.iter().map(|(_, count)| *count as usize).sum();
+        let total_entries: usize = index_pairs.iter().fold(0usize, |acc, (_, count)| {
+            acc.saturating_add(*count as usize)
+        });
+        if total_entries > MAX_OBJECTS {
+            self.error(
+                "too-many-objects",
+                "cross-reference streams",
+                format!("xref stream declares {total_entries} entries, exceeding the object limit"),
+            );
+            return None;
+        }
         let raw = match object.stream_range {
             Some(range) => stream_data_slice(
                 self.bytes,
@@ -1122,7 +1253,14 @@ impl<'a> XrefWalk<'a> {
         for (start, count) in index_pairs {
             table.covered_max = table.covered_max.max(start.saturating_add(count));
             for idx in 0..count {
-                let id = start + idx;
+                let Some(id) = start.checked_add(idx) else {
+                    self.error(
+                        "xref-stream-invalid",
+                        "cross-reference streams",
+                        format!("xref stream object number overflow at {start} + {idx}"),
+                    );
+                    return None;
+                };
                 let field = |width_idx: usize, default: usize| -> usize {
                     let width = widths[width_idx];
                     if width == 0 {
@@ -1153,7 +1291,7 @@ impl<'a> XrefWalk<'a> {
                         table.entries.insert(
                             id,
                             XrefEntry::Compressed {
-                                object_stream: second as u32,
+                                object_stream: u32::try_from(second).unwrap_or(u32::MAX),
                                 index: third,
                             },
                         );
@@ -1182,7 +1320,7 @@ fn decode_xref_data(
             }
             "ASCIIHexDecode" | "AHx" => ascii_hex_decode(&data)?,
             "ASCII85Decode" | "A85" => ascii85_decode(&data)?,
-            "RunLengthDecode" | "RL" => run_length_decode(&data),
+            "RunLengthDecode" | "RL" => run_length_decode(&data)?,
             other => return Err(format!("unsupported xref stream filter {other}")),
         };
     }
@@ -1302,64 +1440,69 @@ fn materialise_objects(
             });
         }
     };
+    let mut normal_entries: Vec<(u32, usize, u16)> = Vec::new();
     for (id, entry) in &table.entries {
         match entry {
             XrefEntry::Normal { offset, generation } => {
-                let Some(slice) = bytes.get(*offset..) else {
-                    push_error(
-                        "xref-offset",
-                        "cross-reference tables",
-                        Some(*id),
-                        format!("xref offset {offset} for object {id} is out of bounds"),
-                    );
-                    continue;
-                };
-                let mut parser = Parser::new(slice, 0);
-                match parser.parse_indirect_header() {
-                    Ok((found_id, found_gen)) => {
-                        if found_id != *id || found_gen != *generation {
-                            push_error(
-                                "xref-offset",
-                                "cross-reference tables",
-                                Some(*id),
-                                format!(
-                                    "xref offset {offset} points to '{found_id} {found_gen} obj', expected '{id} {generation} obj'"
-                                ),
-                            );
-                            continue;
-                        }
-                        match parser.parse_indirect_body(found_id, found_gen) {
-                            Ok(object) => {
-                                // Rebase stream range onto absolute offsets.
-                                let object = match object.stream_range {
-                                    Some((start, end)) => IndirectObject {
-                                        stream_range: Some((offset + start, offset + end)),
-                                        ..object
-                                    },
-                                    None => object,
-                                };
-                                objects.insert((found_id, found_gen), object);
-                            }
-                            Err(err) => push_error(
-                                "object-parse-error",
-                                "indirect objects",
-                                Some(*id),
-                                format!("object {id} does not parse: {err}"),
-                            ),
-                        }
-                    }
-                    Err(err) => push_error(
-                        "xref-offset",
-                        "cross-reference tables",
-                        Some(*id),
-                        format!("xref offset {offset} for object {id}: {err}"),
-                    ),
-                }
+                normal_entries.push((*id, *offset, *generation))
             }
             entry @ XrefEntry::Compressed { .. } => {
                 compressed.push((*id, *entry));
             }
         }
+    }
+    normal_entries.sort_by_key(|(_, offset, _)| *offset);
+    let mut scan_floor = 0usize;
+    for (id, offset, generation) in normal_entries {
+        let Some(slice) = bytes.get(offset..) else {
+            push_error(
+                "xref-offset",
+                "cross-reference tables",
+                Some(id),
+                format!("xref offset {offset} for object {id} is out of bounds"),
+            );
+            continue;
+        };
+        let mut parser = Parser::new(slice, 0);
+        parser.furthest_scanned = scan_floor.saturating_sub(offset);
+        match parser.parse_indirect_header() {
+            Ok((found_id, found_gen)) if found_id == id && found_gen == generation => {
+                match parser.parse_indirect_body(found_id, found_gen) {
+                    Ok(object) => {
+                        // Rebase stream range onto absolute offsets.
+                        let object = match object.stream_range {
+                            Some((start, end)) => IndirectObject {
+                                stream_range: Some((offset + start, offset + end)),
+                                ..object
+                            },
+                            None => object,
+                        };
+                        objects.insert((found_id, found_gen), object);
+                    }
+                    Err(err) => push_error(
+                        "object-parse-error",
+                        "indirect objects",
+                        Some(id),
+                        format!("object {id} does not parse: {err}"),
+                    ),
+                }
+            }
+            Ok((found_id, found_gen)) => push_error(
+                "xref-offset",
+                "cross-reference tables",
+                Some(id),
+                format!(
+                    "xref offset {offset} points to '{found_id} {found_gen} obj', expected '{id} {generation} obj'"
+                ),
+            ),
+            Err(err) => push_error(
+                "xref-offset",
+                "cross-reference tables",
+                Some(id),
+                format!("xref offset {offset} for object {id}: {err}"),
+            ),
+        }
+        scan_floor = scan_floor.max(offset + parser.furthest_scanned);
         if objects.len() + compressed.len() > MAX_OBJECTS {
             push_error(
                 "too-many-objects",
@@ -1481,7 +1624,7 @@ fn decode_object_stream(
             "FlateDecode" | "Fl" => inflate_limited(&data)?,
             "ASCIIHexDecode" | "AHx" => ascii_hex_decode(&data)?,
             "ASCII85Decode" | "A85" => ascii85_decode(&data)?,
-            "RunLengthDecode" | "RL" => run_length_decode(&data),
+            "RunLengthDecode" | "RL" => run_length_decode(&data)?,
             other => return Err(format!("unsupported object stream filter {other}")),
         };
     }
@@ -1514,7 +1657,15 @@ fn decode_object_stream(
                 "object stream {object_stream_id} header contains a non-numeric pair"
             ));
         };
-        let mut parser = Parser::new(&data, first + member_offset);
+        let Some(member_start) = first
+            .checked_add(member_offset)
+            .filter(|start| *start <= data.len())
+        else {
+            return Err(format!(
+                "object stream {object_stream_id} member {member_id} offset {member_offset} is out of bounds"
+            ));
+        };
+        let mut parser = Parser::new(&data, member_start);
         let value = parser
             .parse_value(0)
             .map_err(|err| format!("object {member_id} in object stream: {err}"))?;
@@ -1602,18 +1753,32 @@ fn run_checks(doc: &mut Document<'_>, covered_max: u32) -> Option<usize> {
                 "trailer /Root is missing or is not an indirect reference".to_string(),
             ),
         }
-        if let Some(size) = doc.get_int(&trailer, "Size")
-            && (size < 0 || size as u64 != u64::from(covered_max))
-        {
-            doc.error(
-                "trailer-size-mismatch",
+        match doc.get_int(&trailer, "Size") {
+            Some(size) => {
+                if size < 0 || size as u64 != u64::from(covered_max) {
+                    doc.error(
+                        "trailer-size-mismatch",
+                        "trailer dictionary",
+                        None,
+                        format!(
+                            "trailer /Size is {size} but xref coverage ends at object {}",
+                            covered_max.saturating_sub(1)
+                        ),
+                    );
+                }
+            }
+            None if doc.dict_get(&trailer, "Size").is_some() => doc.error(
+                "trailer-size-invalid",
                 "trailer dictionary",
                 None,
-                format!(
-                    "trailer /Size is {size} but xref coverage ends at object {}",
-                    covered_max.saturating_sub(1)
-                ),
-            );
+                "trailer /Size does not resolve to an integer".to_string(),
+            ),
+            None => doc.error(
+                "trailer-size-missing",
+                "trailer dictionary",
+                None,
+                "trailer /Size is missing".to_string(),
+            ),
         }
     }
     if let Some(root_key) = root_ref
@@ -1680,12 +1845,17 @@ fn collect_reference_errors(
             if !doc.objects.contains_key(&(*id, *generation))
                 && reported.insert((owner, *id, *generation))
             {
-                doc.error(
-                    "dangling-reference",
-                    "indirect references",
-                    owner,
-                    format!("reference to missing object {id} {generation} R"),
-                );
+                // ISO 32000 treats a reference to an undefined object as
+                // null, so a dangling reference inside an ordinary object
+                // is a warning. Trailer references (/Root, /Info) are
+                // structural requirements of the file itself and stay
+                // errors.
+                let message = format!("reference to missing object {id} {generation} R");
+                if owner.is_none() {
+                    doc.error("dangling-reference", "indirect references", owner, message);
+                } else {
+                    doc.warning("dangling-reference", "indirect references", owner, message);
+                }
             }
         }
         PdfObject::Array(items) => {
@@ -1706,31 +1876,61 @@ fn collect_reference_errors(
 }
 
 fn check_stream_object(doc: &mut Document<'_>, object: &IndirectObject) {
-    let Some((start, end)) = object.stream_range else {
+    let Some((start, _range_end)) = object.stream_range else {
         return;
     };
-    let raw_len = (end - start) as i64;
     match doc.dict_get(&object.value, "Length") {
         Some(length_obj) => match doc.resolve(length_obj).clone() {
             PdfObject::Int(declared) => {
-                // /Length counts stream data only. Between the declared
-                // end of the data and `endstream` there may be one EOL
-                // separator (CRLF or LF); anything else means the declared
+                // /Length is authoritative: the data ends exactly that many
+                // bytes after the stream start, even when the data contains
+                // "endstream" bytes or ends with CR/LF. After the declared
+                // data there must come an optional single EOL separator
+                // followed by `endstream`; anything else means the declared
                 // length does not describe the bytes present.
-                let trailing_is_eol = declared >= 0
-                    && declared <= raw_len
-                    && doc.bytes[(start + declared as usize)..end]
-                        .iter()
-                        .all(|byte| matches!(byte, b'\r' | b'\n'));
-                if !trailing_is_eol {
-                    doc.error(
+                let data_end = usize::try_from(declared)
+                    .ok()
+                    .and_then(|len| start.checked_add(len));
+                match data_end {
+                    Some(data_end) if data_end <= doc.bytes.len() => {
+                        let suffix = &doc.bytes[data_end..];
+                        let after_eol = if suffix.starts_with(b"\r\n") {
+                            &suffix[2..]
+                        } else if suffix.starts_with(b"\n") || suffix.starts_with(b"\r") {
+                            &suffix[1..]
+                        } else {
+                            suffix
+                        };
+                        if after_eol.starts_with(b"endstream") {
+                            if after_eol.len() == suffix.len() {
+                                doc.warning(
+                                    "stream-eol-missing",
+                                    "streams",
+                                    Some(object.id),
+                                    "stream data is not followed by an EOL before endstream"
+                                        .to_string(),
+                                );
+                            }
+                        } else {
+                            doc.error(
+                                "stream-length-mismatch",
+                                "streams",
+                                Some(object.id),
+                                format!(
+                                    "stream /Length is {declared} but the bytes after the declared data do not end with endstream"
+                                ),
+                            );
+                        }
+                    }
+                    _ => doc.error(
                         "stream-length-mismatch",
                         "streams",
                         Some(object.id),
                         format!(
-                            "stream /Length is {declared} but {raw_len} bytes precede endstream"
+                            "stream /Length is {declared} but only {} bytes remain in the file",
+                            doc.bytes.len() - start
                         ),
-                    );
+                    ),
                 }
             }
             _ => doc.error(
@@ -1987,12 +2187,15 @@ fn check_font_descriptor(
         .iter()
         .any(|key| doc.dict_get(&descriptor, key).is_some());
     if !has_font_file {
-        let message = format!("{subtype} font descriptor references no embedded font program");
-        if subtype.starts_with("CIDFont") {
-            doc.error("font-file-missing", "fonts", owner, message);
-        } else {
-            doc.warning("font-file-missing", "fonts", owner, message);
-        }
+        // Non-embedded fonts are legal ISO 32000; embedded programs are a
+        // project expectation for interchange, so this is a warning for
+        // every subtype rather than an error.
+        doc.warning(
+            "font-file-missing",
+            "fonts",
+            owner,
+            format!("{subtype} font descriptor references no embedded font program"),
+        );
     }
 }
 

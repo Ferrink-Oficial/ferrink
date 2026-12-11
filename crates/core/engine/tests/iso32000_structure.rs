@@ -159,7 +159,9 @@ fn stream_length_mismatch_is_detected_and_correct_length_passes() {
 }
 
 #[test]
-fn dangling_reference_is_detected() {
+fn dangling_reference_severity_depends_on_position() {
+    // ISO 32000 treats a reference to an undefined object inside an
+    // ordinary object as null: warning, not an error.
     let objects = vec![
         (1, "<< /Type /Catalog /Pages 2 0 R >>"),
         (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
@@ -169,11 +171,33 @@ fn dangling_reference_is_detected() {
         ),
     ];
     let report = validate_pdf_iso32000(&assemble(&objects, 1, None));
+    assert!(report.valid, "findings: {:?}", report.findings);
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| f.code == "dangling-reference" && f.severity == StructureSeverity::Warning),
+        "{:?}",
+        report.findings
+    );
+
+    // A dangling trailer /Root is structural: error.
+    let mut pdf = assemble(&minimal_objects(), 1, None);
+    let pos = pdf
+        .windows(b"/Root 1 0 R".len())
+        .position(|w| w == b"/Root 1 0 R")
+        .expect("trailer /Root present");
+    pdf[pos + 6] = b'9';
+    pdf.insert(pos + 7, b'9');
+    let report = validate_pdf_iso32000(&pdf);
     assert!(!report.valid);
     assert!(
-        has_code(&report, "dangling-reference"),
+        report
+            .findings
+            .iter()
+            .any(|f| f.code == "dangling-reference" && f.severity == StructureSeverity::Error),
         "{:?}",
-        codes(&report)
+        report.findings
     );
 }
 
@@ -368,4 +392,223 @@ fn rendered_document_passes_structural_validation() {
         .collect();
     assert!(errors.is_empty(), "structural errors: {errors:?}");
     assert_eq!(report.page_count, Some(1));
+}
+
+// ---------------------------------------------------------------------------
+// Adversarial regressions (independent review findings C1-C11)
+// ---------------------------------------------------------------------------
+
+fn zlib_stored(data: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x78, 0x01];
+    if data.is_empty() {
+        out.extend_from_slice(&[0x01, 0, 0, 0xFF, 0xFF]);
+    }
+    let chunks: Vec<&[u8]> = data.chunks(u16::MAX as usize).collect();
+    let last_idx = chunks.len().saturating_sub(1);
+    for (idx, chunk) in chunks.iter().enumerate() {
+        out.push(if idx == last_idx { 0x01 } else { 0x00 });
+        out.extend((chunk.len() as u16).to_le_bytes());
+        out.extend((!(chunk.len() as u16)).to_le_bytes());
+        out.extend_from_slice(chunk);
+    }
+    let (mut a, mut b) = (1u32, 0u32);
+    for byte in data {
+        a = (a + u32::from(*byte)) % 65521;
+        b = (b + a) % 65521;
+    }
+    out.extend(((b << 16) | a).to_be_bytes());
+    out
+}
+
+fn hex_encode(data: &[u8]) -> String {
+    data.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn with_extra_stream(body: String) -> Vec<u8> {
+    let mut objects: Vec<(u32, &str)> = vec![
+        (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+        (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"),
+    ];
+    objects.push((4, &body));
+    assemble(&objects, 1, None)
+}
+
+// C1: /Columns near i64::MAX must be a finding, not an overflow/abort.
+#[test]
+fn predictor_columns_overflow_is_rejected_without_panic() {
+    let compressed = hex_encode(&zlib_stored(b"hello predictor"));
+    let body = format!(
+        "<< /Length {} /Filter [/ASCIIHexDecode /FlateDecode]          /DecodeParms [null << /Predictor 12 /Columns 9223372036854775807 >>] >>\nstream\n{}\nendstream",
+        compressed.len(),
+        compressed
+    );
+    let report = validate_pdf_iso32000(&with_extra_stream(body));
+    assert!(!report.valid, "findings: {:?}", report.findings);
+    assert!(
+        has_code(&report, "stream-decode-failed"),
+        "{:?}",
+        codes(&report)
+    );
+}
+
+// C11: RunLength repetition must respect the cumulative decoded-size bound.
+#[test]
+fn runlength_amplification_is_bounded() {
+    // Each [129, 'A'] pair repeats 'A' 128 times: ~141 MiB of output
+    // from a 2.2 MiB inflated stream (the reviewer's rl-bypass shape).
+    let mut rl_bytes = Vec::with_capacity(2_200_000);
+    for _ in 0..1_100_000 {
+        rl_bytes.extend_from_slice(&[129, b'A']);
+    }
+    let hex = hex_encode(&zlib_stored(&rl_bytes));
+    let body = format!(
+        "<< /Length {} /Filter [/ASCIIHexDecode /FlateDecode /RunLengthDecode] >>\nstream\n{}\nendstream",
+        hex.len(),
+        hex
+    );
+    let report = validate_pdf_iso32000(&with_extra_stream(body));
+    assert!(!report.valid, "findings: {:?}", report.findings);
+    assert!(
+        has_code(&report, "stream-decode-failed"),
+        "{:?}",
+        codes(&report)
+    );
+}
+
+// C2/C3: huge classic xref counts and overflowing subsection starts must
+// be rejected promptly, in both profiles.
+#[test]
+fn classic_xref_huge_count_and_overflow_start_are_rejected() {
+    fn pdf_with_xref_header(header_line: &str) -> Vec<u8> {
+        let mut pdf = HEADER.to_vec();
+        for (id, body) in minimal_objects() {
+            pdf.extend_from_slice(format!("{id} 0 obj\n{body}\nendobj\n").as_bytes());
+        }
+        let xref_offset = pdf.len();
+        pdf.extend_from_slice(
+            format!(
+                "xref\n{header_line}\ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n"
+            )
+            .as_bytes(),
+        );
+        pdf
+    }
+
+    let report = validate_pdf_iso32000(&pdf_with_xref_header("0 4294967295"));
+    assert!(!report.valid);
+    assert!(
+        has_code(&report, "too-many-objects"),
+        "{:?}",
+        codes(&report)
+    );
+
+    let report = validate_pdf_iso32000(&pdf_with_xref_header("4294967295 2"));
+    assert!(!report.valid, "findings: {:?}", report.findings);
+}
+
+// C4: an overflowing object-stream member offset is an error, never a pass.
+#[test]
+fn objstm_member_offset_overflow_is_rejected() {
+    let member = "<< /Type /Catalog /Pages 1 0 R >>";
+    let header = "4 18446744073709551615 ";
+    let objstm_data = format!("{header}{member}");
+    let objstm_body = format!(
+        "<< /Type /ObjStm /N 1 /First {} /Length {} >>\nstream\n{objstm_data}\nendstream",
+        header.len(),
+        objstm_data.len()
+    );
+    let objects: Vec<(u32, &str)> = vec![
+        (1, "<< /Type /Pages /Kids [2 0 R] /Count 1 >>"),
+        (2, "<< /Type /Page /Parent 1 0 R /MediaBox [0 0 612 792] >>"),
+        (3, &objstm_body),
+    ];
+    let pdf = assemble_with_xref_stream(&objects, &[(4, 3, 0)], 4);
+    let report = validate_pdf_iso32000(&pdf);
+    assert!(!report.valid, "findings: {:?}", report.findings);
+    assert!(
+        has_code(&report, "object-stream-invalid"),
+        "{:?}",
+        codes(&report)
+    );
+}
+
+// C5/C10: "endstream" bytes inside data are data when /Length says so;
+// a /Length that swallows the separator EOL is at least a warning.
+#[test]
+fn endstream_bytes_inside_stream_data_pass() {
+    let data = "BT (endstream) Tj ET";
+    let body = format!("<< /Length {} >>\nstream\n{data}\nendstream", data.len());
+    let report = validate_pdf_iso32000(&with_extra_stream(body));
+    assert!(report.valid, "findings: {:?}", report.findings);
+
+    let body = format!(
+        "<< /Length {} >>\nstream\n{data}\nendstream",
+        data.len() + 1
+    );
+    let report = validate_pdf_iso32000(&with_extra_stream(body));
+    assert!(
+        has_code(&report, "stream-eol-missing"),
+        "{:?}",
+        codes(&report)
+    );
+}
+
+// C6: trailer /Size is required.
+#[test]
+fn trailer_size_missing_is_detected() {
+    let mut pdf = assemble(&minimal_objects(), 1, None);
+    let pos = pdf
+        .windows(b"/Size ".len())
+        .position(|w| w == b"/Size ")
+        .expect("/Size present in fixture");
+    pdf[pos + 4] = b'X';
+    let report = validate_pdf_iso32000(&pdf);
+    assert!(!report.valid);
+    assert!(
+        has_code(&report, "trailer-size-missing"),
+        "{:?}",
+        codes(&report)
+    );
+}
+
+// C7: negative xref-stream /Index pairs are rejected, never dropped.
+#[test]
+fn xref_stream_negative_index_is_rejected() {
+    let pdf = assemble_with_xref_stream(&minimal_objects(), &[], 1);
+    let text = String::from_utf8_lossy(&pdf).into_owned();
+    let mutated = text.replace("/W [1 4 2]", "/W [1 4 2] /Index [0 5 -1 1]");
+    assert_ne!(mutated, text);
+    let report = validate_pdf_iso32000(mutated.as_bytes());
+    assert!(!report.valid, "findings: {:?}", report.findings);
+    assert!(
+        has_code(&report, "xref-stream-invalid"),
+        "{:?}",
+        codes(&report)
+    );
+}
+
+// C9: a complete descriptor without an embedded program is legal PDF:
+// warning only, for every subtype.
+#[test]
+fn font_file_missing_is_warning_for_complete_descriptor() {
+    let objects = font_objects(
+        "<< /Type /FontDescriptor /FontName /Fake /Flags 32 /FontBBox [0 0 1000 1000] \
+         /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 >>",
+        false,
+    );
+    let refs: Vec<(u32, &str)> = objects
+        .iter()
+        .map(|(id, body)| (*id, body.as_str()))
+        .collect();
+    let report = validate_pdf_iso32000(&assemble(&refs, 1, None));
+    assert!(report.valid, "findings: {:?}", report.findings);
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| f.code == "font-file-missing" && f.severity == StructureSeverity::Warning),
+        "{:?}",
+        report.findings
+    );
 }
