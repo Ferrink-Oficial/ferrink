@@ -511,6 +511,26 @@ mod tests {
     }
 
     #[test]
+    fn truncated_final_job_returns_one_error_at_eof() {
+        let mut output = Vec::new();
+        serve_jobs(
+            &b"{\"id\":\"unfinished\",\"path\":\"/file.html\"}"[..],
+            &mut output,
+            |_, _| panic!("an incomplete frame must not render"),
+        )
+        .unwrap();
+        let mut reader = &output[..];
+        let header: JobResponseHeader =
+            serde_json::from_slice(&line(&mut reader, MAX_JOB_HEADER_BYTES).unwrap().unwrap())
+                .unwrap();
+        assert_eq!(header.id, None);
+        assert_eq!(header.status, "error");
+        assert_eq!(header.pdf_bytes, 0);
+        assert_eq!(header.error.unwrap().code, ErrorCode::InvalidInput.as_str());
+        assert!(reader.is_empty());
+    }
+
+    #[test]
     fn oversized_error_message_is_bounded_and_marked_without_splitting_utf8() {
         let mut output = Vec::new();
         write_job_error(
