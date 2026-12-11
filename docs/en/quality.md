@@ -9,6 +9,11 @@
 
 The strict PR test compares the reference output to the output transferred through the worker. Timings on shared runners are diagnostic. Use a dedicated runner with fixed CPU, memory, fonts and versions to assess time and cost regressions.
 
+## Worker memory regression
+
+On Linux, build the release worker and run `python3 tools/validation/worker_memory.py --output runs/worker-memory/results.json`. After 50 warmup jobs, it checks 3,000 sequential jobs in one `--job-protocol` process: a real corpus letter with authorized assets, unsupported CSS, and a missing file. Every response is checked; successful PDFs must have identical bytes. It records post-job RSS and kernel peak RSS. The predefined limits are 256 MiB peak RSS and no more than 32 MiB growth between the maxima of the first and last 1,000 measured jobs. The JSON records every measured sample and errors. This is a Linux regression for that workload, not an enforced resource limit, a peak-memory measurement for other processes, or proof for arbitrary inputs. Timeout and missing measurements fail the check.
+
+
 ## Native engine promotion gates
 
 - **Fidelity.** Approve each template version. Check text, pagination, headers, order and geometry. Apply visual difference limits chosen for that template. Verify that unsupported features produce diagnostics. When PDF/A or PDF/UA is part of the contract, include validators for the required profile.

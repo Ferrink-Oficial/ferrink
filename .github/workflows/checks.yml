@@ -25,6 +25,8 @@ jobs:
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo test --locked --workspace
           cargo build --locked --release -p ferrink-worker
+      - name: Sustained native worker memory regression
+        run: python3 tools/validation/worker_memory.py --output runs/ci/worker-memory.json
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
@@ -80,6 +82,7 @@ jobs:
             runs/ci/tables/
             runs/ci/table-fidelity/
             runs/ci/real-documents/report.json
+            runs/ci/worker-memory.json
             runs/ci/resilience/report.json
           if-no-files-found: ignore
 

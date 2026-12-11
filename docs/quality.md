@@ -9,6 +9,11 @@
 
 O teste estrito do PR compara a saída de referência com a saída transferida pelo worker. Os tempos em runners compartilhados servem para diagnóstico. Use um runner dedicado e configuração fixa de CPU, memória, fontes e versões para avaliar regressões de tempo e custo.
 
+## Regressão de memória do worker
+
+No Linux, compile o worker em release e execute `python3 tools/validation/worker_memory.py --output runs/worker-memory/results.json`. Após 50 jobs de aquecimento, a verificação executa 3.000 jobs sequenciais em um processo `--job-protocol`: carta do corpus com assets autorizados, CSS não suportado e arquivo ausente. Todas as respostas são verificadas; PDFs bem-sucedidos devem ter bytes idênticos. São registrados RSS após cada job e pico de RSS informado pelo kernel. Os limites predefinidos são pico de 256 MiB e crescimento máximo de 32 MiB entre os máximos dos primeiros e últimos 1.000 jobs medidos. O JSON registra cada amostra e erros. É uma regressão Linux para essa carga, não um limite imposto de recursos, medição do pico de outros processos ou prova para entradas arbitrárias. Timeout e medições ausentes reprovam a verificação.
+
+
 ## Gates para promover o motor nativo
 
 - **Fidelidade.** Homologar por versão de template. Conferir texto, paginação, cabeçalhos, ordem e geometria. Aplicar limites de diferenças visuais escolhidos para aquele template. Verificar que recursos fora da cobertura geram um diagnóstico. Quando PDF/A ou PDF/UA fizer parte do contrato, incluir os validadores do perfil exigido.

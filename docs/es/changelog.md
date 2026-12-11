@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Añade una regresión de memoria sostenida en Linux para el worker persistente por trabajo, con carga acotada, RSS por trabajo, RSS máximo y comprobaciones que fallan sin evidencia.
+
 - Actualiza las dependencias del sitio de documentación para corregir los avisos de npm audit; la compilación del sitio ahora requiere Node.js 22.12.0 o posterior.
 
 - Añade la fachada Rust `ferrink` y `ferrink-cli`, aún sin publicar, diagnósticos en modo compatible, informes de diseño y vistas SVG, y el protocolo resiliente `ferrink-job-v1`. El comando PDF realiza solo una comprobación limitada de xref clásico, sin demostrar validez estructural. Hay objetivos iniciales de fuzz locales; el fuzz continuo sigue planificado. Reorganiza rutas con alias de compatibilidad para los puntos de entrada anteriores.
