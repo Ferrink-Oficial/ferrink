@@ -49,7 +49,13 @@ jobs:
           python tests/table_fidelity.py --output runs/ci/table-fidelity
           python tests/real_document_validation.py --output runs/ci/real-documents/report.json
       - name: Resilience validation
-        run: timeout -k 10 -s ABRT 120 python -X faulthandler tests/resilience_validation.py --output runs/ci/resilience/report.json
+        run: |
+          mkdir -p runs/ci/resilience
+          set +e
+          timeout -k 10 -s ABRT 120 python -X faulthandler tests/resilience_validation.py --output runs/ci/resilience/report.json > runs/ci/resilience/validation.log 2>&1
+          status=$?
+          cat runs/ci/resilience/validation.log
+          exit "$status"
       - name: ISO 32000 structural validation
         run: |
           cargo build --locked --release -p ferrink-cli
