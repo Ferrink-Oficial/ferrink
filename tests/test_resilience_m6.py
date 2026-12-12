@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
+import time
 import unittest
 import sys
 from pathlib import Path
@@ -54,6 +56,19 @@ class ResilienceReleaseTests(unittest.TestCase):
                 verify_manifest(manifest_path=manifest, binary_path=fake_bin, sbom_path=sbom)
 
 class IsolationProbeTests(unittest.TestCase):
+    def test_probe_does_not_wait_for_descendant_inheriting_output(self) -> None:
+        from unittest.mock import patch
+        from tests import resilience_validation
+
+        with tempfile.TemporaryDirectory() as td:
+            probe = Path(td) / "bwrap"
+            probe.write_text("#!/bin/sh\n/bin/sleep 3 &\nexit 0\n", encoding="utf-8")
+            probe.chmod(0o755)
+            with patch.dict(os.environ, {"PATH": td}):
+                started = time.monotonic()
+                self.assertTrue(resilience_validation.has_bwrap_mount_support())
+                self.assertLess(time.monotonic() - started, 2)
+
     def test_unshare_network_support_does_not_imply_mount_isolation(self) -> None:
         from types import SimpleNamespace
         from unittest.mock import patch

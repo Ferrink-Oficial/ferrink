@@ -39,7 +39,8 @@ def has_bwrap_mount_support() -> bool:
     try:
         result = subprocess.run(
             ["bwrap", "--ro-bind", "/", "/", "--unshare-net", "true"],
-            capture_output=True, timeout=5, check=False,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=5, check=False,
         )
         return result.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
@@ -52,7 +53,10 @@ def has_net_ns_support() -> bool:
         ["unshare", "-r", "-n", "true"],
     ):
         try:
-            res = subprocess.run(cmd, capture_output=True, timeout=5, check=False)
+            res = subprocess.run(
+                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, timeout=5, check=False,
+            )
             if res.returncode == 0:
                 return True
         except (OSError, subprocess.TimeoutExpired):
@@ -562,14 +566,35 @@ def main(argv: list[str] | None = None) -> int:
     if not args.worker.is_file():
         raise FileNotFoundError(f"worker binary not found: {args.worker}")
 
+    def _section(name, fn):
+        print(f"[resilience] {name} ...", flush=True)
+        result = fn()
+        print(f"[resilience] {name} done", flush=True)
+        return result
+
     report = {
         "schema_version": 1,
         "worker": str(args.worker),
-        "sandbox_isolation": macro_sandbox_and_isolation(args.worker, args.require_net_ns),
-        "external_limits_recovery": macro_external_limits_and_recovery(args.worker),
-        "protocol_v2_ordering": macro_protocol_v2_ordering_and_recovery(args.worker),
-        "operations_crash_pii": macro_operations_crash_and_pii_redaction(args.worker),
-        "release_sbom_rollout": macro_release_sbom_provenance_rollout(args.worker),
+        "sandbox_isolation": _section(
+            "sandbox_isolation",
+            lambda: macro_sandbox_and_isolation(args.worker, args.require_net_ns),
+        ),
+        "external_limits_recovery": _section(
+            "external_limits_recovery",
+            lambda: macro_external_limits_and_recovery(args.worker),
+        ),
+        "protocol_v2_ordering": _section(
+            "protocol_v2_ordering",
+            lambda: macro_protocol_v2_ordering_and_recovery(args.worker),
+        ),
+        "operations_crash_pii": _section(
+            "operations_crash_pii",
+            lambda: macro_operations_crash_and_pii_redaction(args.worker),
+        ),
+        "release_sbom_rollout": _section(
+            "release_sbom_rollout",
+            lambda: macro_release_sbom_provenance_rollout(args.worker),
+        ),
     }
     report["passed"] = all(
         report[k]["passed"]
