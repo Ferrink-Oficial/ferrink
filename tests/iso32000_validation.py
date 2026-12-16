@@ -184,6 +184,21 @@ def main() -> None:
             "run: cargo build --locked --release -p ferrink-cli"
         )
 
+    # The non-real corpus fixtures are generated (gitignored); produce
+    # them on a clean checkout. Use the library entry point directly:
+    # the `bench corpus` CLI refuses to run when manifest.json exists.
+    missing = [html for _name, html, _assets in FIXTURES if not (ROOT / html).exists()]
+    if missing:
+        sys.path.insert(0, str(ROOT))
+        from bench.corpus import generate
+
+        generate(ROOT / "tests/corpus")
+        still_missing = [
+            html for _name, html, _assets in FIXTURES if not (ROOT / html).exists()
+        ]
+        if still_missing:
+            raise SystemExit(f"corpus fixtures still missing after generation: {still_missing}")
+
     failures = []
     report = {"fixtures": [], "negatives": [], "xref_stream": {}, "qpdf_required": args.require_qpdf}
 
