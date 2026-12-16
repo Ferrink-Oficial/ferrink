@@ -49,6 +49,7 @@ jobs:
           python tests/table_fidelity.py --output runs/ci/table-fidelity
           python tests/real_document_validation.py --output runs/ci/real-documents/report.json
       - name: Resilience validation
+        timeout-minutes: 3
         run: |
           mkdir -p runs/ci/resilience
           set +e
@@ -97,6 +98,7 @@ jobs:
             runs/ci/real-documents/report.json
             runs/ci/worker-memory.json
             runs/ci/resilience/report.json
+            runs/ci/resilience/validation.log
             runs/ci/worker-memory.json
             runs/ci/iso32000/report.json
           if-no-files-found: ignore
