@@ -53,12 +53,20 @@ jobs:
         run: |
           mkdir -p runs/ci/resilience
           set +e
-          timeout -k 5 -s KILL 90 python -u -X faulthandler tests/resilience_validation.py --output runs/ci/resilience/report.json > runs/ci/resilience/validation.log 2>&1
+          timeout -k 5 -s KILL 90 python -u -X faulthandler tests/resilience_validation.py --sections external_limits_recovery,protocol_v2_ordering,operations_crash_pii,release_sbom_rollout --output runs/ci/resilience/report.json > runs/ci/resilience/validation.log 2>&1
           status=$?
           cat runs/ci/resilience/validation.log
-          echo "--- processes after resilience step ---"
+          exit "$status"
+      - name: Resilience sandbox isolation
+        timeout-minutes: 2
+        run: |
+          mkdir -p runs/ci/resilience
+          set +e
+          python -u -X faulthandler tests/resilience_validation.py --sections sandbox_isolation --output runs/ci/resilience/sandbox-report.json > runs/ci/resilience/sandbox-validation.log 2>&1
+          status=$?
+          cat runs/ci/resilience/sandbox-validation.log
+          echo "--- processes after sandbox step ---"
           ps aux | head -50
-          pkill -9 -f pdf-worker 2>/dev/null || true
           exit "$status"
       - name: ISO 32000 structural validation
         run: |
@@ -99,6 +107,8 @@ jobs:
             runs/ci/worker-memory.json
             runs/ci/resilience/report.json
             runs/ci/resilience/validation.log
+            runs/ci/resilience/sandbox-report.json
+            runs/ci/resilience/sandbox-validation.log
             runs/ci/worker-memory.json
             runs/ci/iso32000/report.json
           if-no-files-found: ignore

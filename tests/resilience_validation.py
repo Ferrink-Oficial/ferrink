@@ -640,6 +640,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--worker", type=Path, default=DEFAULT_WORKER)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--require-net-ns", action="store_true")
+    parser.add_argument(
+        "--sections",
+        default="sandbox_isolation,external_limits_recovery,protocol_v2_ordering,"
+        "operations_crash_pii,release_sbom_rollout",
+        help="Comma-separated subset of sections to run (default: all).",
+    )
     args = parser.parse_args(argv)
 
     if not args.worker.is_file():
@@ -655,40 +661,32 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[resilience] {name} done", flush=True)
         return result
 
-    report = {
-        "schema_version": 1,
-        "worker": str(args.worker),
-        "sandbox_isolation": _section(
-            "sandbox_isolation",
-            lambda: macro_sandbox_and_isolation(args.worker, args.require_net_ns),
+    section_fns = {
+        "sandbox_isolation": lambda: macro_sandbox_and_isolation(
+            args.worker, args.require_net_ns
         ),
-        "external_limits_recovery": _section(
-            "external_limits_recovery",
-            lambda: macro_external_limits_and_recovery(args.worker),
+        "external_limits_recovery": lambda: macro_external_limits_and_recovery(
+            args.worker
         ),
-        "protocol_v2_ordering": _section(
-            "protocol_v2_ordering",
-            lambda: macro_protocol_v2_ordering_and_recovery(args.worker),
+        "protocol_v2_ordering": lambda: macro_protocol_v2_ordering_and_recovery(
+            args.worker
         ),
-        "operations_crash_pii": _section(
-            "operations_crash_pii",
-            lambda: macro_operations_crash_and_pii_redaction(args.worker),
+        "operations_crash_pii": lambda: macro_operations_crash_and_pii_redaction(
+            args.worker
         ),
-        "release_sbom_rollout": _section(
-            "release_sbom_rollout",
-            lambda: macro_release_sbom_provenance_rollout(args.worker),
+        "release_sbom_rollout": lambda: macro_release_sbom_provenance_rollout(
+            args.worker
         ),
     }
-    report["passed"] = all(
-        report[k]["passed"]
-        for k in (
-            "sandbox_isolation",
-            "external_limits_recovery",
-            "protocol_v2_ordering",
-            "operations_crash_pii",
-            "release_sbom_rollout",
-        )
-    )
+    selected = [name.strip() for name in args.sections.split(",") if name.strip()]
+    unknown = [name for name in selected if name not in section_fns]
+    if unknown or not selected:
+        raise SystemExit(f"unknown or empty --sections selection: {args.sections!r}")
+
+    report = {"schema_version": 1, "worker": str(args.worker)}
+    for name in selected:
+        report[name] = _section(name, section_fns[name])
+    report["passed"] = all(report[name]["passed"] for name in selected)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
