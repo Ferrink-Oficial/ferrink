@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import faulthandler
 import hashlib
 import http.server
 import io
@@ -643,6 +644,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.worker.is_file():
         raise FileNotFoundError(f"worker binary not found: {args.worker}")
+
+    # Let the CI timeout wrapper (SIGTERM) dump all thread stacks to the
+    # log before exiting, instead of dying silently or core-dumping.
+    faulthandler.register(signal.SIGTERM)
 
     def _section(name, fn):
         print(f"[resilience] {name} ...", flush=True)

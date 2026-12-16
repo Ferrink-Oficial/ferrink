@@ -82,5 +82,15 @@ class IsolationProbeTests(unittest.TestCase):
             self.assertFalse(resilience_validation.has_bwrap_mount_support())
 
 
+class RolloutBatchDeadlineTests(unittest.TestCase):
+    def test_v2_batch_times_out_instead_of_hanging_on_silent_worker(self) -> None:
+        from bench.release import _run_v2_batch
+
+        started = time.monotonic()
+        with self.assertRaises(TimeoutError):
+            _run_v2_batch(["sleep", "60"], [b"<p>x</p>"], deadline_s=2.0)
+        self.assertLess(time.monotonic() - started, 20)
+
+
 if __name__ == "__main__":
     unittest.main()
