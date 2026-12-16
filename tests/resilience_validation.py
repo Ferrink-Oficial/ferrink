@@ -9,6 +9,7 @@ import http.server
 import io
 import json
 import os
+import select
 import shutil
 import signal
 import subprocess
@@ -33,6 +34,74 @@ from bench.release import (  # noqa: E402
 )
 
 DEFAULT_WORKER = REPO_ROOT / "target" / "release" / "pdf-worker"
+
+
+def _kill_process_group(proc: subprocess.Popen) -> None:
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+class PipeReader:
+    """Line/exact reader over an unbuffered pipe with an overall deadline.
+
+    Plain ``readline()`` on a worker's stdout blocks forever if the worker
+    stops producing output without exiting, which hangs CI until the job
+    timeout discards the log. On expiry the worker's process group is
+    killed and TimeoutError is raised so the failure is fast and visible.
+    """
+
+    def __init__(self, proc: subprocess.Popen, deadline_s: float = 30.0):
+        self._proc = proc
+        self._fd = proc.stdout.fileno()
+        self._buf = bytearray()
+        self._deadline = time.monotonic() + deadline_s
+        self._eof = False
+
+    def _expire(self):
+        _kill_process_group(self._proc)
+        raise TimeoutError("timed out waiting for worker output")
+
+    def _fill(self) -> bool:
+        if self._eof:
+            return False
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            self._expire()
+        ready, _, _ = select.select([self._fd], [], [], remaining)
+        if not ready:
+            self._expire()
+        chunk = os.read(self._fd, 65536)
+        if not chunk:
+            self._eof = True
+            return False
+        self._buf += chunk
+        return True
+
+    def readline(self) -> bytes:
+        while b"\n" not in self._buf:
+            if not self._fill():
+                break
+        index = self._buf.find(b"\n")
+        if index == -1:
+            line = bytes(self._buf)
+            self._buf.clear()
+            return line
+        line = bytes(self._buf[: index + 1])
+        del self._buf[: index + 1]
+        return line
+
+    def read_exact(self, count: int) -> bytes:
+        while len(self._buf) < count:
+            if not self._fill():
+                break
+        out = bytes(self._buf[:count])
+        del self._buf[:count]
+        return out
 
 
 def has_bwrap_mount_support() -> bool:
@@ -291,17 +360,20 @@ def macro_external_limits_and_recovery(worker_bin: Path) -> dict[str, Any]:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            bufsize=0,
+            start_new_session=True,
         )
         assert proc.stdin and proc.stdout
         proc.stdin.write(reqs.encode("utf-8"))
         proc.stdin.close()
 
+        reader = PipeReader(proc)
         results: dict[str, dict[str, Any]] = {}
-        while line := proc.stdout.readline():
+        while line := reader.readline():
             frame = json.loads(line.decode("utf-8"))
             if frame.get("type") == "result":
                 if frame.get("status") == "ok" and frame.get("pdf_bytes"):
-                    pdf = proc.stdout.read(int(frame["pdf_bytes"]))
+                    pdf = reader.read_exact(int(frame["pdf_bytes"]))
                     assert_valid_pdf_bytes(pdf)
                 results[frame["job_id"]] = frame
         assert proc.wait(timeout=10) == 0
@@ -349,6 +421,8 @@ def macro_protocol_v2_ordering_and_recovery(worker_bin: Path) -> dict[str, Any]:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            bufsize=0,
+            start_new_session=True,
         )
         assert proc.stdin and proc.stdout and proc.stderr
         proc.stdin.write(("\n".join(lines) + "\n").encode("utf-8"))
@@ -356,10 +430,11 @@ def macro_protocol_v2_ordering_and_recovery(worker_bin: Path) -> dict[str, Any]:
 
         frames: list[dict[str, Any]] = []
         valid_pdfs = 0
-        while line := proc.stdout.readline():
+        reader = PipeReader(proc)
+        while line := reader.readline():
             frame = json.loads(line.decode("utf-8"))
             if frame.get("type") == "result" and frame.get("status") == "ok":
-                pdf = proc.stdout.read(int(frame["pdf_bytes"]))
+                pdf = reader.read_exact(int(frame["pdf_bytes"]))
                 assert_valid_pdf_bytes(pdf)
                 valid_pdfs += 1
             frames.append(frame)
@@ -480,17 +555,20 @@ def macro_operations_crash_and_pii_redaction(worker_bin: Path) -> dict[str, Any]
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            bufsize=0,
+            start_new_session=True,
         )
         assert ops_proc.stdin and ops_proc.stdout
         ops_proc.stdin.write(ops_reqs.encode("utf-8"))
         ops_proc.stdin.close()
 
         ops_results: dict[str, dict[str, Any]] = {}
-        while line := ops_proc.stdout.readline():
+        ops_reader = PipeReader(ops_proc)
+        while line := ops_reader.readline():
             frame = json.loads(line.decode("utf-8"))
             if frame.get("type") == "result":
                 if frame.get("status") == "ok" and frame.get("pdf_bytes"):
-                    pdf = ops_proc.stdout.read(int(frame["pdf_bytes"]))
+                    pdf = ops_reader.read_exact(int(frame["pdf_bytes"]))
                     assert_valid_pdf_bytes(pdf)
                 ops_results[frame["job_id"]] = frame
 
