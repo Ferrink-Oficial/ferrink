@@ -67,14 +67,14 @@ def finding_codes(report):
     return [finding["code"] for finding in report["findings"]]
 
 
-def render_fixture(ferrink: Path, html_rel: str, asset_rel: str, dest: Path):
+def render_fixture(ferrink: Path, html_path: Path, asset_dir: Path, dest: Path):
     proc = subprocess.run(
         [
             str(ferrink),
             "render",
-            str(ROOT / html_rel),
+            str(html_path),
             "--allow-asset-dir",
-            str(ROOT / asset_rel),
+            str(asset_dir),
             "-o",
             str(dest),
         ],
@@ -83,7 +83,7 @@ def render_fixture(ferrink: Path, html_rel: str, asset_rel: str, dest: Path):
     )
     if proc.returncode != 0:
         raise AssertionError(
-            f"render of {html_rel} failed ({proc.returncode}): {proc.stderr}"
+            f"render of {html_path} failed ({proc.returncode}): {proc.stderr}"
         )
 
 
@@ -184,30 +184,31 @@ def main() -> None:
             "run: cargo build --locked --release -p ferrink-cli"
         )
 
-    # The non-real corpus fixtures are generated (gitignored); produce
-    # them on a clean checkout. Use the library entry point directly:
-    # the `bench corpus` CLI refuses to run when manifest.json exists.
-    missing = [html for _name, html, _assets in FIXTURES if not (ROOT / html).exists()]
-    if missing:
-        sys.path.insert(0, str(ROOT))
-        from bench.corpus import generate
-
-        generate(ROOT / "tests/corpus")
-        still_missing = [
-            html for _name, html, _assets in FIXTURES if not (ROOT / html).exists()
-        ]
-        if still_missing:
-            raise SystemExit(f"corpus fixtures still missing after generation: {still_missing}")
-
     failures = []
     report = {"fixtures": [], "negatives": [], "xref_stream": {}, "qpdf_required": args.require_qpdf}
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
+        # Generated fixtures (invoice/table-1200/svg) are gitignored and
+        # absent on a clean checkout; generate them into the temp dir
+        # instead of tests/corpus so later CI steps that run
+        # `bench corpus` there are unaffected. Tracked real-corpus
+        # fixtures are used in place.
+        sys.path.insert(0, str(ROOT))
+        from bench.corpus import generate
+
+        generated_dir = tmp_dir / "corpus"
+        generate(generated_dir)
         rendered = {}
         for name, html_rel, asset_rel in FIXTURES:
             dest = tmp_dir / f"{name}.pdf"
-            render_fixture(ferrink, html_rel, asset_rel, dest)
+            if html_rel.startswith("tests/corpus/real/"):
+                html_path = ROOT / html_rel
+                asset_dir = ROOT / asset_rel
+            else:
+                html_path = generated_dir / Path(html_rel).name
+                asset_dir = generated_dir
+            render_fixture(ferrink, html_path, asset_dir, dest)
             rendered[name] = dest
             code, validation, stderr = run_validator(ferrink, dest)
             entry = {
