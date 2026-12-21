@@ -1,0 +1,1 @@
+div > p.note[data-k^="v"]:first-child + span:empty { border: 1pt dashed #333; }

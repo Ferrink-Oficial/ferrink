@@ -11,7 +11,7 @@
 | Qualidade e documentação | Benchmark Python, catálogo real versionado ([tests/corpus/real/catalog.json](../tests/corpus/real/catalog.json)), CI, gate nativo em dois leitores (`pypdf` + `pypdfium2`), gates diferenciais contra WeasyPrint (`tests/fidelity/invoice.py`, `tests/table_fidelity.py`, `tests/real_document_validation.py`), [matriz de compatibilidade](compatibility.md) e guias estão no repositório. A comparação de desempenho com carga controlada segue em aberto. |
 | Integrações públicas | Publicação em registros (`crates.io` sob `Apache-2.0`), alvo WebAssembly, ABI C, bindings e clientes HTTP do Ferrink SDK, serviço Ferrink Cloud e site versionado (`ferrink.dev` / `ferrink.rs`) estão planejados. |
 
-O worker também oferece Protocolo v2, cancelamento cooperativo, isolamento por tenant, métricas operacionais e sandbox do sistema; veja o [guia de resiliência](resilience-production.md) e `tests/resilience_validation.py`.
+O worker também oferece o protocolo de sessão (`--session`), cancelamento cooperativo, isolamento por tenant, métricas operacionais, modo determinístico (subsetting TrueType em Rust puro e ordenação canônica de PDF), redação de logs LGPD/GDPR e sandbox do sistema; veja o [guia de resiliência](resilience-production.md) e `tests/resilience_validation.py`.
 
 Consulte o [guia de uso](usage.md), o [protocolo atual](worker-protocol.md), o [benchmark](benchmark.md) e os [gates configurados](quality.md) para reproduzir o que existe hoje.
 

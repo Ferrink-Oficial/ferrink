@@ -2373,7 +2373,10 @@ fn parse_font_face_rule(
                 return Err(RenderError::new(
                     ErrorCode::ResourceDenied,
                     PipelineStage::Styles,
-                    format!("@font-face src denied: {url}"),
+                    format!(
+                        "@font-face src denied: {}",
+                        crate::security::sanitize_uri_for_log(url)
+                    ),
                     diagnostics.clone(),
                 ));
             }
@@ -3013,13 +3016,14 @@ fn parse_declaration_block(
         let loc = make_location(loc_line, loc_col, source_label);
 
         let Some((raw_prop, raw_val)) = trimmed.split_once(':') else {
+            let safe_decl = crate::security::sanitize_for_log(trimmed);
             diagnostics.push(
                 Diagnostic::new(
                     DiagnosticKind::IgnoredByStandard,
                     "css-syntax-ignored",
                     PipelineStage::Styles,
-                    trimmed,
-                    format!("malformed CSS declaration '{trimmed}' ignored by standard"),
+                    "css-declaration",
+                    format!("malformed CSS declaration '{safe_decl}' ignored by standard"),
                 )
                 .with_location(Some(loc))
                 .with_affects_layout(false),
@@ -3053,7 +3057,10 @@ fn parse_declaration_block(
             return Err(RenderError::new(
                 ErrorCode::ResourceDenied,
                 PipelineStage::Styles,
-                format!("CSS url() resource denied in {prop}: {uri}"),
+                format!(
+                    "CSS url() resource denied in {prop}: {}",
+                    crate::security::sanitize_uri_for_log(&uri)
+                ),
                 diagnostics.clone(),
             ));
         }
@@ -3076,6 +3083,7 @@ fn parse_declaration_block(
                 );
             }
             PropertyParse::InvalidValue => {
+                let safe_val = crate::security::sanitize_for_log(val_no_imp);
                 diagnostics.push(
                     Diagnostic::new(
                         DiagnosticKind::IgnoredByStandard,
@@ -3083,7 +3091,7 @@ fn parse_declaration_block(
                         PipelineStage::Styles,
                         &prop,
                         format!(
-                            "invalid CSS value '{val_no_imp}' for '{prop}' ignored per CSS specification"
+                            "invalid CSS value '{safe_val}' for '{prop}' ignored per CSS specification"
                         ),
                     )
                     .with_location(Some(loc))

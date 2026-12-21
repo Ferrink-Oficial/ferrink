@@ -29,21 +29,21 @@ Inicie el worker nativo con `--native --profile-protocol` para solicitar instrum
 {"protocol":"pdfbench-profile-v1","pdf_bytes":123,"stages_ns":{"parsing":1,"normalization":2,"styles":3,"layout":4,"fragmentation":5,"drawing":6,"serialization":7},"text_ns":1,"width_requests":2,"width_cache_hits":1,"width_shapes":1}
 ```
 
-## Protocolo v2 (`--protocol v2`)
+## Protocolo de sesión (`--session`)
 
-El Protocolo v1 (`--protocol v1`, por defecto) permanece sin cambios para los consumidores actuales de benchmark. Inicie el Protocolo v2 con:
+El protocolo predeterminado del benchmark (solo longitud) permanece sin cambios para los consumidores actuales de benchmark. Inicie el protocolo de sesión persistente (`version: 1`) con:
 
 ```bash
-pdf-worker --protocol v2 --native [--allow-asset-dir DIR] [--max-in-flight N] [--max-request-bytes N] [--max-pdf-bytes N] [--deadline-ms N] [--log-json] [--metrics-file PATH] [--ops-store DIR]
-pdf-worker --protocol v2 [opciones v2] --delegate PROGRAM [ARG ...]
+pdf-worker --session --native [--allow-asset-dir DIR] [--max-in-flight N] [--max-request-bytes N] [--max-pdf-bytes N] [--deadline-ms N] [--log-json] [--deterministic] [--metrics-file PATH] [--metrics-prometheus-file PATH] [--ops-store DIR] [--ops-max-attempts N]
+pdf-worker --session [opciones de sesión] --delegate PROGRAM [ARG ...]
 ```
 
-(Al usar `--delegate`, coloque las opciones v2 antes de `--delegate`, ya que `--delegate` reenvía todos los argumentos siguientes al proceso hijo.)
+(Al usar `--delegate`, coloque las opciones de sesión antes de `--delegate`, ya que `--delegate` reenvía todos los argumentos siguientes al proceso hijo.)
 
 1. **Solicitudes (líneas JSON UTF-8 en stdin):**
-   - `{"type":"hello","version":2,"client":"..."}` -> `{"type":"hello_ack","version":2,...}`
+   - `{"type":"hello","version":1,"client":"..."}` -> `{"type":"hello_ack","version":1,...}`
    - `{"type":"ping","id":"..."}` -> `{"type":"pong","id":"..."}`
-   - `{"type":"render","job_id":"...","path":"/abs/file.html"}` (o `"html_base64":"..."`, opcionales `deadline_ms`, `tenant_id`, `idempotency_key` usado cuando `--ops-store DIR` está activo, y `limits`: `max_pages`, `max_glyphs`, `max_input_bytes`, `max_pdf_bytes`, `deadline_ms`)
+   - `{"type":"render","job_id":"...","path":"/abs/file.html"}` (o `"html_base64":"..."`, opcionales `deadline_ms`, `tenant_id`, `idempotency_key` usado cuando `--ops-store DIR` está activo, `deterministic` booleano opcional, y `limits`: `max_pages`, `max_glyphs`, `max_input_bytes`, `max_pdf_bytes`, `max_table_cells`, `deadline_ms`)
    - `{"type":"cancel","job_id":"..."}`
    - `{"type":"shutdown"}` (o EOF limpio entre solicitudes drena los trabajos en curso y sale con `0`)
 2. **Respuestas (línea JSON UTF-8 en stdout, seguida inmediatamente por `pdf_bytes` bytes binarios cuando `status == "ok"`):**
@@ -72,6 +72,6 @@ Los mensajes de error de más de 4.096 bytes UTF-8 se acortan en un límite de c
 
 ### Límites operativos e idempotencia
 
-Un error fatal de framing se emite después de que terminen los trabajos aceptados y es la última trama. La cancelación y los plazos nativos son cooperativos entre etapas. En trabajos delegados interrumpen y recolectan el proceso hijo directo mientras esperan la respuesta. En Unix el worker también señaliza su grupo de procesos mientras el líder esté activo; los descendientes separados y el aislamiento estricto de recursos requieren un sandbox/supervisor externo.
+Un error fatal de framing se emite después de que terminen los trabajos aceptados y es la última trama. La cancelación y los plazos nativos son cooperativos entre etapas (incluidos los bucles de diseño y paginación). En trabajos delegados interrumpen y recolectan el proceso hijo directo mientras esperan la respuesta. En Unix el worker también señaliza su grupo de procesos mientras el líder esté activo; los descendientes separados y el aislamiento estricto de recursos requieren un sandbox/supervisor externo.
 
-Con `--ops-store`, la huella v2 incluye bytes e identidad de la entrada, límites efectivos y tipo y configuración del backend (directorio autorizado o programa y argumentos delegados); los archivos nativos se renderizan desde los bytes capturados. Los inquilinos anónimos y explícitamente nombrados usan namespaces separados. El nuevo namespace `v2-spec-2` no reutiliza registros anteriores; conserve y migre los stores existentes explícitamente. Con recursos locales autorizados o renderizado delegado, un acierto de caché vuelve a renderizar y compara el PDF antes de devolverlo. Esto puede costar tanto como un renderizado nuevo y no detecta cambios en recursos que produzcan salida idéntica; las lecturas de archivos y los efectos externos del delegado no se capturan atómicamente. La idempotencia con recursos inmutables completos sigue pendiente.
+Con `--ops-store`, la huella de sesión incluye bytes e identidad de la entrada, límites efectivos, modo `deterministic` y tipo y configuración del backend (directorio autorizado o programa y argumentos delegados); los archivos nativos se renderizan desde los bytes capturados. Los inquilinos anónimos y explícitamente nombrados usan namespaces separados. El namespace `session-v1` aísla los registros; los errores recuperables se reintentan hasta `--ops-max-attempts N` (por defecto `1`). Con recursos locales autorizados o renderizado delegado, un acierto de caché vuelve a renderizar y compara el PDF antes de devolverlo. Esto puede costar tanto como un renderizado nuevo y no detecta cambios en recursos que produzcan salida idéntica; las lecturas de archivos y los efectos externos del delegado no se capturan atómicamente.

@@ -60,7 +60,8 @@ pub fn validate_file_uri_input(uri: &str) -> Result<&str, ResourceError> {
         .any(|b| b == 0 || b < 0x20 || b == 0x7f || b == b'\\')
     {
         return Err(ResourceError::Denied(format!(
-            "invalid control character or backslash in resource URI: {uri}"
+            "invalid control character or backslash in resource URI: {}",
+            sanitize_uri_for_log(uri)
         )));
     }
 
@@ -68,14 +69,16 @@ pub fn validate_file_uri_input(uri: &str) -> Result<&str, ResourceError> {
     for encoded in ["%00", "%2e", "%2f", "%5c"] {
         if lower.contains(encoded) {
             return Err(ResourceError::Denied(format!(
-                "percent-encoded traversal or separator is not permitted: {uri}"
+                "percent-encoded traversal or separator is not permitted: {}",
+                sanitize_uri_for_log(uri)
             )));
         }
     }
 
     if lower.starts_with("//") {
         return Err(ResourceError::Denied(format!(
-            "protocol-relative URI is not permitted: {uri}"
+            "protocol-relative URI is not permitted: {}",
+            sanitize_uri_for_log(uri)
         )));
     }
 
@@ -88,7 +91,8 @@ pub fn validate_file_uri_input(uri: &str) -> Result<&str, ResourceError> {
             if let Some(rest) = after.strip_prefix("//") {
                 if !rest.starts_with('/') {
                     return Err(ResourceError::Denied(format!(
-                        "remote file:// authority is not permitted: {uri}"
+                        "remote file:// authority is not permitted: {}",
+                        sanitize_uri_for_log(uri)
                     )));
                 }
                 rest
@@ -97,7 +101,8 @@ pub fn validate_file_uri_input(uri: &str) -> Result<&str, ResourceError> {
             }
         } else {
             return Err(ResourceError::Denied(format!(
-                "network or inline scheme not authorized: {uri}"
+                "network or inline scheme not authorized: {}",
+                sanitize_uri_for_log(uri)
             )));
         }
     } else {
@@ -109,7 +114,8 @@ pub fn validate_file_uri_input(uri: &str) -> Result<&str, ResourceError> {
         .any(|c| matches!(c, std::path::Component::ParentDir))
     {
         return Err(ResourceError::Denied(format!(
-            "parent directory traversal (..) is not permitted: {uri}"
+            "parent directory traversal (..) is not permitted: {}",
+            sanitize_uri_for_log(uri)
         )));
     }
 
@@ -251,19 +257,24 @@ pub fn validate_url(url: &str, policy: &UrlSecurityPolicy) -> Result<ValidatedUr
             .any(|b| b == 0 || b < 0x20 || b == 0x7f || b == b'\\')
     {
         return Err(ResourceError::Denied(format!(
-            "invalid characters in URL: {url}"
+            "invalid characters in URL: {}",
+            sanitize_uri_for_log(url)
         )));
     }
 
     let Some(colon) = trimmed.find("://") else {
         return Err(ResourceError::Denied(format!(
-            "URL scheme not permitted: {url}"
+            "URL scheme not permitted: {}",
+            sanitize_uri_for_log(url)
         )));
     };
     let scheme = trimmed[..colon].to_ascii_lowercase();
     let rest = &trimmed[colon + 3..];
     if rest.is_empty() {
-        return Err(ResourceError::Denied(format!("missing host in URL: {url}")));
+        return Err(ResourceError::Denied(format!(
+            "missing host in URL: {}",
+            sanitize_uri_for_log(url)
+        )));
     }
 
     let (authority, path_and_query) = match rest.find(['/', '?', '#']) {
@@ -273,7 +284,8 @@ pub fn validate_url(url: &str, policy: &UrlSecurityPolicy) -> Result<ValidatedUr
 
     if authority.contains('@') {
         return Err(ResourceError::Denied(format!(
-            "userinfo (@) in URL authority is forbidden: {url}"
+            "userinfo (@) in URL authority is forbidden: {}",
+            sanitize_uri_for_log(url)
         )));
     }
 
@@ -287,7 +299,8 @@ pub fn validate_url(url: &str, policy: &UrlSecurityPolicy) -> Result<ValidatedUr
     } = match policy {
         UrlSecurityPolicy::DenyAll => {
             return Err(ResourceError::Denied(format!(
-                "external URL denied by policy: {url}"
+                "external URL denied by policy: {}",
+                sanitize_uri_for_log(url)
             )));
         }
         UrlSecurityPolicy::RestrictedHttp(http) => http,
@@ -298,7 +311,8 @@ pub fn validate_url(url: &str, policy: &UrlSecurityPolicy) -> Result<ValidatedUr
         "http" if *allow_http => {}
         _ => {
             return Err(ResourceError::Denied(format!(
-                "URL scheme '{scheme}' is not authorized: {url}"
+                "URL scheme '{scheme}' is not authorized: {}",
+                sanitize_uri_for_log(url)
             )));
         }
     }
@@ -346,16 +360,17 @@ fn parse_authority(
     scheme: &str,
     full_url: &str,
 ) -> Result<(String, u16), ResourceError> {
+    let safe_url = sanitize_uri_for_log(full_url);
     let default_port = if scheme == "https" { 443 } else { 80 };
     if let Some(after_open) = authority.strip_prefix('[') {
         let Some(close_idx) = after_open.find(']') else {
             return Err(ResourceError::Denied(format!(
-                "malformed IPv6 host in URL: {full_url}"
+                "malformed IPv6 host in URL: {safe_url}"
             )));
         };
         let ip_str = &after_open[..close_idx];
         let ip: Ipv6Addr = ip_str.parse().map_err(|_| {
-            ResourceError::Denied(format!("invalid IPv6 literal in URL: {full_url}"))
+            ResourceError::Denied(format!("invalid IPv6 literal in URL: {safe_url}"))
         })?;
         let remainder = &after_open[close_idx + 1..];
         let port = if remainder.is_empty() {
@@ -363,15 +378,15 @@ fn parse_authority(
         } else if let Some(port_str) = remainder.strip_prefix(':') {
             port_str
                 .parse::<u16>()
-                .map_err(|_| ResourceError::Denied(format!("invalid port in URL: {full_url}")))?
+                .map_err(|_| ResourceError::Denied(format!("invalid port in URL: {safe_url}")))?
         } else {
             return Err(ResourceError::Denied(format!(
-                "invalid IPv6 authority suffix in URL: {full_url}"
+                "invalid IPv6 authority suffix in URL: {safe_url}"
             )));
         };
         if port == 0 {
             return Err(ResourceError::Denied(format!(
-                "port 0 is forbidden in URL: {full_url}"
+                "port 0 is forbidden in URL: {safe_url}"
             )));
         }
         return Ok((ip.to_string(), port));
@@ -381,14 +396,14 @@ fn parse_authority(
         Some((h, p)) => {
             let parsed_port = p
                 .parse::<u16>()
-                .map_err(|_| ResourceError::Denied(format!("invalid port in URL: {full_url}")))?;
+                .map_err(|_| ResourceError::Denied(format!("invalid port in URL: {safe_url}")))?;
             (h, parsed_port)
         }
         None => (authority, default_port),
     };
     if port == 0 {
         return Err(ResourceError::Denied(format!(
-            "port 0 is forbidden in URL: {full_url}"
+            "port 0 is forbidden in URL: {safe_url}"
         )));
     }
     if host.is_empty()
@@ -397,7 +412,7 @@ fn parse_authority(
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
     {
         return Err(ResourceError::Denied(format!(
-            "invalid host characters in URL: {full_url}"
+            "invalid host characters in URL: {safe_url}"
         )));
     }
     Ok((host.to_string(), port))
@@ -479,7 +494,8 @@ where
     let http = match policy {
         UrlSecurityPolicy::DenyAll => {
             return Err(ResourceError::Denied(format!(
-                "network access denied by policy: {initial_url}"
+                "network access denied by policy: {}",
+                sanitize_uri_for_log(initial_url)
             )));
         }
         UrlSecurityPolicy::RestrictedHttp(http) => http,
@@ -500,7 +516,8 @@ where
         let next = validate_url(hop, policy)?;
         if current.scheme == "https" && next.scheme != "https" {
             return Err(ResourceError::Denied(format!(
-                "HTTPS-to-HTTP redirect downgrade forbidden: {hop}"
+                "HTTPS-to-HTTP redirect downgrade forbidden: {}",
+                sanitize_uri_for_log(hop)
             )));
         }
         pinned = resolve_and_pin_host(&next.host, policy, &mut dns_lookup)?;
@@ -508,4 +525,357 @@ where
     }
 
     Ok((current, pinned))
+}
+
+/// Sanitizes a resource URI for safe inclusion in default errors and logs by stripping
+/// `data:` payloads, URL userinfo, query strings, fragments, secrets, and common PII.
+pub fn sanitize_uri_for_log(uri: &str) -> String {
+    let cleaned: String = uri
+        .trim()
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    if cleaned.len() >= 5 && cleaned[..5].eq_ignore_ascii_case("data:") {
+        let rest = &cleaned[5..];
+        let end = rest.find([',', ';']).unwrap_or(rest.len());
+        let mime_raw = rest[..end].trim();
+        let mime = if mime_raw.is_empty() {
+            "text/plain".to_string()
+        } else {
+            truncate_utf8(mime_raw, 40)
+        };
+        return format!("data:{mime};[REDACTED]");
+    }
+    let mut out = redact_url_userinfo(&cleaned);
+    out = redact_url_query_and_fragment(&out, true);
+    out = redact_secrets_and_pii(&out);
+    truncate_utf8(&out, 200)
+}
+
+/// Sanitizes free-form error and operational log text to prevent leaking secrets,
+/// credentials, `data:` payloads, URL queries, HTML/XML fragments, emails, CPFs,
+/// SSNs, JWTs, or Luhn-valid payment card numbers (LGPD/GDPR privacy by design).
+pub fn sanitize_for_log(raw: &str) -> String {
+    let mut out: String = raw
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+
+    if contains_html_or_xml(&out) {
+        return "[HTML/XML_CONTENT_REDACTED]".to_string();
+    }
+
+    out = redact_data_uris(&out);
+    out = redact_url_userinfo(&out);
+    out = redact_url_query_and_fragment(&out, false);
+    out = redact_secrets_and_pii(&out);
+
+    truncate_utf8(&out, 200)
+}
+
+fn truncate_utf8(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &s[..end])
+}
+
+fn contains_html_or_xml(s: &str) -> bool {
+    s.contains('<')
+        && (s.contains('>')
+            || s.as_bytes().windows(2).any(|w| {
+                w[0] == b'<' && (w[1].is_ascii_alphabetic() || w[1] == b'/' || w[1] == b'!')
+            }))
+}
+
+fn redact_data_uris(input: &str) -> String {
+    let mut out = input.to_string();
+    let mut search_from = 0usize;
+    while search_from < out.len() {
+        let lower = out[search_from..].to_ascii_lowercase();
+        let Some(rel) = lower.find("data:") else {
+            break;
+        };
+        let pos = search_from + rel;
+        let is_boundary = pos == 0 || !out.as_bytes()[pos - 1].is_ascii_alphanumeric();
+        if !is_boundary {
+            search_from = pos + 5;
+            continue;
+        }
+        let end = out[pos..]
+            .find([' ', '"', '\'', ')'])
+            .map_or(out.len(), |d| pos + d);
+        let replacement = sanitize_uri_for_log(&out[pos..end]);
+        out.replace_range(pos..end, &replacement);
+        search_from = pos + replacement.len();
+    }
+    out
+}
+
+fn redact_url_userinfo(input: &str) -> String {
+    let mut out = input.to_string();
+    let mut search_from = 0usize;
+    while let Some(rel) = out[search_from..].find("://") {
+        let auth_start = search_from + rel + 3;
+        let after = &out[auth_start..];
+        let auth_end_rel = after
+            .find(['/', '?', '#', ' ', '"', '\''])
+            .unwrap_or(after.len());
+        let auth = &after[..auth_end_rel];
+        if let Some(at_rel) = auth.rfind('@') {
+            let at_abs = auth_start + at_rel;
+            let repl = "[REDACTED_AUTH]";
+            out.replace_range(auth_start..at_abs, repl);
+            search_from = auth_start + repl.len() + 1;
+        } else {
+            search_from = auth_start + auth_end_rel;
+        }
+    }
+    out
+}
+
+fn redact_url_query_and_fragment(input: &str, strip_fragment: bool) -> String {
+    let mut out = input.to_string();
+    let mut search_from = 0usize;
+    while let Some(rel_q) = out[search_from..].find('?') {
+        let q = search_from + rel_q;
+        let token_start = out[..q].rfind([' ', '"', '\'', '(']).map_or(0, |s| s + 1);
+        let token_prefix = &out[token_start..q];
+        if token_prefix.contains("://") || token_prefix.contains('/') {
+            let suffix_end = out[q..]
+                .find([' ', '"', '\'', ')'])
+                .map_or(out.len(), |s| q + s);
+            let repl = "?[REDACTED]";
+            out.replace_range(q..suffix_end, repl);
+            search_from = q + repl.len();
+        } else {
+            search_from = q + 1;
+        }
+    }
+    if strip_fragment && let Some(hash_pos) = out.find('#') {
+        let suffix_end = out[hash_pos..]
+            .find([' ', '"', '\'', ')'])
+            .map_or(out.len(), |s| hash_pos + s);
+        out.replace_range(hash_pos..suffix_end, "#[REDACTED]");
+    }
+    out
+}
+
+fn redact_secrets_and_pii(input: &str) -> String {
+    let mut out = input.to_string();
+    let lower = out.to_ascii_lowercase();
+    for marker in [
+        "bearer ",
+        "authorization:",
+        "password=",
+        "\"password\":",
+        "secret=",
+        "\"secret\":",
+        "token=",
+        "\"token\":",
+        "api_key=",
+        "cookie:",
+        "sig=",
+        "sas=",
+        "canary-",
+    ] {
+        if let Some(pos) = lower.find(marker) {
+            out.truncate(pos);
+            out.push_str("[REDACTED]");
+            break;
+        }
+    }
+
+    out = redact_jwts(&out);
+    out = redact_emails(&out);
+    out = redact_cpf(&out);
+    out = redact_ssn(&out);
+    out = redact_cards(&out);
+    out
+}
+
+fn redact_jwts(input: &str) -> String {
+    let mut parts = Vec::new();
+    for tok in input.split(' ') {
+        let trimmed = tok.trim_matches(|c: char| matches!(c, '"' | '\'' | ',' | ';' | '(' | ')'));
+        if is_jwt_like(trimmed) {
+            parts.push(tok.replacen(trimmed, "[JWT_REDACTED]", 1));
+        } else {
+            parts.push(tok.to_string());
+        }
+    }
+    parts.join(" ")
+}
+
+fn is_jwt_like(s: &str) -> bool {
+    if !s.starts_with("eyJ") {
+        return false;
+    }
+    let mut segs = s.split('.');
+    let (Some(a), Some(b), Some(c), None) = (segs.next(), segs.next(), segs.next(), segs.next())
+    else {
+        return false;
+    };
+    let b64url = |x: &str| {
+        x.len() >= 4
+            && x.bytes()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == b'-' || ch == b'_')
+    };
+    b64url(a) && b64url(b) && b64url(c)
+}
+
+fn redact_emails(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let is_local =
+            |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'%' | b'+' | b'-');
+        let is_dom = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-');
+        if is_local(bytes[i]) {
+            let start = i;
+            while i < bytes.len() && is_local(bytes[i]) {
+                i += 1;
+            }
+            if i < bytes.len() && bytes[i] == b'@' && i > start {
+                let dom_start = i + 1;
+                let mut j = dom_start;
+                while j < bytes.len() && is_dom(bytes[j]) {
+                    j += 1;
+                }
+                let dom = &input[dom_start..j];
+                if let Some(dot) = dom.rfind('.')
+                    && dot > 0
+                    && dom.len() - dot > 2
+                    && dom[dot + 1..].bytes().all(|b| b.is_ascii_alphabetic())
+                {
+                    out.push_str("[EMAIL_REDACTED]");
+                    i = j;
+                    continue;
+                }
+            }
+            out.push_str(&input[start..i]);
+        } else {
+            let ch = input[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn redact_cpf(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if i + 14 <= bytes.len()
+            && is_digits(&bytes[i..i + 3])
+            && bytes[i + 3] == b'.'
+            && is_digits(&bytes[i + 4..i + 7])
+            && bytes[i + 7] == b'.'
+            && is_digits(&bytes[i + 8..i + 11])
+            && bytes[i + 11] == b'-'
+            && is_digits(&bytes[i + 12..i + 14])
+            && (i == 0 || !bytes[i - 1].is_ascii_digit())
+            && (i + 14 == bytes.len() || !bytes[i + 14].is_ascii_digit())
+        {
+            out.push_str("[CPF_REDACTED]");
+            i += 14;
+        } else {
+            let ch = input[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn redact_ssn(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if i + 11 <= bytes.len()
+            && is_digits(&bytes[i..i + 3])
+            && bytes[i + 3] == b'-'
+            && is_digits(&bytes[i + 4..i + 6])
+            && bytes[i + 6] == b'-'
+            && is_digits(&bytes[i + 7..i + 11])
+            && (i == 0 || !bytes[i - 1].is_ascii_digit())
+            && (i + 11 == bytes.len() || !bytes[i + 11].is_ascii_digit())
+        {
+            out.push_str("[SSN_REDACTED]");
+            i += 11;
+        } else {
+            let ch = input[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn redact_cards(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_digit() && (i == 0 || !bytes[i - 1].is_ascii_digit()) {
+            let mut j = i;
+            let mut digits = Vec::new();
+            let mut last_digit_end = i;
+            while j < bytes.len() {
+                if bytes[j].is_ascii_digit() {
+                    digits.push(bytes[j] - b'0');
+                    j += 1;
+                    last_digit_end = j;
+                } else if matches!(bytes[j], b' ' | b'-')
+                    && j + 1 < bytes.len()
+                    && bytes[j + 1].is_ascii_digit()
+                {
+                    j += 1;
+                } else {
+                    break;
+                }
+            }
+            if (13..=19).contains(&digits.len()) && luhn_valid(&digits) {
+                out.push_str("[CARD_REDACTED]");
+                i = last_digit_end;
+                continue;
+            }
+            out.push_str(&input[i..last_digit_end]);
+            i = last_digit_end;
+        } else {
+            let ch = input[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn is_digits(slice: &[u8]) -> bool {
+    slice.iter().all(u8::is_ascii_digit)
+}
+
+fn luhn_valid(digits: &[u8]) -> bool {
+    let mut sum = 0u32;
+    let mut double = false;
+    for &d in digits.iter().rev() {
+        let mut val = u32::from(d);
+        if double {
+            val *= 2;
+            if val > 9 {
+                val -= 9;
+            }
+        }
+        sum += val;
+        double = !double;
+    }
+    sum.is_multiple_of(10)
 }

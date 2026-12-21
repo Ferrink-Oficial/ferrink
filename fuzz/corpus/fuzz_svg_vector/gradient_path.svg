@@ -1,0 +1,1 @@
+<defs><linearGradient id="g"><stop offset="0%" stop-color="red"/><stop offset="100%" stop-color="blue"/></linearGradient></defs><path d="M 0 0 L 20 0 L 10 20 Z" fill="url(#g)"/>

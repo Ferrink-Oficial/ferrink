@@ -199,6 +199,18 @@ pub fn paginate_document(
     limits: &RenderLimits,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<PaginatedDocument, RenderError> {
+    paginate_document_with_cancel(layout, fonts, mode, limits, None, diagnostics)
+}
+
+/// Same as [`paginate_document`], checking `cancel` cooperatively during pagination.
+pub(crate) fn paginate_document_with_cancel(
+    layout: &LayoutDocument,
+    fonts: &FontCatalog,
+    mode: CompatibilityMode,
+    limits: &RenderLimits,
+    cancel: Option<&crate::options::CancelToken>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<PaginatedDocument, RenderError> {
     let content_top = layout.content_top_pt;
     let content_bottom_limit = layout.page_height_pt - layout.content_bottom_pt;
     let content_right_limit = layout.page_width_pt - layout.content_right_pt;
@@ -262,6 +274,11 @@ pub fn paginate_document(
     let capacity = content_bottom_limit - content_top;
 
     for (index, block) in layout.blocks.iter().enumerate() {
+        if let Some(token) = cancel
+            && index % 16 == 0
+        {
+            token.check(PipelineStage::Fragmentation)?;
+        }
         let previous = index.checked_sub(1).map(|i| &layout.blocks[i]);
         let after = previous.map_or(BreakValue::Auto, |block| block.break_after);
         let occupied = cur_y > content_top || page_has_content(pages.last().unwrap());

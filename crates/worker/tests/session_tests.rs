@@ -5,8 +5,9 @@ use std::thread;
 use std::time::Duration;
 
 use ferrink_worker::observability::MetricsRegistry;
-use ferrink_worker::protocol_v2::{
-    JobStatus, NativeV2Backend, ResponseV2, ServerConfigV2, StructuredError, V2Backend, serve_v2,
+use ferrink_worker::session::{
+    JobStatus, NativeSessionBackend, SessionBackend, SessionConfig, SessionResponse,
+    StructuredError, serve_session,
 };
 use render_core::{CancelToken, Pdf, RenderInput, RenderLimits};
 
@@ -14,7 +15,7 @@ struct SlowOnceBackend {
     delay: Duration,
 }
 
-impl V2Backend for SlowOnceBackend {
+impl SessionBackend for SlowOnceBackend {
     fn engine_name(&self) -> &'static str {
         "slow-mock"
     }
@@ -25,7 +26,7 @@ impl V2Backend for SlowOnceBackend {
         _tenant_id: Option<String>,
         _limits: RenderLimits,
         cancel: CancelToken,
-    ) -> Result<ferrink_worker::protocol_v2::BackendOutput, StructuredError> {
+    ) -> Result<ferrink_worker::session::BackendOutput, StructuredError> {
         let steps = 20;
         let step_dur = self.delay / steps;
         for _ in 0..steps {
@@ -39,7 +40,7 @@ impl V2Backend for SlowOnceBackend {
             }
             thread::sleep(step_dur);
         }
-        Ok(ferrink_worker::protocol_v2::BackendOutput {
+        Ok(ferrink_worker::session::BackendOutput {
             pdf: Pdf::from_bytes(b"%PDF-1.7\n%%EOF\n".to_vec()).unwrap(),
             stage_timings_ms: Vec::new(),
             diagnostics: Vec::new(),
@@ -47,7 +48,7 @@ impl V2Backend for SlowOnceBackend {
     }
 }
 
-fn read_v2_responses(raw: &[u8]) -> Vec<(ResponseV2, Vec<u8>)> {
+fn read_session_responses(raw: &[u8]) -> Vec<(SessionResponse, Vec<u8>)> {
     let mut reader = BufReader::new(Cursor::new(raw));
     let mut out = Vec::new();
     loop {
@@ -56,9 +57,9 @@ fn read_v2_responses(raw: &[u8]) -> Vec<(ResponseV2, Vec<u8>)> {
         if n == 0 {
             break;
         }
-        let resp: ResponseV2 = serde_json::from_str(line.trim_end()).unwrap();
+        let resp: SessionResponse = serde_json::from_str(line.trim_end()).unwrap();
         let mut pdf = Vec::new();
-        if let ResponseV2::Result {
+        if let SessionResponse::Result {
             status: JobStatus::Ok,
             pdf_bytes: Some(len),
             ..
@@ -88,58 +89,58 @@ impl Write for SharedBuffer {
 #[test]
 fn rejects_wrong_version_malformed_and_oversized_frames() {
     let metrics = Arc::new(MetricsRegistry::new());
-    let cfg = ServerConfigV2 {
+    let cfg = SessionConfig {
         max_request_bytes: 256,
-        ..ServerConfigV2::default()
+        ..SessionConfig::default()
     };
 
     // Wrong version
     let out = SharedBuffer(Arc::new(Mutex::new(Vec::new())));
-    let res = serve_v2(
+    let res = serve_session(
         Cursor::new(b"{\"type\":\"hello\",\"version\":99}\n"),
         out.clone(),
-        NativeV2Backend::new(None),
+        NativeSessionBackend::new(None),
         cfg.clone(),
         Arc::clone(&metrics),
     );
     assert!(res.is_err());
-    let frames = read_v2_responses(&out.0.lock().unwrap());
-    assert!(matches!(frames[0].0, ResponseV2::ProtocolError { .. }));
+    let frames = read_session_responses(&out.0.lock().unwrap());
+    assert!(matches!(frames[0].0, SessionResponse::ProtocolError { .. }));
 
     // Malformed JSON
     let out = SharedBuffer(Arc::new(Mutex::new(Vec::new())));
-    let res = serve_v2(
+    let res = serve_session(
         Cursor::new(b"{not-json\n"),
         out.clone(),
-        NativeV2Backend::new(None),
+        NativeSessionBackend::new(None),
         cfg.clone(),
         Arc::clone(&metrics),
     );
     assert!(res.is_err());
-    let frames = read_v2_responses(&out.0.lock().unwrap());
-    assert!(matches!(frames[0].0, ResponseV2::ProtocolError { .. }));
+    let frames = read_session_responses(&out.0.lock().unwrap());
+    assert!(matches!(frames[0].0, SessionResponse::ProtocolError { .. }));
 
     // Oversized frame
     let big = vec![b' '; 300];
     let out = SharedBuffer(Arc::new(Mutex::new(Vec::new())));
-    let res = serve_v2(
+    let res = serve_session(
         Cursor::new(big),
         out.clone(),
-        NativeV2Backend::new(None),
+        NativeSessionBackend::new(None),
         cfg,
         metrics,
     );
     assert!(res.is_err());
-    let frames = read_v2_responses(&out.0.lock().unwrap());
-    assert!(matches!(frames[0].0, ResponseV2::ProtocolError { .. }));
+    let frames = read_session_responses(&out.0.lock().unwrap());
+    assert!(matches!(frames[0].0, SessionResponse::ProtocolError { .. }));
 }
 
 #[test]
 fn backpressure_rejects_excess_in_flight_without_crashing() {
     let metrics = Arc::new(MetricsRegistry::new());
-    let cfg = ServerConfigV2 {
+    let cfg = SessionConfig {
         max_in_flight: 1,
-        ..ServerConfigV2::default()
+        ..SessionConfig::default()
     };
     let out = SharedBuffer(Arc::new(Mutex::new(Vec::new())));
     let input = concat!(
@@ -147,7 +148,7 @@ fn backpressure_rejects_excess_in_flight_without_crashing() {
         "{\"type\":\"render\",\"job_id\":\"j2\",\"html_base64\":\"PHA+MjwvcD4=\"}\n",
         "{\"type\":\"shutdown\"}\n"
     );
-    serve_v2(
+    serve_session(
         Cursor::new(input.as_bytes()),
         out.clone(),
         SlowOnceBackend {
@@ -158,12 +159,12 @@ fn backpressure_rejects_excess_in_flight_without_crashing() {
     )
     .unwrap();
 
-    let frames = read_v2_responses(&out.0.lock().unwrap());
+    let frames = read_session_responses(&out.0.lock().unwrap());
     assert_eq!(frames.len(), 2);
     let statuses: Vec<(String, JobStatus)> = frames
         .iter()
         .map(|(r, _)| match r {
-            ResponseV2::Result { job_id, status, .. } => (job_id.clone(), *status),
+            SessionResponse::Result { job_id, status, .. } => (job_id.clone(), *status),
             other => panic!("unexpected frame: {other:?}"),
         })
         .collect();
@@ -175,7 +176,7 @@ fn backpressure_rejects_excess_in_flight_without_crashing() {
 fn real_subprocess_survives_errors_and_cancellation_in_order() {
     let bin = env!("CARGO_BIN_EXE_pdf-worker");
     let mut child = Command::new(bin)
-        .args(["--protocol", "v2", "--native", "--log-json"])
+        .args(["--session", "--native", "--log-json"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -190,7 +191,7 @@ fn real_subprocess_survives_errors_and_cancellation_in_order() {
 
     let script = format!(
         concat!(
-            "{{\"type\":\"hello\",\"version\":2,\"client\":\"rust-test\"}}\n",
+            "{{\"type\":\"hello\",\"version\":1,\"client\":\"rust-test\"}}\n",
             "{{\"type\":\"ping\",\"id\":\"p1\"}}\n",
             "{{\"type\":\"render\",\"job_id\":\"job-1\",\"html_base64\":\"{ok}\"}}\n",
             "{{\"type\":\"render\",\"job_id\":\"job-2-relpath\",\"path\":\"relative.html\"}}\n",
@@ -213,17 +214,17 @@ fn real_subprocess_survives_errors_and_cancellation_in_order() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let frames = read_v2_responses(&output.stdout);
+    let frames = read_session_responses(&output.stdout);
     assert!(matches!(
         frames[0].0,
-        ResponseV2::HelloAck { version: 2, .. }
+        SessionResponse::HelloAck { version: 1, .. }
     ));
-    assert!(matches!(frames[1].0, ResponseV2::Pong { .. }));
+    assert!(matches!(frames[1].0, SessionResponse::Pong { .. }));
 
     let find_job = |id: &str| {
         frames
             .iter()
-            .position(|(r, _)| matches!(r, ResponseV2::Result { job_id, .. } if job_id == id))
+            .position(|(r, _)| matches!(r, SessionResponse::Result { job_id, .. } if job_id == id))
             .unwrap_or_else(|| panic!("missing job {id} in {frames:?}"))
     };
 
@@ -236,7 +237,7 @@ fn real_subprocess_survives_errors_and_cancellation_in_order() {
 
     match &frames[idx_1] {
         (
-            ResponseV2::Result {
+            SessionResponse::Result {
                 status: JobStatus::Ok,
                 pdf_bytes: Some(n),
                 ..
@@ -250,7 +251,7 @@ fn real_subprocess_survives_errors_and_cancellation_in_order() {
     }
 
     match &frames[idx_2].0 {
-        ResponseV2::Result {
+        SessionResponse::Result {
             status: JobStatus::Error,
             error: Some(err),
             ..
@@ -259,7 +260,7 @@ fn real_subprocess_survives_errors_and_cancellation_in_order() {
     }
 
     match &frames[idx_3].0 {
-        ResponseV2::Result {
+        SessionResponse::Result {
             status: JobStatus::Error,
             error: Some(err),
             ..
@@ -269,7 +270,7 @@ fn real_subprocess_survives_errors_and_cancellation_in_order() {
 
     match &frames[idx_5] {
         (
-            ResponseV2::Result {
+            SessionResponse::Result {
                 status: JobStatus::Ok,
                 ..
             },
@@ -283,19 +284,13 @@ fn real_subprocess_survives_errors_and_cancellation_in_order() {
 fn cli_rejects_missing_values_and_conflicting_modes() {
     let worker = env!("CARGO_BIN_EXE_pdf-worker");
     for args in [
-        vec!["--protocol", "v2", "--native", "--metrics-file"],
-        vec!["--protocol", "v2", "--native", "--ops-store"],
-        vec!["--protocol", "v2", "--native", "--delegate", "echo"],
+        vec!["--session", "--native", "--metrics-file"],
+        vec!["--session", "--native", "--ops-store"],
+        vec!["--session", "--native", "--delegate", "echo"],
         vec!["--sandbox", "--allow-ro-path"],
         vec!["--native", "--allow-asset-dir", "--job-protocol"],
         vec!["--sandbox", "--job-dir", "--"],
-        vec![
-            "--protocol",
-            "v2",
-            "--native",
-            "--allow-asset-dir",
-            "--log-json",
-        ],
+        vec!["--session", "--native", "--allow-asset-dir", "--log-json"],
     ] {
         let output = Command::new(worker).args(args).output().unwrap();
         assert!(!output.status.success());
@@ -303,17 +298,17 @@ fn cli_rejects_missing_values_and_conflicting_modes() {
 }
 
 #[test]
-fn v2_logs_redact_job_ids_on_success_and_failure() {
+fn session_logs_redact_job_ids_on_success_and_failure() {
     let worker = env!("CARGO_BIN_EXE_pdf-worker");
     let mut child = Command::new(worker)
-        .args(["--protocol", "v2", "--native", "--log-json"])
+        .args(["--session", "--native", "--log-json"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     let request = concat!(
-        "{\"type\":\"hello\",\"version\":2,\"client\":\"test\"}\n",
+        "{\"type\":\"hello\",\"version\":1,\"client\":\"test\"}\n",
         "{\"type\":\"render\",\"job_id\":\"token=secret-success\",\"html_base64\":\"PHA+SGk8L3A+\"}\n",
         "{\"type\":\"render\",\"job_id\":\"token=secret-failure\",\"html_base64\":\"/w==\"}\n",
         "{\"type\":\"shutdown\"}\n",
@@ -340,37 +335,42 @@ fn v2_logs_redact_job_ids_on_success_and_failure() {
 fn fatal_protocol_error_is_last_after_queued_job_and_hello_names_backend() {
     let out = SharedBuffer(Arc::new(Mutex::new(Vec::new())));
     let input = concat!(
-        "{\"type\":\"hello\",\"version\":2,\"client\":\"test\"}\n",
+        "{\"type\":\"hello\",\"version\":1,\"client\":\"test\"}\n",
         "{\"type\":\"render\",\"job_id\":\"queued\",\"html_base64\":\"PHA+eDwvcD4=\"}\n",
         "not-json\n",
     );
-    let result = serve_v2(
+    let result = serve_session(
         Cursor::new(input),
         out.clone(),
         SlowOnceBackend {
             delay: Duration::from_millis(100),
         },
-        ServerConfigV2::default(),
+        SessionConfig::default(),
         Arc::new(MetricsRegistry::new()),
     );
     assert!(result.is_err());
-    let frames = read_v2_responses(&out.0.lock().unwrap());
-    assert!(matches!(&frames[0].0, ResponseV2::HelloAck { engine, .. } if engine == "slow-mock"));
-    assert!(matches!(&frames[1].0, ResponseV2::Result { job_id, .. } if job_id == "queued"));
-    assert!(matches!(&frames[2].0, ResponseV2::ProtocolError { .. }));
+    let frames = read_session_responses(&out.0.lock().unwrap());
+    assert!(
+        matches!(&frames[0].0, SessionResponse::HelloAck { engine, .. } if engine == "slow-mock")
+    );
+    assert!(matches!(&frames[1].0, SessionResponse::Result { job_id, .. } if job_id == "queued"));
+    assert!(matches!(
+        &frames[2].0,
+        SessionResponse::ProtocolError { .. }
+    ));
     assert_eq!(frames.len(), 3);
 }
 
 #[cfg(unix)]
 #[test]
 fn delegate_deadlines_and_cancellation_interrupt_hung_child() {
-    use ferrink_worker::protocol_v2::DelegateV2Backend;
+    use ferrink_worker::session::DelegateSessionBackend;
     use std::ffi::OsString;
     use std::sync::mpsc;
     use std::time::Instant;
 
     for deadline in [false, true] {
-        let mut backend = DelegateV2Backend::new(
+        let mut backend = DelegateSessionBackend::new(
             OsString::from("/bin/sh"),
             vec!["-c".into(), "exec sleep 10".into()],
         );
@@ -413,8 +413,8 @@ fn delegate_deadlines_and_cancellation_interrupt_hung_child() {
 #[cfg(unix)]
 #[test]
 fn delegate_rejects_pdf_length_over_job_limit_before_reading_body() {
-    use ferrink_worker::protocol_v2::DelegateV2Backend;
-    let mut backend = DelegateV2Backend::new(
+    use ferrink_worker::session::DelegateSessionBackend;
+    let mut backend = DelegateSessionBackend::new(
         "/bin/sh".into(),
         vec!["-c".into(), "printf '100000\\n'; exec sleep 10".into()],
     );
@@ -439,7 +439,7 @@ fn delegate_rejects_pdf_length_over_job_limit_before_reading_body() {
 #[cfg(unix)]
 #[test]
 fn delegate_restarts_after_cancelled_job() {
-    use ferrink_worker::protocol_v2::DelegateV2Backend;
+    use ferrink_worker::session::DelegateSessionBackend;
     use std::sync::mpsc;
     let marker = std::env::temp_dir().join(format!(
         "ferrink-delegate-restart-{}-{:?}",
@@ -451,7 +451,8 @@ fn delegate_restarts_after_cancelled_job() {
         marker.display(),
         marker.display()
     );
-    let mut backend = DelegateV2Backend::new("/bin/sh".into(), vec!["-c".into(), script.into()]);
+    let mut backend =
+        DelegateSessionBackend::new("/bin/sh".into(), vec!["-c".into(), script.into()]);
     let token = CancelToken::new();
     let cancel = token.clone();
     let (tx, rx) = mpsc::channel();
@@ -490,9 +491,9 @@ fn idempotency_distinguishes_file_content_limits_and_anonymous_tenants() {
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("input.html");
     std::fs::write(&file, "<p>first</p>").unwrap();
-    let cfg = ServerConfigV2 {
+    let cfg = SessionConfig {
         ops_store_dir: Some(dir.join("store")),
-        ..ServerConfigV2::default()
+        ..SessionConfig::default()
     };
     let run = |tenant: Option<&str>, key: &str, pages: u32| {
         let mut request = serde_json::json!({"type":"render", "job_id":"job", "path":file, "idempotency_key":key, "limits":{"max_pages":pages}});
@@ -501,7 +502,7 @@ fn idempotency_distinguishes_file_content_limits_and_anonymous_tenants() {
         }
         let input = format!("{}\n{{\"type\":\"shutdown\"}}\n", request);
         let out = SharedBuffer(Arc::new(Mutex::new(Vec::new())));
-        serve_v2(
+        serve_session(
             Cursor::new(input),
             out.clone(),
             SlowOnceBackend {
@@ -511,33 +512,33 @@ fn idempotency_distinguishes_file_content_limits_and_anonymous_tenants() {
             Arc::new(MetricsRegistry::new()),
         )
         .unwrap();
-        let mut responses = read_v2_responses(&out.0.lock().unwrap());
+        let mut responses = read_session_responses(&out.0.lock().unwrap());
         responses.remove(0).0
     };
     assert!(matches!(
         run(None, "key", 5),
-        ResponseV2::Result {
+        SessionResponse::Result {
             status: JobStatus::Ok,
             ..
         }
     ));
     assert!(matches!(
         run(None, "key", 5),
-        ResponseV2::Result {
+        SessionResponse::Result {
             status: JobStatus::Ok,
             ..
         }
     ));
     assert!(
-        matches!(run(None, "key", 4), ResponseV2::Result { status: JobStatus::Error, error: Some(e), .. } if e.code == "idempotency_conflict")
+        matches!(run(None, "key", 4), SessionResponse::Result { status: JobStatus::Error, error: Some(e), .. } if e.code == "idempotency_conflict")
     );
     std::fs::write(&file, "<p>changed</p>").unwrap();
     assert!(
-        matches!(run(None, "key", 5), ResponseV2::Result { status: JobStatus::Error, error: Some(e), .. } if e.code == "idempotency_conflict")
+        matches!(run(None, "key", 5), SessionResponse::Result { status: JobStatus::Error, error: Some(e), .. } if e.code == "idempotency_conflict")
     );
     assert!(matches!(
         run(Some("default"), "key", 5),
-        ResponseV2::Result {
+        SessionResponse::Result {
             status: JobStatus::Ok,
             ..
         }
@@ -551,7 +552,7 @@ fn idempotent_native_file_input_is_frozen_before_rendering() {
         path: std::path::PathBuf,
         observed: Arc<Mutex<Vec<u8>>>,
     }
-    impl V2Backend for MutatingBackend {
+    impl SessionBackend for MutatingBackend {
         fn engine_name(&self) -> &'static str {
             "snapshot-test"
         }
@@ -564,7 +565,7 @@ fn idempotent_native_file_input_is_frozen_before_rendering() {
             _: Option<String>,
             _: RenderLimits,
             _: CancelToken,
-        ) -> Result<ferrink_worker::protocol_v2::BackendOutput, StructuredError> {
+        ) -> Result<ferrink_worker::session::BackendOutput, StructuredError> {
             std::fs::write(&self.path, b"<p>changed</p>").unwrap();
             match input {
                 RenderInput::HtmlBytes {
@@ -575,7 +576,7 @@ fn idempotent_native_file_input_is_frozen_before_rendering() {
                 }
                 _ => panic!("file was not frozen"),
             }
-            Ok(ferrink_worker::protocol_v2::BackendOutput {
+            Ok(ferrink_worker::session::BackendOutput {
                 pdf: Pdf::from_bytes(b"%PDF-1.7\n%%EOF\n".to_vec()).unwrap(),
                 stage_timings_ms: vec![],
                 diagnostics: vec![],
@@ -595,15 +596,15 @@ fn idempotent_native_file_input_is_frozen_before_rendering() {
         path: file.clone(),
         observed: Arc::clone(&seen),
     };
-    let config = ServerConfigV2 {
+    let config = SessionConfig {
         ops_store_dir: Some(root.join("store")),
-        ..ServerConfigV2::default()
+        ..SessionConfig::default()
     };
     let request =
         serde_json::json!({"type":"render","job_id":"job","path":file,"idempotency_key":"key"});
     let input = format!("{request}\n{{\"type\":\"shutdown\"}}\n");
     let out = SharedBuffer(Arc::new(Mutex::new(Vec::new())));
-    serve_v2(
+    serve_session(
         Cursor::new(input),
         out,
         backend,
@@ -637,23 +638,23 @@ fn idempotent_native_file_snapshot_preserves_relative_assets_and_pagination() {
         }
         let input = format!("{request}\n{{\"type\":\"shutdown\"}}\n");
         let out = SharedBuffer(Arc::new(Mutex::new(Vec::new())));
-        let config = ServerConfigV2 {
+        let config = SessionConfig {
             ops_store_dir: Some(dir.join("store")),
-            ..ServerConfigV2::default()
+            ..SessionConfig::default()
         };
-        serve_v2(
+        serve_session(
             Cursor::new(input),
             out.clone(),
-            NativeV2Backend::new(Some(dir.clone())),
+            NativeSessionBackend::new(Some(dir.clone())),
             config,
             Arc::new(MetricsRegistry::new()),
         )
         .unwrap();
-        let mut frames = read_v2_responses(&out.0.lock().unwrap());
+        let mut frames = read_session_responses(&out.0.lock().unwrap());
         let (response, pdf) = frames.remove(0);
         assert!(matches!(
             response,
-            ResponseV2::Result {
+            SessionResponse::Result {
                 status: JobStatus::Ok,
                 ..
             }
@@ -685,37 +686,39 @@ fn idempotent_native_render_revalidates_mutable_assets_before_cache_hit() {
             serde_json::json!({"type":"render","job_id":"job","path":file,"idempotency_key":"key"});
         let input = format!("{request}\n{{\"type\":\"shutdown\"}}\n");
         let output = SharedBuffer(Arc::new(Mutex::new(Vec::new())));
-        let cfg = ServerConfigV2 {
+        let cfg = SessionConfig {
             ops_store_dir: Some(root.join("store")),
-            ..ServerConfigV2::default()
+            ..SessionConfig::default()
         };
-        serve_v2(
+        serve_session(
             Cursor::new(input),
             output.clone(),
-            NativeV2Backend::new(Some(root.clone())),
+            NativeSessionBackend::new(Some(root.clone())),
             cfg,
             Arc::new(MetricsRegistry::new()),
         )
         .unwrap();
-        read_v2_responses(&output.0.lock().unwrap()).remove(0).0
+        read_session_responses(&output.0.lock().unwrap())
+            .remove(0)
+            .0
     };
     assert!(matches!(
         run(),
-        ResponseV2::Result {
+        SessionResponse::Result {
             status: JobStatus::Ok,
             ..
         }
     ));
     assert!(matches!(
         run(),
-        ResponseV2::Result {
+        SessionResponse::Result {
             status: JobStatus::Ok,
             ..
         }
     ));
     std::fs::write(&css, "p { color: blue; }").unwrap();
     assert!(
-        matches!(run(), ResponseV2::Result { status: JobStatus::Error, error: Some(e), .. } if e.code == "idempotency_conflict")
+        matches!(run(), SessionResponse::Result { status: JobStatus::Error, error: Some(e), .. } if e.code == "idempotency_conflict")
     );
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -739,28 +742,30 @@ fn idempotency_separates_native_asset_policies() {
         let request =
             serde_json::json!({"type":"render","job_id":"job","path":file,"idempotency_key":"key"});
         let output = SharedBuffer(Arc::new(Mutex::new(Vec::new())));
-        serve_v2(
+        serve_session(
             Cursor::new(format!("{request}\n{{\"type\":\"shutdown\"}}\n")),
             output.clone(),
-            NativeV2Backend::new(asset_dir),
-            ServerConfigV2 {
+            NativeSessionBackend::new(asset_dir),
+            SessionConfig {
                 ops_store_dir: Some(root.join("store")),
-                ..ServerConfigV2::default()
+                ..SessionConfig::default()
             },
             Arc::new(MetricsRegistry::new()),
         )
         .unwrap();
-        read_v2_responses(&output.0.lock().unwrap()).remove(0).0
+        read_session_responses(&output.0.lock().unwrap())
+            .remove(0)
+            .0
     };
     assert!(matches!(
         run(Some(root.clone())),
-        ResponseV2::Result {
+        SessionResponse::Result {
             status: JobStatus::Ok,
             ..
         }
     ));
     assert!(
-        matches!(run(None), ResponseV2::Result { status: JobStatus::Error, error: Some(e), .. } if e.code == "idempotency_conflict")
+        matches!(run(None), SessionResponse::Result { status: JobStatus::Error, error: Some(e), .. } if e.code == "idempotency_conflict")
     );
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -772,19 +777,19 @@ fn already_expired_job_returns_deadline_error() {
         "{\"type\":\"render\",\"job_id\":\"expired\",\"html_base64\":\"PHA+eDwvcD4=\",\"deadline_ms\":0}\n",
         "{\"type\":\"shutdown\"}\n",
     );
-    serve_v2(
+    serve_session(
         Cursor::new(input),
         out.clone(),
         SlowOnceBackend {
             delay: Duration::ZERO,
         },
-        ServerConfigV2::default(),
+        SessionConfig::default(),
         Arc::new(MetricsRegistry::new()),
     )
     .unwrap();
-    let frames = read_v2_responses(&out.0.lock().unwrap());
+    let frames = read_session_responses(&out.0.lock().unwrap());
     assert!(
-        matches!(&frames[0].0, ResponseV2::Result { status: JobStatus::Error, error: Some(e), .. } if e.code == "deadline_exceeded")
+        matches!(&frames[0].0, SessionResponse::Result { status: JobStatus::Error, error: Some(e), .. } if e.code == "deadline_exceeded")
     );
 }
 
@@ -834,7 +839,7 @@ fn sandbox_wall_timeout_includes_stalled_stdin() {
 #[cfg(target_os = "linux")]
 #[test]
 fn cancellation_terminates_descendant_holding_delegate_stdout() {
-    use ferrink_worker::protocol_v2::DelegateV2Backend;
+    use ferrink_worker::session::DelegateSessionBackend;
     use std::sync::mpsc;
     use std::time::Instant;
     let marker = std::env::temp_dir().join(format!(
@@ -843,7 +848,8 @@ fn cancellation_terminates_descendant_holding_delegate_stdout() {
         thread::current().id()
     ));
     let script = format!("sleep 30 & echo $! > '{}'; wait", marker.display());
-    let mut backend = DelegateV2Backend::new("/bin/sh".into(), vec!["-c".into(), script.into()]);
+    let mut backend =
+        DelegateSessionBackend::new("/bin/sh".into(), vec!["-c".into(), script.into()]);
     let token = CancelToken::new();
     let cancel = token.clone();
     let (tx, rx) = mpsc::channel();

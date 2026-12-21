@@ -15,12 +15,17 @@ fuzz_target!(|data: &[u8]| {
         max_dom_depth: 64,
         max_pages: 16,
         max_glyphs: 20_000,
+        max_table_cells: 4_096,
         ..RenderLimits::default()
     };
-    for mode in [CompatibilityMode::Strict, CompatibilityMode::Compatible] {
+    for (mode, deterministic) in [
+        (CompatibilityMode::Strict, false),
+        (CompatibilityMode::Compatible, true),
+    ] {
         let opts = RenderOptions {
             mode,
-            limits: limits.clone(),
+            limits,
+            deterministic,
             ..RenderOptions::default()
         };
         let _ = engine.render(&RenderInput::from_bytes(data), &opts);

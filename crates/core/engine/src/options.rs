@@ -216,6 +216,8 @@ pub struct RenderLimits {
     pub max_images: usize,
     pub max_fonts: usize,
     pub max_svg_nodes: usize,
+    /// Maximum cells (`rows * columns`) allocated in a table occupancy grid.
+    pub max_table_cells: usize,
     /// Optional cooperative wall-clock deadline in milliseconds.
     pub deadline_ms: Option<u64>,
 }
@@ -236,6 +238,7 @@ impl Default for RenderLimits {
             max_images: 1_000,
             max_fonts: 64,
             max_svg_nodes: 50_000,
+            max_table_cells: 200_000,
             deadline_ms: None,
         }
     }
@@ -352,7 +355,8 @@ pub struct DenyAllResolver;
 impl ResourceResolver for DenyAllResolver {
     fn resolve(&self, uri: &str, _max_bytes: usize) -> Result<Vec<u8>, ResourceError> {
         Err(ResourceError::Denied(format!(
-            "external resource access is denied by default: {uri}"
+            "external resource access is denied by default: {}",
+            crate::security::sanitize_uri_for_log(uri)
         )))
     }
 }
@@ -393,6 +397,7 @@ impl AuthorizedFileResolver {
 
 impl ResourceResolver for AuthorizedFileResolver {
     fn resolve(&self, uri: &str, max_bytes: usize) -> Result<Vec<u8>, ResourceError> {
+        let safe_uri = crate::security::sanitize_uri_for_log(uri);
         let rel = crate::security::validate_file_uri_input(uri)?;
         let candidate = Path::new(rel);
         let joined = if candidate.is_absolute() {
@@ -401,11 +406,11 @@ impl ResourceResolver for AuthorizedFileResolver {
             base.join(candidate)
         } else {
             return Err(ResourceError::Denied(format!(
-                "relative path without authorized base directory: {uri}"
+                "relative path without authorized base directory: {safe_uri}"
             )));
         };
         let canonical = fs::canonicalize(&joined)
-            .map_err(|e| ResourceError::NotFound(format!("{uri}: {e}")))?;
+            .map_err(|e| ResourceError::NotFound(format!("{safe_uri}: {e}")))?;
         let in_allowed_file = self
             .allowed_files
             .iter()
@@ -417,32 +422,32 @@ impl ResourceResolver for AuthorizedFileResolver {
                 .is_some_and(|base| canonical.starts_with(base));
         if !in_allowed_file && !in_allowed_dir {
             return Err(ResourceError::Denied(format!(
-                "path is not in caller allowlist: {uri}"
+                "path is not in caller allowlist: {safe_uri}"
             )));
         }
         use std::io::Read;
-        let file =
-            fs::File::open(&canonical).map_err(|e| ResourceError::Io(format!("{uri}: {e}")))?;
+        let file = fs::File::open(&canonical)
+            .map_err(|e| ResourceError::Io(format!("{safe_uri}: {e}")))?;
         let meta = file
             .metadata()
-            .map_err(|e| ResourceError::Io(format!("{uri}: {e}")))?;
+            .map_err(|e| ResourceError::Io(format!("{safe_uri}: {e}")))?;
         if !meta.is_file() {
             return Err(ResourceError::Denied(format!(
-                "authorized resource must be a regular file: {uri}"
+                "authorized resource must be a regular file: {safe_uri}"
             )));
         }
         if meta.len() > max_bytes as u64 {
             return Err(ResourceError::LimitExceeded(format!(
-                "{uri} exceeds {max_bytes} bytes"
+                "{safe_uri} exceeds {max_bytes} bytes"
             )));
         }
         let mut buf = Vec::new();
         file.take((max_bytes as u64).saturating_add(1))
             .read_to_end(&mut buf)
-            .map_err(|e| ResourceError::Io(format!("{uri}: {e}")))?;
+            .map_err(|e| ResourceError::Io(format!("{safe_uri}: {e}")))?;
         if buf.len() > max_bytes {
             return Err(ResourceError::LimitExceeded(format!(
-                "{uri} exceeds {max_bytes} bytes"
+                "{safe_uri} exceeds {max_bytes} bytes"
             )));
         }
         Ok(buf)
@@ -489,6 +494,9 @@ pub struct RenderOptions {
     pub cancel_token: Option<CancelToken>,
     /// Optional tenant/job identifier; when set, asset caching is isolated from shared cache.
     pub tenant_id: Option<String>,
+    /// When enabled, strips volatile PDF timestamps, normalizes producer/creator metadata,
+    /// embeds deterministic TrueType subsets, and derives `/ID` from SHA-256 of the body.
+    pub deterministic: bool,
 }
 
 impl Default for RenderOptions {
@@ -502,6 +510,7 @@ impl Default for RenderOptions {
             resolver: Arc::new(DenyAllResolver),
             cancel_token: None,
             tenant_id: None,
+            deterministic: false,
         }
     }
 }
@@ -515,6 +524,7 @@ impl fmt::Debug for RenderOptions {
             .field("clock", &self.clock)
             .field("locale", &self.locale)
             .field("tenant_id", &self.tenant_id)
+            .field("deterministic", &self.deterministic)
             .finish_non_exhaustive()
     }
 }

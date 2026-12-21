@@ -1,0 +1,8 @@
+homepage: "https://ferrink.dev"
+language: rust
+primary_contact: "security@ferrink.dev"
+main_repo: "https://github.com/Ferrink-Oficial/ferrink.git"
+fuzzing_engines:
+  - libfuzzer
+sanitizers:
+  - address

@@ -13,6 +13,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 ferrink = { path = "../crates/core" }
+render-core = { path = "../crates/core/engine" }
 
 [[bin]]
 name = "fuzz_html_render"
@@ -38,6 +39,13 @@ bench = false
 [[bin]]
 name = "fuzz_table_pagination"
 path = "fuzz_targets/fuzz_table_pagination.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_asset_decoders"
+path = "fuzz_targets/fuzz_asset_decoders.rs"
 test = false
 doc = false
 bench = false

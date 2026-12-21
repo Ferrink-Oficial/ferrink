@@ -1,0 +1,57 @@
+name: Continuous Fuzzing
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      seconds_per_target:
+        description: 'Maximum fuzzing seconds per target'
+        required: false
+        default: '30'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: libFuzzer (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - fuzz_html_render
+          - fuzz_css_styles
+          - fuzz_svg_vector
+          - fuzz_table_pagination
+          - fuzz_asset_decoders
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install nightly toolchain and cargo-fuzz
+        run: |
+          rustup toolchain install nightly --profile minimal
+          cargo +nightly install cargo-fuzz --locked
+      - name: Build and fuzz ${{ matrix.target }}
+        working-directory: fuzz
+        run: |
+          SECONDS_BUDGET="${{ github.event.inputs.seconds_per_target || '30' }}"
+          DICT_ARG=""
+          if [ -f "dictionaries/${{ matrix.target }}.dict" ]; then
+            DICT_ARG="-dict=dictionaries/${{ matrix.target }}.dict"
+          fi
+          cargo +nightly fuzz run "${{ matrix.target }}" \
+            "corpus/${{ matrix.target }}" \
+            "regressions/${{ matrix.target }}" \
+            -- $DICT_ARG -max_total_time="$SECONDS_BUDGET" -rss_limit_mb=2048
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: fuzz-artifacts-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}/
+          if-no-files-found: ignore

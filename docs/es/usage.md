@@ -83,13 +83,17 @@ El texto de los márgenes de página debe caber en el margen superior o inferior
 
 ## Worker de producción, sandbox y herramientas de publicación
 
-Para integración persistente en producción con recuperación de errores por trabajo, backpressure, cancelación y registros JSON sanitizados, use el Protocolo v2 (`--protocol v2`) o ejecute dentro del sandbox del SO (`--sandbox`):
+Para integración persistente en producción con recuperación de errores por trabajo, backpressure, cancelación, salida determinista, reintentos, métricas Prometheus/JSON y registros JSON sanitizados, use el protocolo de sesión (`--session`) o ejecute dentro del sandbox del SO (`--sandbox`):
 
 ```bash
-target/release/pdf-worker --protocol v2 --native --max-in-flight 4 --log-json --metrics-file runs/metrics.json
+target/release/ferrink render input.html -o output.pdf --deterministic
+target/release/pdf-worker --session --native --max-in-flight 4 --log-json --deterministic \
+  --ops-max-attempts 2 --metrics-file runs/metrics.json --metrics-prometheus-file runs/metrics.prom
 target/release/pdf-worker --sandbox --job-dir /tmp/job1 --require-net-ns -- target/release/pdf-worker --native
 python -m bench.release generate-sbom --output runs/sbom.cdx.json
 python -m bench.release rollout --binary target/release/pdf-worker --output runs/rollout-audit.json
 ```
+
+En Rust, defina `RenderOptions::deterministic = true` para salida reproducible bit a bit (ordenación canónica de recursos mediante `BTreeMap`, eliminación de marcas de tiempo volátiles, `/Producer` y `/Creator` normalizados, `/ID` determinista con SHA-256 y subsetting TrueType determinista en Rust puro). Use `ferrink::security::sanitize_for_log` para ocultar credenciales, tokens, URIs, correos electrónicos, CPF, SSN y tarjetas válidas según Luhn antes de emitir registros operativos.
 
 Consulte [Resiliencia e Integración de Producción](resilience-production.md) para políticas de seguridad, límites y SLOs.

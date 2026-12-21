@@ -82,13 +82,17 @@ Page margin text must fit its top or bottom margin and its horizontal space. The
 
 ## Production worker, sandbox, and release tools
 
-For persistent production integration with per-job error recovery, backpressure, cancellation, and sanitized JSON logging, run Protocol v2 (`--protocol v2`) or wrap execution in the OS sandbox (`--sandbox`):
+For persistent production integration with per-job error recovery, backpressure, cancellation, deterministic output, retries, Prometheus/JSON metrics, and sanitized JSON logging, run the session protocol (`--session`) or wrap execution in the OS sandbox (`--sandbox`):
 
 ```bash
-target/release/pdf-worker --protocol v2 --native --max-in-flight 4 --log-json --metrics-file runs/metrics.json
+target/release/ferrink render input.html -o output.pdf --deterministic
+target/release/pdf-worker --session --native --max-in-flight 4 --log-json --deterministic \
+  --ops-max-attempts 2 --metrics-file runs/metrics.json --metrics-prometheus-file runs/metrics.prom
 target/release/pdf-worker --sandbox --job-dir /tmp/job1 --require-net-ns -- target/release/pdf-worker --native
 python -m bench.release generate-sbom --output runs/sbom.cdx.json
 python -m bench.release rollout --binary target/release/pdf-worker --output runs/rollout-audit.json
 ```
+
+In Rust, set `RenderOptions::deterministic = true` for bit-reproducible output (canonical `BTreeMap` resource ordering, volatile timestamp stripping, normalized `/Producer` and `/Creator`, deterministic SHA-256 `/ID`, and pure-Rust deterministic TrueType subsetting). Use `ferrink::security::sanitize_for_log` to redact credentials, tokens, URIs, emails, CPFs, SSNs, and Luhn-valid card numbers before emitting operational logs.
 
 See [Resilience and Production Integration](resilience-production.md) for security policies, limits, and SLOs.

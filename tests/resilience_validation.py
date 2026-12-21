@@ -1,4 +1,4 @@
-"""Macro resilience validation suite for M6 (sandbox, limits, protocol v2, ops, release)."""
+"""Macro resilience validation suite for M6 (sandbox, limits, session protocol, ops, release, determinism)."""
 
 from __future__ import annotations
 
@@ -13,11 +13,13 @@ import os
 import select
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -33,8 +35,12 @@ from bench.release import (  # noqa: E402
     run_rollout_exercise,
     verify_manifest,
 )
+from tests.determinism_privacy_validation import (  # noqa: E402
+    verify_local as verify_determinism_privacy,
+)
 
 DEFAULT_WORKER = REPO_ROOT / "target" / "release" / "pdf-worker"
+DEFAULT_CLI = REPO_ROOT / "target" / "release" / "ferrink"
 
 
 def _kill_process_group(proc: subprocess.Popen) -> None:
@@ -325,7 +331,30 @@ def macro_external_limits_and_recovery(worker_bin: Path) -> dict[str, Any]:
         assert res_to.returncode != 0, "timed out worker must return non-zero"
         assert elapsed < 5.0, f"timeout took too long: {elapsed:.2f}s"
 
-        # 2. Next job via v2 survives SVG <use> bomb + recovers on valid job
+        # 2. Excessive memory kill under --sandbox --memory-bytes (128 MiB)
+        res_oom = subprocess.run(
+            [
+                str(worker_bin),
+                "--sandbox",
+                "--job-dir",
+                str(job_dir),
+                "--memory-bytes",
+                str(128 * 1024 * 1024),
+                "--wall-timeout-ms",
+                "5000",
+                "--",
+                sys.executable,
+                "-c",
+                "x = bytearray(300 * 1024 * 1024)",
+            ],
+            input=b"",
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+        assert res_oom.returncode != 0, "excessive memory child must fail under --memory-bytes"
+
+        # 3. Session survives SVG <use> bomb, PNG decompression bomb, and colspan/nested-table bomb + recovers
         defs = ['<g id="g0"><rect width="1" height="1"/></g>']
         for i in range(1, 18):
             defs.append(f'<g id="g{i}"><use href="#g{i-1}"/><use href="#g{i-1}"/></g>')
@@ -333,11 +362,33 @@ def macro_external_limits_and_recovery(worker_bin: Path) -> dict[str, Any]:
             '<!doctype html><html><body><svg width="20" height="20">'
             f"<defs>{''.join(defs)}</defs><use href=\"#g17\"/></svg></body></html>"
         ).encode("utf-8")
-        ok_html = b"<!doctype html><html><body><p>Recovered after bomb</p></body></html>"
+
+        def _png_chunk(tag: bytes, data: bytes) -> bytes:
+            crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+        png_bomb = (
+            b"\x89PNG\r\n\x1a\n"
+            + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", 10_000, 10_000, 8, 6, 0, 0, 0))
+            + _png_chunk(b"IDAT", zlib.compress(b"\x00"))
+            + _png_chunk(b"IEND", b"")
+        )
+        png_bomb_html = (
+            f'<!doctype html><html><body><img src="data:image/png;base64,{base64.b64encode(png_bomb).decode("ascii")}" width="10" height="10"/></body></html>'
+        ).encode("utf-8")
+
+        table_bomb_rows = (
+            "<tr>" + "".join('<td colspan="1000">x</td>' for _ in range(60)) + "</tr>"
+        ) * 4
+        table_bomb_html = (
+            f"<!doctype html><html><body><table>{table_bomb_rows}</table></body></html>"
+        ).encode("utf-8")
+
+        ok_html = b"<!doctype html><html><body><p>Recovered after bombs</p></body></html>"
 
         reqs = "\n".join(
             [
-                json.dumps({"type": "hello", "version": 2}),
+                json.dumps({"type": "hello", "version": 1}),
                 json.dumps(
                     {
                         "type": "render",
@@ -348,7 +399,21 @@ def macro_external_limits_and_recovery(worker_bin: Path) -> dict[str, Any]:
                 json.dumps(
                     {
                         "type": "render",
-                        "job_id": "after-bomb",
+                        "job_id": "bomb-png",
+                        "html_base64": base64.b64encode(png_bomb_html).decode("ascii"),
+                    }
+                ),
+                json.dumps(
+                    {
+                        "type": "render",
+                        "job_id": "bomb-table",
+                        "html_base64": base64.b64encode(table_bomb_html).decode("ascii"),
+                    }
+                ),
+                json.dumps(
+                    {
+                        "type": "render",
+                        "job_id": "after-bombs",
                         "html_base64": base64.b64encode(ok_html).decode("ascii"),
                     }
                 ),
@@ -357,7 +422,7 @@ def macro_external_limits_and_recovery(worker_bin: Path) -> dict[str, Any]:
         ) + "\n"
 
         proc = subprocess.Popen(
-            [str(worker_bin), "--protocol", "v2", "--native"],
+            [str(worker_bin), "--session", "--native"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -377,20 +442,24 @@ def macro_external_limits_and_recovery(worker_bin: Path) -> dict[str, Any]:
                     pdf = reader.read_exact(int(frame["pdf_bytes"]))
                     assert_valid_pdf_bytes(pdf)
                 results[frame["job_id"]] = frame
-        assert proc.wait(timeout=10) == 0
-        assert results["bomb-svg"]["status"] == "error"
-        assert results["bomb-svg"]["error"]["code"] == "limit_exceeded"
-        assert results["after-bomb"]["status"] == "ok"
+        assert proc.wait(timeout=15) == 0
+        for job_id in ("bomb-svg", "bomb-png", "bomb-table"):
+            assert results[job_id]["status"] == "error", f"{job_id} should fail"
+            assert results[job_id]["error"]["code"] == "limit_exceeded", results[job_id]
+        assert results["after-bombs"]["status"] == "ok"
 
         return {
             "passed": True,
             "timeout_kill_elapsed_s": round(elapsed, 3),
-            "bomb_error_code": results["bomb-svg"]["error"]["code"],
-            "recovered_after_bomb": True,
+            "oom_killed": True,
+            "bomb_error_codes": {
+                k: results[k]["error"]["code"] for k in ("bomb-svg", "bomb-png", "bomb-table")
+            },
+            "recovered_after_bombs": True,
         }
 
 
-def macro_protocol_v2_ordering_and_recovery(worker_bin: Path) -> dict[str, Any]:
+def macro_session_ordering_and_recovery(worker_bin: Path) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="m6_v2_") as td:
         metrics_path = Path(td) / "metrics.json"
         ok_b64 = base64.b64encode(
@@ -401,7 +470,7 @@ def macro_protocol_v2_ordering_and_recovery(worker_bin: Path) -> dict[str, Any]:
         ).decode("ascii")
 
         lines = [
-            json.dumps({"type": "hello", "version": 2, "client": "macro-test"}),
+            json.dumps({"type": "hello", "version": 1, "client": "macro-test"}),
             json.dumps({"type": "ping", "id": "ping-1"}),
             json.dumps({"type": "render", "job_id": "v2-ok-1", "html_base64": ok_b64}),
             json.dumps({"type": "render", "job_id": "v2-err-strict", "html_base64": bad_b64}),
@@ -412,8 +481,7 @@ def macro_protocol_v2_ordering_and_recovery(worker_bin: Path) -> dict[str, Any]:
         proc = subprocess.Popen(
             [
                 str(worker_bin),
-                "--protocol",
-                "v2",
+                "--session",
                 "--native",
                 "--log-json",
                 "--metrics-file",
@@ -467,47 +535,172 @@ def macro_protocol_v2_ordering_and_recovery(worker_bin: Path) -> dict[str, Any]:
 
 def macro_operations_crash_and_pii_redaction(worker_bin: Path) -> dict[str, Any]:
     canary_pii = "CANARY-PII-M6-98765"
+    canary_email = "ops.canary@example.com"
+    canary_cpf = "123.456.789-01"
     canary_tenant = "tenant-secret-acme-98765"
     with tempfile.TemporaryDirectory(prefix="m6_ops_") as td:
         tmp = Path(td)
-        html = f"<!doctype html><html><body><p>{canary_pii} Bearer SECRET_TOK</p></body></html>".encode(
-            "utf-8"
-        )
+        html = (
+            f"<!doctype html><html><body><p>{canary_pii} {canary_email} {canary_cpf} "
+            "Bearer SECRET_TOK</p></body></html>"
+        ).encode("utf-8")
+        fail_html = (
+            f'<!doctype html><html><body><img src="http://user:PASS_CANARY@127.0.0.1:9/x'
+            f'?email={canary_email}&cpf={canary_cpf}"/></body></html>'
+        ).encode("utf-8")
         b64 = base64.b64encode(html).decode("ascii")
+        fail_b64 = base64.b64encode(fail_html).decode("ascii")
 
-        # 1. Verify zero PII / tenant leaks in stderr JSON logs
+        # 1. Verify zero PII / tenant leaks on BOTH success and failure in stderr & stdout
         proc = subprocess.Popen(
-            [str(worker_bin), "--protocol", "v2", "--native", "--log-json"],
+            [str(worker_bin), "--session", "--native", "--log-json"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
         assert proc.stdin and proc.stdout and proc.stderr
-        req = json.dumps(
-            {
-                "type": "render",
-                "job_id": "pii-check",
-                "html_base64": b64,
-                "tenant_id": canary_tenant,
-            }
-        )
-        stdout_bytes, stderr_bytes = proc.communicate(input=(req + "\n").encode("utf-8"), timeout=10)
+        reqs_pii = "\n".join(
+            [
+                json.dumps(
+                    {
+                        "type": "render",
+                        "job_id": "pii-ok",
+                        "html_base64": b64,
+                        "tenant_id": canary_tenant,
+                    }
+                ),
+                json.dumps(
+                    {
+                        "type": "render",
+                        "job_id": f"pii-fail-{canary_email}",
+                        "html_base64": fail_b64,
+                        "tenant_id": canary_tenant,
+                    }
+                ),
+                json.dumps({"type": "shutdown"}),
+            ]
+        ) + "\n"
+        stdout_bytes, stderr_bytes = proc.communicate(input=reqs_pii.encode("utf-8"), timeout=15)
         assert proc.returncode == 0, f"pii check worker failed: {stderr_bytes.decode('utf-8', errors='replace')}"
         stderr_text = stderr_bytes.decode("utf-8", errors="replace")
-        nl0 = stdout_bytes.index(b"\n")
-        meta0 = json.loads(stdout_bytes[:nl0].decode("utf-8"))
-        assert meta0["status"] == "ok"
-        assert canary_pii not in stderr_text, "PII leaked into stderr logs!"
-        assert canary_tenant not in stderr_text, "raw tenant_id leaked into stderr logs!"
-        assert "SECRET_TOK" not in stderr_text, "Bearer token leaked into stderr logs!"
+        for needle in (canary_pii, canary_email, canary_cpf, canary_tenant, "SECRET_TOK", "PASS_CANARY"):
+            assert needle not in stderr_text, f"PII/secret {needle} leaked into stderr logs!"
+        # Parse stdout frames, skipping raw PDF payload bytes.
+        pos = 0
+        saw_ok = False
+        saw_err = False
+        while pos < len(stdout_bytes):
+            nl = stdout_bytes.index(b"\n", pos)
+            header_text = stdout_bytes[pos:nl].decode("utf-8")
+            frame = json.loads(header_text)
+            pos = nl + 1
+            if frame.get("status") == "ok" and frame.get("pdf_bytes"):
+                pos += int(frame["pdf_bytes"])
+                saw_ok = True
+            elif frame.get("status") == "error":
+                saw_err = True
+                for needle in (canary_email, canary_cpf, "PASS_CANARY"):
+                    assert needle not in json.dumps(frame.get("error", {})), f"error frame leaked {needle}"
+        assert saw_ok and saw_err
 
-        # 2. Real --ops-store idempotency, conflict detection, and stale-lock recovery
+        # 2. Real SIGKILL BEFORE write (worker holds exact lock file inside hung delegate)
         ops_dir = tmp / "ops_store"
-        (ops_dir / "locks").mkdir(parents=True)
-        # Plant a stale lock from a non-existent PID
-        stale_lock = ops_dir / "locks" / "dead_stale.lock"
-        stale_lock.write_text("999999:0\n", encoding="utf-8")
+        src_html = tmp / "hang.html"
+        src_html.write_bytes(html)
+        hang_delegate = tmp / "hang_delegate.py"
+        hang_delegate.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
 
+        kill_before = subprocess.Popen(
+            [
+                str(worker_bin),
+                "--session",
+                "--ops-store",
+                str(ops_dir),
+                "--delegate",
+                sys.executable,
+                str(hang_delegate),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        assert kill_before.stdin
+        kill_before.stdin.write(
+            (
+                json.dumps(
+                    {
+                        "type": "render",
+                        "job_id": "pre-crash",
+                        "path": str(src_html),
+                        "tenant_id": canary_tenant,
+                        "idempotency_key": "idem-sigkill-before",
+                    }
+                )
+                + "\n"
+            ).encode("utf-8")
+        )
+        kill_before.stdin.flush()
+
+        lock_dir = ops_dir / "locks"
+        deadline = time.monotonic() + 5.0
+        locks: list[Path] = []
+        while time.monotonic() < deadline:
+            if lock_dir.is_dir():
+                locks = list(lock_dir.glob("*.lock"))
+                if locks:
+                    break
+            time.sleep(0.02)
+        assert locks, "worker never created lock file before SIGKILL"
+        _kill_process_group(kill_before)
+        kill_before.wait(timeout=5)
+        assert not list((ops_dir / "commits").rglob("*.json")), "no commit should exist before write"
+
+        # 3. Plant uncommitted PDF + stray .tmp alongside stale lock to simulate crash after PDF write
+        (ops_dir / "tmp").mkdir(parents=True, exist_ok=True)
+        (ops_dir / "tmp" / "stray.pdf.tmp").write_bytes(b"partial")
+
+        # 4. Real SIGKILL AFTER commit before client shutdown, then restart and deliver duplicates
+        metrics_json = tmp / "metrics.json"
+        metrics_prom = tmp / "metrics.prom"
+        kill_after = subprocess.Popen(
+            [str(worker_bin), "--session", "--native", "--ops-store", str(ops_dir)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+            start_new_session=True,
+        )
+        assert kill_after.stdin and kill_after.stdout
+        kill_after.stdin.write(
+            (
+                json.dumps(
+                    {
+                        "type": "render",
+                        "job_id": "commit-1",
+                        "html_base64": b64,
+                        "tenant_id": canary_tenant,
+                        "idempotency_key": "idem-macro-1",
+                    }
+                )
+                + "\n"
+            ).encode("utf-8")
+        )
+        kill_after.stdin.flush()
+        commit_deadline = time.monotonic() + 5.0
+        commits: list[Path] = []
+        while time.monotonic() < commit_deadline:
+            commits = list((ops_dir / "commits").rglob("*.json"))
+            if commits:
+                break
+            time.sleep(0.02)
+        assert commits, "commit manifest was not written"
+        _kill_process_group(kill_after)
+        kill_after.wait(timeout=5)
+        first_manifest = json.loads(commits[0].read_text(encoding="utf-8"))
+        assert canary_tenant not in json.dumps(first_manifest), "raw tenant_id leaked in manifest"
+
+        # 5. Restart fresh worker: duplicate hit, mutated-spec conflict, cross-tenant same-key isolation, metrics
         mutated_b64 = base64.b64encode(
             b"<!doctype html><html><body><p>Mutated spec</p></body></html>"
         ).decode("ascii")
@@ -516,7 +709,16 @@ def macro_operations_crash_and_pii_redaction(worker_bin: Path) -> dict[str, Any]
                 json.dumps(
                     {
                         "type": "render",
-                        "job_id": "ops-1",
+                        "job_id": "ops-recover-before-write",
+                        "path": str(src_html),
+                        "tenant_id": canary_tenant,
+                        "idempotency_key": "idem-sigkill-before",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "type": "render",
+                        "job_id": "ops-dup-after-kill",
                         "html_base64": b64,
                         "tenant_id": canary_tenant,
                         "idempotency_key": "idem-macro-1",
@@ -525,18 +727,18 @@ def macro_operations_crash_and_pii_redaction(worker_bin: Path) -> dict[str, Any]
                 json.dumps(
                     {
                         "type": "render",
-                        "job_id": "ops-2-dup",
-                        "html_base64": b64,
-                        "tenant_id": canary_tenant,
-                        "idempotency_key": "idem-macro-1",
-                    }
-                ),
-                json.dumps(
-                    {
-                        "type": "render",
-                        "job_id": "ops-3-conflict",
+                        "job_id": "ops-conflict",
                         "html_base64": mutated_b64,
                         "tenant_id": canary_tenant,
+                        "idempotency_key": "idem-macro-1",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "type": "render",
+                        "job_id": "ops-other-tenant",
+                        "html_base64": mutated_b64,
+                        "tenant_id": "tenant-other-999",
                         "idempotency_key": "idem-macro-1",
                     }
                 ),
@@ -547,11 +749,16 @@ def macro_operations_crash_and_pii_redaction(worker_bin: Path) -> dict[str, Any]
         ops_proc = subprocess.Popen(
             [
                 str(worker_bin),
-                "--protocol",
-                "v2",
+                "--session",
                 "--native",
                 "--ops-store",
                 str(ops_dir),
+                "--ops-max-attempts",
+                "3",
+                "--metrics-file",
+                str(metrics_json),
+                "--metrics-prometheus-file",
+                str(metrics_prom),
             ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -574,13 +781,29 @@ def macro_operations_crash_and_pii_redaction(worker_bin: Path) -> dict[str, Any]
                 ops_results[frame["job_id"]] = frame
 
         assert ops_proc.wait(timeout=15) == 0
-        assert ops_results["ops-1"]["status"] == "ok"
-        assert ops_results["ops-2-dup"]["status"] == "ok"
-        assert ops_results["ops-2-dup"]["sha256"] == ops_results["ops-1"]["sha256"]
-        assert ops_results["ops-3-conflict"]["status"] == "error"
-        assert ops_results["ops-3-conflict"]["error"]["code"] == "idempotency_conflict"
+        assert ops_results["ops-recover-before-write"]["status"] == "ok"
+        assert ops_results["ops-dup-after-kill"]["status"] == "ok"
+        assert ops_results["ops-dup-after-kill"]["sha256"] == first_manifest["pdf_sha256"]
+        assert ops_results["ops-conflict"]["status"] == "error"
+        assert ops_results["ops-conflict"]["error"]["code"] == "idempotency_conflict"
+        assert ops_results["ops-other-tenant"]["status"] == "ok"
+        assert ops_results["ops-other-tenant"]["sha256"] != first_manifest["pdf_sha256"]
 
-        return {"passed": True, "pii_leaks": 0, "idempotency_verified": True}
+        m_json = json.loads(metrics_json.read_text(encoding="utf-8"))
+        m_prom = metrics_prom.read_text(encoding="utf-8")
+        assert m_json["idempotency_hits_total"] >= 1
+        assert m_json["idempotency_conflicts_total"] >= 1
+        assert "pdf_worker_idempotency_hits_total 1" in m_prom
+        assert "pdf_worker_idempotency_conflicts_total 1" in m_prom
+
+        return {
+            "passed": True,
+            "pii_leaks": 0,
+            "sigkill_before_write_recovered": True,
+            "sigkill_after_commit_hit": True,
+            "cross_tenant_isolated": True,
+            "prometheus_metrics_verified": True,
+        }
 
 
 def macro_release_sbom_provenance_rollout(worker_bin: Path) -> dict[str, Any]:
@@ -621,8 +844,8 @@ def macro_release_sbom_provenance_rollout(worker_bin: Path) -> dict[str, Any]:
         except ValueError:
             pass
 
-        base = [str(worker_bin), "--protocol", "v2", "--native"]
-        faulty = [str(worker_bin), "--protocol", "v2", "--native", "--max-pdf-bytes", "10"]
+        base = [str(worker_bin), "--session", "--native"]
+        faulty = [str(worker_bin), "--session", "--native", "--max-pdf-bytes", "10"]
         audit = run_rollout_exercise(base, base, faulty, output_path=rollout_path)
         assert audit["passed"] is True
         assert audit["fault_injection_rollback"]["rollback_triggered"] is True
@@ -638,12 +861,13 @@ def macro_release_sbom_provenance_rollout(worker_bin: Path) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="M6 macro resilience validation")
     parser.add_argument("--worker", type=Path, default=DEFAULT_WORKER)
+    parser.add_argument("--cli", type=Path, default=DEFAULT_CLI)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--require-net-ns", action="store_true")
     parser.add_argument(
         "--sections",
-        default="sandbox_isolation,external_limits_recovery,protocol_v2_ordering,"
-        "operations_crash_pii,release_sbom_rollout",
+        default="sandbox_isolation,external_limits_recovery,session_ordering,"
+        "operations_crash_pii,release_sbom_rollout,determinism_privacy",
         help="Comma-separated subset of sections to run (default: all).",
     )
     args = parser.parse_args(argv)
@@ -668,7 +892,7 @@ def main(argv: list[str] | None = None) -> int:
         "external_limits_recovery": lambda: macro_external_limits_and_recovery(
             args.worker
         ),
-        "protocol_v2_ordering": lambda: macro_protocol_v2_ordering_and_recovery(
+        "session_ordering": lambda: macro_session_ordering_and_recovery(
             args.worker
         ),
         "operations_crash_pii": lambda: macro_operations_crash_and_pii_redaction(
@@ -677,11 +901,16 @@ def main(argv: list[str] | None = None) -> int:
         "release_sbom_rollout": lambda: macro_release_sbom_provenance_rollout(
             args.worker
         ),
+        "determinism_privacy": lambda: verify_determinism_privacy(
+            args.cli, args.worker
+        ),
     }
     selected = [name.strip() for name in args.sections.split(",") if name.strip()]
     unknown = [name for name in selected if name not in section_fns]
     if unknown or not selected:
         raise SystemExit(f"unknown or empty --sections selection: {args.sections!r}")
+    if "determinism_privacy" in selected and not args.cli.is_file():
+        raise FileNotFoundError(f"CLI binary not found: {args.cli}")
 
     report = {"schema_version": 1, "worker": str(args.worker)}
     for name in selected:
