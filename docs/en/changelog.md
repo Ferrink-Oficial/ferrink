@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The clause matrix covers native findings. The macro gate checks selected mandatory Arlington entries in both editions. Xref streams require direct `/Filter` and `/DecodeParms` values. Arrays pair by position and accept `null` for default parameters. Indirect parameters trigger `xref-stream-invalid` before decoding.
+
 - Add a Linux sustained-memory regression for the persistent job worker with bounded workload, per-job RSS, peak RSS, and fail-closed checks.
 
 - Update documentation site dependencies to address npm audit advisories; building the site now requires Node.js 22.12.0 or newer.

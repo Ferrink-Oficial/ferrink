@@ -1208,21 +1208,9 @@ impl<'a> XrefWalk<'a> {
                 return None;
             }
         };
-        let filters = match dict_get_direct(&object.value, "Filter") {
-            Some(PdfObject::Name(name)) => vec![name.clone()],
-            Some(PdfObject::Array(items)) => items
-                .iter()
-                .filter_map(|item| match item {
-                    PdfObject::Name(name) => Some(name.clone()),
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
-        // DecodeParms for xref streams is a direct dictionary in practice;
-        // filter application here only needs its predictor fields.
-        let parms = decode_parms_from_direct(&object.value);
-        let decoded = match decode_xref_data(raw, &filters, parms, entry_len) {
+        let decoded = match xref_filters(&object.value)
+            .and_then(|filters| decode_xref_data(raw, &filters, entry_len))
+        {
             Ok(decoded) => decoded,
             Err(err) => {
                 self.error(
@@ -1305,15 +1293,72 @@ impl<'a> XrefWalk<'a> {
     }
 }
 
+// Parser::parse_value already bounds nesting by MAX_PARSE_DEPTH.
+fn is_direct_tree(value: &PdfObject) -> bool {
+    match value {
+        PdfObject::Ref(..) => false,
+        PdfObject::Array(items) => items.iter().all(is_direct_tree),
+        PdfObject::Dict(entries) => entries.iter().all(|(_, item)| is_direct_tree(item)),
+        _ => true,
+    }
+}
+
+// ISO 32000, 7.5.8.2 and approved correction #246. Decoding must
+// not depend on objects whose offsets are in the stream being decoded.
+fn xref_filters(dict: &PdfObject) -> Result<Vec<(&str, DecodeParms)>, String> {
+    use PdfObject::*;
+    let filter = dict_get_direct(dict, "Filter");
+    let filters = match filter {
+        None | Some(Null) => &[][..],
+        Some(item @ Name(_)) => std::slice::from_ref(item),
+        Some(Array(items)) if !items.is_empty() => items.as_slice(),
+        _ => return Err("expected direct /Filter name or nonempty array".into()),
+    };
+    let params = match dict_get_direct(dict, "DecodeParms").or_else(|| dict_get_direct(dict, "DP"))
+    {
+        None | Some(Null) => None,
+        Some(item @ Dict(_)) if matches!(filter, Some(Name(_))) => Some(std::slice::from_ref(item)),
+        Some(Array(items)) if matches!(filter, Some(Array(_))) && items.len() == filters.len() => {
+            Some(items.as_slice())
+        }
+        _ => return Err("expected direct /DecodeParms matching /Filter".into()),
+    };
+    filters
+        .iter()
+        .enumerate()
+        .map(|(i, filter)| {
+            let Name(name) = filter else {
+                return Err("expected direct /Filter array element".into());
+            };
+            let param = params.map(|items| &items[i]);
+            match param {
+                None | Some(Null) => (),
+                Some(value @ Dict(entries)) if is_direct_tree(value) => {
+                    for (key, field) in entries {
+                        if matches!(
+                            key.as_str(),
+                            "Predictor" | "Columns" | "Colors" | "BitsPerComponent"
+                        ) && !matches!(field, Int(_))
+                        {
+                            return Err(format!("expected integer /DecodeParms /{key}"));
+                        }
+                    }
+                }
+                _ => return Err("expected direct /DecodeParms dictionary and values".into()),
+            }
+            Ok((name.as_str(), decode_parms_from_direct(param)))
+        })
+        .collect()
+}
+
 fn decode_xref_data(
     raw: &[u8],
-    filters: &[String],
-    parms: DecodeParms,
+    filters: &[(&str, DecodeParms)],
     entry_len: usize,
 ) -> Result<Vec<u8>, String> {
     let mut data = raw.to_vec();
-    for filter in filters {
-        data = match filter.as_str() {
+    for &(filter, parms) in filters {
+        data = match filter {
             "FlateDecode" | "Fl" => {
                 let inflated = inflate_limited(&data)?;
                 apply_predictor(&inflated, parms, Some(entry_len))?
@@ -1327,16 +1372,14 @@ fn decode_xref_data(
     Ok(data)
 }
 
-fn decode_parms_from_direct(dict_obj: &PdfObject) -> DecodeParms {
+fn decode_parms_from_direct(param: Option<&PdfObject>) -> DecodeParms {
     let mut out = DecodeParms {
         predictor: 1,
         colors: 1,
         bits_per_component: 8,
         columns: 1,
     };
-    if let Some(parms) =
-        dict_get_direct(dict_obj, "DecodeParms").or_else(|| dict_get_direct(dict_obj, "DP"))
-    {
+    if let Some(parms) = param {
         if let Some(v) = dict_int(parms, "Predictor") {
             out.predictor = v;
         }
@@ -2452,5 +2495,57 @@ pub fn validate_pdf_iso32000(bytes: &[u8]) -> Iso32000Report {
         stream_count,
         page_count,
         findings,
+    }
+}
+
+#[cfg(test)]
+mod xref_filter_tests {
+    use super::*;
+
+    fn parse(data: &[u8]) -> Result<Vec<i64>, String> {
+        let dict = Parser::new(data, 0).parse_value(0).unwrap();
+        Ok(xref_filters(&dict)?
+            .iter()
+            .map(|(_, p)| p.predictor)
+            .collect())
+    }
+
+    #[test]
+    fn direct_parameters_follow_filter_positions() {
+        assert_eq!(parse(b"<< /Filter /Fl /DecodeParms << /Extra [<< /A 1 >>] /Predictor 12 /Colors 1 /BitsPerComponent 8 /Columns 1 >> >>").unwrap(), [12]);
+        assert_eq!(parse(b"<<>>").unwrap(), Vec::<i64>::new());
+        assert_eq!(parse(b"<< /Filter /FlateDecode >>").unwrap(), [1]);
+        assert_eq!(
+            parse(b"<< /Filter /FlateDecode /DecodeParms << /Predictor 2 >> >>").unwrap(),
+            [2]
+        );
+        assert_eq!(
+            parse(b"<< /Filter [/AHx /Fl] /DecodeParms [null << /Predictor 12 >>] >>").unwrap(),
+            [1, 12]
+        );
+    }
+
+    #[test]
+    fn invalid_parameters_do_not_silently_use_defaults() {
+        for dict in [
+            "<< /Filter /Fl /DecodeParms << /Extra [<< /Item 1 0 R >>] >> >>",
+            "<< /Filter [/Fl] /DecodeParms [<< /Extra << /Items [2 0 R] >> >>] >>",
+            "<< /Filter /Fl /DecodeParms << /Predictor 2.5 >> >>",
+            "<< /Filter /Fl /DecodeParms << /Columns (7) >> >>",
+            "<< /Filter /Fl /DecodeParms << /Colors true >> >>",
+            "<< /Filter /Fl /DecodeParms << /BitsPerComponent /Eight >> >>",
+            "<< /Filter 1 0 R >>",
+            "<< /Filter [1 0 R] >>",
+            "<< /Filter [] >>",
+            "<< /Filter /Fl /DecodeParms 2 0 R >>",
+            "<< /Filter /Fl /DecodeParms << /Columns 3 0 R >> >>",
+            "<< /Filter [/Fl] /DecodeParms [2 0 R] >>",
+            "<< /Filter [/Fl] /DecodeParms [] >>",
+            "<< /Filter [/Fl] /DecodeParms [null null] >>",
+            "<< /Filter /Fl /DecodeParms [null] >>",
+            "<< /Filter [/Fl] /DecodeParms <<>> >>",
+        ] {
+            assert!(parse(dict.as_bytes()).is_err(), "{dict}");
+        }
     }
 }

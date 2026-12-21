@@ -1,4 +1,4 @@
-"""ISO 32000 structural validation gate (M7, first slice).
+"""ISO 32000 structural validation gate (M7, Arlington subset).
 
 Usage:
     python tests/iso32000_validation.py [--output report.json]
@@ -32,6 +32,8 @@ from PIL import Image
 import pypdf
 import pypdfium2 as pdfium
 from pypdf import PdfReader
+
+from arlington import REVISION, check
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -121,20 +123,24 @@ def qpdf_check(pdf_path: Path):
     }
 
 
-def build_xref_stream_fixture() -> bytes:
+def build_xref_stream_fixture(extra_objects=None) -> bytes:
     """Minimal one-page document with a predictor-coded xref stream."""
     header = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
     bodies = {
         1: b"<< /Type /Catalog /Pages 2 0 R >>",
         2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+        3: b"<< /Type /Pages /Parent 2 0 R /Kids [4 0 R] /Count 1 "
+           b"/MediaBox [0 0 612 792] /Resources << >> >>",
+        4: b"<< /Type /Page /Parent 3 0 R >>",
     }
+    if extra_objects:
+        bodies.update(extra_objects)
     out = bytearray(header)
     offsets = {}
     for obj_id in sorted(bodies):
         offsets[obj_id] = len(out)
         out += b"%d 0 obj\n" % obj_id + bodies[obj_id] + b"\nendobj\n"
-    xref_id = 4
+    xref_id = len(bodies) + 1
     xref_offset = len(out)
     entries = []
     for obj_id in range(xref_id + 1):
@@ -158,11 +164,11 @@ def build_xref_stream_fixture() -> bytes:
         predicted += bytes((cur - prev) & 0xFF for cur, prev in zip(row, previous))
         previous = row
     compressed = zlib.compress(bytes(predicted))
-    out += b"4 0 obj\n"
+    out += b"%d 0 obj\n" % xref_id
     out += (
-        b"<< /Type /XRef /Size 5 /Root 1 0 R /W [1 4 2] /Length %d "
+        b"<< /Type /XRef /Size %d /Root 1 0 R /W [1 4 2] /Length %d "
         b"/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 7 >> >>\nstream\n"
-        % len(compressed)
+        % (xref_id + 1, len(compressed))
     )
     out += compressed
     out += b"\nendstream\nendobj\n"
@@ -187,6 +193,9 @@ def main() -> None:
     failures = []
     report = {"fixtures": [], "negatives": [], "xref_stream": {}, "qpdf_required": args.require_qpdf}
 
+    versions = ("1.7", "2.0")
+    report["arlington_revision"] = REVISION
+    report["arlington_negatives"] = []
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
         # Generated fixtures (invoice/table-1200/svg) are gitignored and
@@ -220,6 +229,12 @@ def main() -> None:
                 "page_count": validation["page_count"] if validation else None,
                 "findings": validation["findings"] if validation else stderr,
             }
+            entry["arlington"] = {}
+            for version in versions:
+                result = check(dest, version)
+                entry["arlington"][version] = result
+                if result["errors"] or not result["objects"]["PageObject"]:
+                    failures.append(f"{name}: Arlington {version} {result['errors'][:5]}")
             entry["qpdf"] = qpdf_check(dest)
             entry["readers"] = reader_checks(dest)
             if not entry["valid"]:
@@ -236,6 +251,18 @@ def main() -> None:
             report["fixtures"].append(entry)
 
         invoice_bytes = rendered["invoice"].read_bytes()
+
+        # Equal-length mutations leave all xref offsets intact.
+        for key, replacement in ((b"/MediaBox", b"/MediaBad"), (b"/Resources", b"/ResourcXs")):
+            path = tmp_dir / (key[1:].decode() + ".pdf")
+            path.write_bytes(invoice_bytes.replace(key, replacement, 1))
+            for version in versions:
+                errors = check(path, version)["errors"]
+                report["arlington_negatives"].append({
+                    "version": version, "mutation": "remove" + key.decode(), "errors": errors,
+                })
+                if "PageObject" + key.decode() not in errors:
+                    failures.append(f"Arlington {version} missed missing {key!r}")
 
         def negative(name, data, expected_code):
             path = tmp_dir / f"negative-{name}.pdf"
@@ -258,6 +285,8 @@ def main() -> None:
             if not detected:
                 failures.append(f"negative {name}: mutation was not detected")
 
+        negative("indirect-xref-params", build_xref_stream_fixture().replace(
+            b"<< /Predictor 12 /Columns 7 >>", b"1 0 R"), "xref-stream-invalid")
         negative("truncated", invoice_bytes[:-200], None)
 
         mutated = bytearray(invoice_bytes)
@@ -291,6 +320,12 @@ def main() -> None:
             "findings": validation["findings"] if validation else _stderr,
             "qpdf": qpdf_check(xref_path),
         }
+        report["xref_stream"]["arlington"] = {}
+        for version in versions:
+            result = check(xref_path, version)
+            report["xref_stream"]["arlington"][version] = result
+            if result["errors"] or result["objects"]["PageTreeNode"] != 1 or result["objects"]["PageObject"] != 1:
+                failures.append(f"Arlington {version} intermediate page tree: {result}")
         if not report["xref_stream"]["valid"]:
             failures.append("xref-stream fixture was rejected by the validator")
         qpdf_entry = report["xref_stream"]["qpdf"]
