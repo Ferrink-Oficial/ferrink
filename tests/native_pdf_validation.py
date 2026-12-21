@@ -202,7 +202,7 @@ def check_negative_readers_and_rejections(directory: Path, sample_pdf: bytes) ->
     for name, bad_html in [
         ("nul.html", "<p>a\x00b</p>"),
         ("ctrl.html", "<p>a\x01b</p>"),
-        ("non_bidi_rtl.html", "<p>مرحبا</p>"),
+        ("invalid_dir_attr.html", '<p dir="bogus">x</p>'),
         ("canvas_unsupported.html", "<canvas></canvas>"),
         ("script_unsupported.html", "<script>alert(1)</script><p>x</p>"),
         ("external_img.html", '<img src="/etc/passwd">'),

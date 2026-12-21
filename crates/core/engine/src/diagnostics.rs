@@ -397,9 +397,9 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
         CoverageEntry {
             category: "text",
             feature: "bidi-rtl-scripts",
-            status: CoverageStatus::PlannedLaterMilestone,
-            milestone: "Planned",
-            notes: "RTL scripts and bidi controls diagnosed as Unsupported (bidi-rtl-unsupported) pending web-compatibility bidi support; full typography corpus compatibility depends on web-compatibility bidi support",
+            status: CoverageStatus::Supported,
+            milestone: "M4",
+            notes: "UAX #9 visual run reordering via unicode-bidi, harfrust RTL shaping (Arabic contextual joining/ligatures), HTML dir=\"ltr|rtl|auto\", CSS direction: ltr|rtl, and RTL default right alignment; unicode-bidi CSS property and logical box properties remain planned",
         },
         CoverageEntry {
             category: "pdf",

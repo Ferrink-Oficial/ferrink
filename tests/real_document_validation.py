@@ -294,14 +294,17 @@ def verify_catalog_integrity(catalog_path: Path, thresholds: dict) -> dict:
 def run_negative_checks(cdir: Path, bl_pdf: bytes, bl_weasy: bytes, spec: dict, thresholds: dict) -> list[str]:
     caught = []
 
-    # 1. Unmodified typography fixture with Arabic RTL must fail closed in Strict mode.
-    try:
-        render_native(cdir / "typography.html")
-    except RuntimeError as err:
-        assert "bidi-rtl-unsupported" in str(err) or "dir=\"rtl\"" in str(err), str(err)
-        caught.append("strict_bidi_rtl_rejection")
-    else:
-        raise AssertionError("unmodified typography.html with RTL unexpectedly succeeded")
+    # 1. Invalid HTML dir attribute must fail closed in Strict mode.
+    with tempfile.TemporaryDirectory() as tmp:
+        bad_dir = Path(tmp) / "invalid-dir.html"
+        bad_dir.write_text('<p dir="bogus">Invalid dir</p>', encoding="utf-8")
+        try:
+            render_native(bad_dir)
+        except RuntimeError as err:
+            assert "bidi-dir-invalid" in str(err) or 'dir="bogus"' in str(err), str(err)
+            caught.append("strict_invalid_dir_rejection")
+        else:
+            raise AssertionError('invalid dir="bogus" unexpectedly succeeded')
 
     # 2. Default DenyAllResolver denies business-letter.html local asset resolution.
     real_dir = (ROOT / "tests/corpus/real").resolve()

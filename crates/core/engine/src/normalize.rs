@@ -195,23 +195,6 @@ fn normalize_children(
         match &node.kind {
             DomNodeKind::Document | DomNodeKind::Doctype { .. } | DomNodeKind::Comment => {}
             DomNodeKind::Text(text) => {
-                if let Some(ch) = text.chars().find(|&c| is_strong_rtl_or_bidi(c)) {
-                    let loc = make_location(node.line, 1, doc.source_label.as_deref());
-                    diagnostics.push(
-                        Diagnostic::new(
-                            DiagnosticKind::Unsupported,
-                            "bidi-rtl-unsupported",
-                            PipelineStage::Normalization,
-                            "unicode-bidi",
-                            format!(
-                                "bidirectional/RTL script character U+{:04X} requires the M8 bidi pipeline",
-                                ch as u32
-                            ),
-                        )
-                        .with_location(Some(loc))
-                        .with_affects_layout(true),
-                    );
-                }
                 if in_body {
                     out_nodes.push(NormalizedNode::Text(text.clone()));
                 }
@@ -804,14 +787,18 @@ fn check_attributes(
                 }
             }
             "dir" => {
-                if !attr.value.trim().eq_ignore_ascii_case("ltr") {
+                let dir = attr.value.trim().to_ascii_lowercase();
+                if !matches!(dir.as_str(), "ltr" | "rtl" | "auto") {
                     diagnostics.push(
                         Diagnostic::new(
                             DiagnosticKind::Unsupported,
-                            "bidi-dir-unsupported",
+                            "bidi-dir-invalid",
                             PipelineStage::Normalization,
                             "dir",
-                            format!("HTML dir=\"{}\" requires the M8 bidi pipeline", attr.value),
+                            format!(
+                                "invalid HTML dir=\"{}\" (expected ltr, rtl, or auto)",
+                                attr.value
+                            ),
                         )
                         .with_location(Some(loc.clone()))
                         .with_affects_layout(true),
@@ -909,24 +896,4 @@ fn is_allowed_link_href(href: &str) -> bool {
     }
     let lower = trimmed.to_ascii_lowercase();
     lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")
-}
-
-/// Detects RTL scripts and Unicode bidirectional control characters reserved for M8.
-fn is_strong_rtl_or_bidi(ch: char) -> bool {
-    matches!(
-        ch as u32,
-        0x0590..=0x05FF // Hebrew
-            | 0x0600..=0x06FF // Arabic
-            | 0x0700..=0x074F // Syriac
-            | 0x0750..=0x077F // Arabic Supplement
-            | 0x0780..=0x07BF // Thaana
-            | 0x07C0..=0x07FF // NKo
-            | 0x0800..=0x085F // Samaritan / Mandaic
-            | 0x08A0..=0x08FF // Arabic Extended-A
-            | 0x200F // Right-to-Left Mark
-            | 0x202A..=0x202E // Bidi embedding/override
-            | 0x2066..=0x2069 // Bidi isolates
-            | 0xFB1D..=0xFDFF // Hebrew/Arabic Presentation Forms-A
-            | 0xFE70..=0xFEFF // Arabic Presentation Forms-B (excluding BOM U+FEFF? U+FEFF is ZWNBSP, skip FEFF)
-    ) && ch != '\u{FEFF}'
 }

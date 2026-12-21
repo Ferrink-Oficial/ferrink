@@ -32,6 +32,7 @@ class RealDocumentEvidenceTest(unittest.TestCase):
             "columns",
             "labels",
             "typography_ltr",
+            "typography",
         }
         self.assertEqual(set(thresholds["corpus_fixtures"].keys()), expected_fixtures)
 

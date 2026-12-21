@@ -563,7 +563,7 @@ impl<'a> TextWork<'a> {
             .get(font)
             .and_then(|face| {
                 let scale = font_size_pt / f32::from(face.units_per_em);
-                let buffer = shape_buffer(face, &text)?;
+                let buffer = shape_buffer(face, &text, crate::bidi::contains_rtl(&text))?;
                 Some(
                     buffer
                         .glyph_positions()
@@ -3875,16 +3875,40 @@ fn build_shaped_line(
     let mut descent_pt = 0.0f32;
     let mut max_rep_outer_h = 0.0f32;
     let mut text_align = TextAlign::Left;
+    let mut text_align_explicit = false;
+    let has_bidi = grouped.iter().any(|seg| match seg {
+        GroupedSegment::Text { style, text, .. } => {
+            style.direction != crate::styles::TextDirection::Ltr || crate::bidi::contains_rtl(text)
+        }
+        _ => false,
+    });
+    let has_non_text_segs = grouped
+        .iter()
+        .any(|seg| !matches!(seg, GroupedSegment::Text { .. }));
 
-    for seg in grouped {
-        match seg {
-            GroupedSegment::Text {
+    if has_bidi && !has_non_text_segs {
+        struct BidiSpan {
+            range: std::ops::Range<usize>,
+            font_id: FontId,
+            style: Arc<ComputedStyle>,
+            href: Option<String>,
+        }
+        let mut combined = String::new();
+        let mut spans: Vec<BidiSpan> = Vec::with_capacity(grouped.len());
+        let mut base_dir = crate::styles::TextDirection::Ltr;
+        for (idx, seg) in grouped.into_iter().enumerate() {
+            if let GroupedSegment::Text {
                 font_id,
                 style,
                 text,
                 href,
-            } => {
+            } = seg
+            {
+                if idx == 0 {
+                    base_dir = style.direction;
+                }
                 text_align = style.text_align;
+                text_align_explicit = style.text_align_explicit;
                 let lh = style.line_height.resolve_pt(style.font_size_pt);
                 text_line_height_pt = text_line_height_pt.max(lh);
                 if let Some(face) = fonts.get(font_id) {
@@ -3893,38 +3917,106 @@ fn build_shaped_line(
                     ascent_pt = ascent_pt.max(asc);
                     descent_pt = descent_pt.min(desc);
                 }
-                let mut run = shape_run(
+                let start = combined.len();
+                combined.push_str(&text);
+                let end = combined.len();
+                spans.push(BidiSpan {
+                    range: start..end,
                     font_id,
-                    &style,
-                    text,
-                    href.as_deref().map(str::to_owned),
-                    fonts,
-                );
+                    style,
+                    href: href.as_deref().map(str::to_owned),
+                });
+            }
+        }
+        let (para_level, visual_runs) = crate::bidi::visual_text_runs(&combined, base_dir);
+        if para_level.is_rtl() && !text_align_explicit {
+            text_align = TextAlign::Right;
+        }
+        for vrun in visual_runs {
+            let mut slices: Vec<(FontId, Arc<ComputedStyle>, String, Option<String>)> = Vec::new();
+            for span in &spans {
+                let s = vrun.byte_range.start.max(span.range.start);
+                let e = vrun.byte_range.end.min(span.range.end);
+                if s < e
+                    && let Some(slice) = combined.get(s..e)
+                {
+                    slices.push((
+                        span.font_id,
+                        Arc::clone(&span.style),
+                        slice.to_owned(),
+                        span.href.clone(),
+                    ));
+                }
+            }
+            if vrun.is_rtl() {
+                slices.reverse();
+            }
+            for (font_id, style, slice_text, href) in slices {
+                let mut run = shape_run(font_id, &style, slice_text, href, vrun.is_rtl(), fonts);
                 run.x_offset_pt = width_pt;
                 width_pt += run.width_pt;
                 runs.push(run);
             }
-            GroupedSegment::Replaced(rep) => {
-                text_align = units
-                    .first()
-                    .map_or(TextAlign::Left, |u| u.style.text_align);
-                let outer_h = rep.outer_height_pt();
-                max_rep_outer_h = max_rep_outer_h.max(outer_h);
-                ascent_pt = ascent_pt.max(outer_h);
-                let start_x = width_pt;
-                width_pt += rep.outer_width_pt();
-                raw_replaced.push((start_x, rep));
-            }
-            GroupedSegment::InlineBox(ib) => {
-                text_align = units
-                    .first()
-                    .map_or(TextAlign::Left, |u| u.style.text_align);
-                let outer_h = ib.outer_height_pt;
-                max_rep_outer_h = max_rep_outer_h.max(outer_h);
-                ascent_pt = ascent_pt.max(outer_h);
-                let start_x = width_pt;
-                width_pt += ib.outer_width_pt;
-                raw_boxes.push((start_x, ib));
+        }
+    } else {
+        for seg in grouped {
+            match seg {
+                GroupedSegment::Text {
+                    font_id,
+                    style,
+                    text,
+                    href,
+                } => {
+                    text_align = style.text_align;
+                    text_align_explicit = style.text_align_explicit;
+                    let is_rtl = style.direction == crate::styles::TextDirection::Rtl
+                        || (style.direction == crate::styles::TextDirection::Auto
+                            && crate::bidi::contains_rtl(&text));
+                    if is_rtl && !text_align_explicit {
+                        text_align = TextAlign::Right;
+                    }
+                    let lh = style.line_height.resolve_pt(style.font_size_pt);
+                    text_line_height_pt = text_line_height_pt.max(lh);
+                    if let Some(face) = fonts.get(font_id) {
+                        let asc = f32::from(face.ascender) * style.font_size_pt / 1000.0;
+                        let desc = f32::from(face.descender) * style.font_size_pt / 1000.0;
+                        ascent_pt = ascent_pt.max(asc);
+                        descent_pt = descent_pt.min(desc);
+                    }
+                    let mut run = shape_run(
+                        font_id,
+                        &style,
+                        text,
+                        href.as_deref().map(str::to_owned),
+                        is_rtl,
+                        fonts,
+                    );
+                    run.x_offset_pt = width_pt;
+                    width_pt += run.width_pt;
+                    runs.push(run);
+                }
+                GroupedSegment::Replaced(rep) => {
+                    text_align = units
+                        .first()
+                        .map_or(TextAlign::Left, |u| u.style.text_align);
+                    let outer_h = rep.outer_height_pt();
+                    max_rep_outer_h = max_rep_outer_h.max(outer_h);
+                    ascent_pt = ascent_pt.max(outer_h);
+                    let start_x = width_pt;
+                    width_pt += rep.outer_width_pt();
+                    raw_replaced.push((start_x, rep));
+                }
+                GroupedSegment::InlineBox(ib) => {
+                    text_align = units
+                        .first()
+                        .map_or(TextAlign::Left, |u| u.style.text_align);
+                    let outer_h = ib.outer_height_pt;
+                    max_rep_outer_h = max_rep_outer_h.max(outer_h);
+                    ascent_pt = ascent_pt.max(outer_h);
+                    let start_x = width_pt;
+                    width_pt += ib.outer_width_pt;
+                    raw_boxes.push((start_x, ib));
+                }
             }
         }
     }
@@ -4069,11 +4161,15 @@ fn group_segments(units: &[ResolvedUnit]) -> Vec<GroupedSegment> {
     segments
 }
 
-fn shape_buffer(face: &FontFaceData, text: &str) -> Option<harfrust::Buffer> {
+fn shape_buffer(face: &FontFaceData, text: &str, is_rtl: bool) -> Option<harfrust::Buffer> {
     let shaper = harfrust::ShaperFont::new(face.skrifa_font());
     let mut buffer = harfrust::Buffer::new();
     buffer.push_str(text);
-    buffer.set_direction(harfrust::Direction::LeftToRight);
+    buffer.set_direction(if is_rtl {
+        harfrust::Direction::RightToLeft
+    } else {
+        harfrust::Direction::LeftToRight
+    });
     buffer.guess_segment_properties();
     harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::default()).ok()?;
     Some(buffer)
@@ -4084,6 +4180,7 @@ fn shape_run(
     style: &ComputedStyle,
     text: String,
     href: Option<String>,
+    is_rtl: bool,
     fonts: &FontCatalog,
 ) -> ShapedRun {
     let synthetic_oblique = fonts.needs_synthetic_oblique(font_id, style.font_style);
@@ -4104,7 +4201,7 @@ fn shape_run(
         };
     };
 
-    let Some(buffer) = shape_buffer(face_data, &text) else {
+    let Some(buffer) = shape_buffer(face_data, &text, is_rtl) else {
         return ShapedRun {
             font_id,
             font_size_pt: style.font_size_pt,
@@ -4126,19 +4223,29 @@ fn shape_run(
     let scale = style.font_size_pt / f32::from(face_data.units_per_em);
     let letter_spacing = style.letter_spacing_pt;
 
+    // Build sorted unique cluster byte offsets so RTL runs (whose shaped glyph
+    // infos have descending cluster indices) slice logical text accurately.
+    let mut cluster_offsets: Vec<usize> = infos
+        .iter()
+        .map(|info| (info.cluster as usize).min(text.len()))
+        .collect();
+    cluster_offsets.sort_unstable();
+    cluster_offsets.dedup();
+
     let mut glyphs = Vec::with_capacity(infos.len());
     let mut width_pt = 0.0f32;
     let mut i = 0usize;
     while i < infos.len() {
-        let cluster_start = infos[i].cluster as usize;
+        let cluster_start = (infos[i].cluster as usize).min(text.len());
         let mut group_end = i + 1;
-        while group_end < infos.len() && infos[group_end].cluster as usize == cluster_start {
+        while group_end < infos.len()
+            && (infos[group_end].cluster as usize).min(text.len()) == cluster_start
+        {
             group_end += 1;
         }
-        let cluster_end = if group_end < infos.len() {
-            (infos[group_end].cluster as usize).min(text.len())
-        } else {
-            text.len()
+        let cluster_end = match cluster_offsets.binary_search(&cluster_start) {
+            Ok(pos) if pos + 1 < cluster_offsets.len() => cluster_offsets[pos + 1],
+            _ => text.len(),
         };
         let cluster_str = text.get(cluster_start..cluster_end).unwrap_or("");
         let glyph_count = group_end - i;
