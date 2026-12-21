@@ -27,6 +27,13 @@ pub mod inspect {
     };
 }
 
+pub mod structure {
+    //! ISO 32000 structural validation report types.
+    pub use render_core::pdf_structure::{
+        Iso32000Report, StructureFinding, StructureSeverity, validate_pdf_iso32000,
+    };
+}
+
 pub mod options {
     //! Rendering inputs, page geometry, resource resolvers, font catalog, and resource limits.
     pub use render_core::fonts::{FontCatalog, FontStyle, FontWeight};
@@ -140,4 +147,12 @@ pub fn render_html(html: &str) -> Result<Pdf, RenderError> {
 /// structural validity or conformance; xref streams are not supported.
 pub fn validate_pdf(bytes: &[u8]) -> PdfValidationReport {
     inspect::validate_pdf_structure(bytes)
+}
+
+/// Validates ISO 32000 file-structure invariants (classic xref tables and
+/// streams, object streams, stream lengths, references, page tree, font
+/// descriptors, and color spaces). A passing report is not proof of full
+/// standards conformance; see `validate_pdf` for the limited screening.
+pub fn validate_pdf_iso32000(bytes: &[u8]) -> structure::Iso32000Report {
+    structure::validate_pdf_iso32000(bytes)
 }

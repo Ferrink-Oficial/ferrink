@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -45,14 +46,40 @@ pub struct IsolationReport {
 }
 
 fn command_works(program: &str, args: &[&str]) -> bool {
-    Command::new(program)
+    command_works_with_timeout(program, args, Duration::from_secs(2))
+}
+
+/// Probe `program args` expecting a quick success exit. The deadline is
+/// essential: these probes run while building the sandbox command, before
+/// the supervisor's wall timeout applies, and a tool that blocks instead
+/// of failing (observed with `bwrap` on restricted CI runners) would
+/// otherwise hang the worker indefinitely.
+fn command_works_with_timeout(program: &str, args: &[&str], timeout: Duration) -> bool {
+    let Ok(mut child) = Command::new(program)
         .args(args)
         .env("PATH", "/usr/local/bin:/usr/bin:/bin")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+        .spawn()
+    else {
+        return false;
+    };
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) => {
+                if started.elapsed() >= timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(_) => return false,
+        }
+    }
 }
 
 fn create_dir_private(path: &Path) -> io::Result<()> {
@@ -214,4 +241,28 @@ pub fn build_sandboxed_command(
     };
 
     Ok((cmd, report))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_probe_times_out_instead_of_hanging() {
+        let started = Instant::now();
+        assert!(!command_works_with_timeout(
+            "sleep",
+            &["10"],
+            Duration::from_millis(100)
+        ));
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "probe must be bounded by its deadline"
+        );
+        assert!(command_works_with_timeout(
+            "true",
+            &[],
+            Duration::from_secs(2)
+        ));
+    }
 }

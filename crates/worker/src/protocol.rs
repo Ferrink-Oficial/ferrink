@@ -523,6 +523,7 @@ mod tests {
         let header: JobResponseHeader =
             serde_json::from_slice(&line(&mut reader, MAX_JOB_HEADER_BYTES).unwrap().unwrap())
                 .unwrap();
+        assert_eq!(header.id, None);
         assert_eq!(header.status, "error");
         assert_eq!(header.pdf_bytes, 0);
         assert_eq!(header.error.unwrap().code, ErrorCode::InvalidInput.as_str());

@@ -5,6 +5,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -58,19 +59,25 @@ pub fn run_sandboxed_job(
     let stdout_pipe = child.stdout.take();
     let stderr_pipe = child.stderr.take();
 
-    let stdout_handle = thread::spawn(move || -> Vec<u8> {
+    // Output collectors report over channels so the supervisor can bound
+    // how long it waits for pipe EOF: a descendant that escaped the
+    // process group while inheriting stdout/stderr would otherwise block
+    // a thread join forever, past the wall timeout.
+    let (stdout_tx, stdout_rx) = mpsc::channel();
+    thread::spawn(move || {
         let mut buf = Vec::new();
         if let Some(mut out) = stdout_pipe {
             let _ = out.read_to_end(&mut buf);
         }
-        buf
+        let _ = stdout_tx.send(buf);
     });
-    let stderr_handle = thread::spawn(move || -> Vec<u8> {
+    let (stderr_tx, stderr_rx) = mpsc::channel();
+    thread::spawn(move || {
         let mut buf = Vec::new();
         if let Some(mut err) = stderr_pipe {
             let _ = err.read_to_end(&mut buf);
         }
-        buf
+        let _ = stderr_tx.send(buf);
     });
 
     let start = Instant::now();
@@ -97,8 +104,12 @@ pub fn run_sandboxed_job(
         thread::sleep(Duration::from_millis(10));
     };
 
-    let stdout = stdout_handle.join().unwrap_or_default();
-    let stderr = stderr_handle.join().unwrap_or_default();
+    let stdout = stdout_rx
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap_or_default();
+    let stderr = stderr_rx
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap_or_default();
 
     if cfg.cleanup_job_dir {
         let _ = fs::remove_dir_all(&cfg.sandbox.job_dir);

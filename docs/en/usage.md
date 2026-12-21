@@ -30,12 +30,13 @@ cargo run --locked -p ferrink-cli -- render input.html -o output.pdf --strict \
   --diagnostics-json diag.json --layout-json layout.json --preview-svg-dir previews/
 cargo run --locked -p ferrink-cli -- inspect input.html -o layout.json --compatible
 cargo run --locked -p ferrink-cli -- validate output.pdf --json
+cargo run --locked -p ferrink-cli -- validate output.pdf --iso32000 --json
 cargo run --locked -p ferrink-cli -- coverage --json
 ```
 
 SVG previews are approximate: clipping is omitted, non-JPEG images use placeholders, gradients are approximated, and text uses viewer fonts. Preview diagnostics report the first three limitations; PDF output is unaffected.
 
-`validate` screens framing and classic cross-reference offsets only. A passing report does not prove structural validity or standards conformance; xref streams are rejected. Use independent PDF readers for validation.
+`validate` screens framing and classic cross-reference offsets only. A passing report does not prove structural validity or standards conformance; xref streams are rejected. Use independent PDF readers for validation. Add `--iso32000` to parse the cross-reference chain (tables and streams), object streams, stream lengths, references, the page tree, and font descriptors structurally; see the [ISO 32000 conformance guide](iso32000-conformance.md).
 
 For CLI rendering and inspection, stdin is bounded by the default 16 MiB HTML input limit. The PDF screening command reads at most 256 MiB from a file or stdin.
 

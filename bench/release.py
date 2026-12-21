@@ -6,7 +6,10 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import random
+import select
+import signal
 import subprocess
 import sys
 import time
@@ -243,15 +246,79 @@ def verify_manifest(
     return {"verified": True, "artifact_sha256": expected_bin_sha, "rollback_sha256": rollback_sha}
 
 
-def _run_v2_batch(worker_cmd: list[str], html_samples: list[bytes]) -> list[dict[str, Any]]:
-    """Executes a batch of HTML jobs against a real pdf-worker --protocol v2 process."""
+def _run_v2_batch(
+    worker_cmd: list[str],
+    html_samples: list[bytes],
+    deadline_s: float = 30.0,
+) -> list[dict[str, Any]]:
+    """Executes a batch of HTML jobs against a real pdf-worker --protocol v2 process.
+
+    All reads from the worker are bounded by an overall deadline: if the
+    worker stops producing output, its process group is killed and
+    TimeoutError is raised instead of blocking forever.
+    """
     proc = subprocess.Popen(
         worker_cmd,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        bufsize=0,
+        start_new_session=True,
     )
     assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+
+    deadline = time.monotonic() + deadline_s
+    buf = bytearray()
+    eof = False
+
+    def kill_group() -> None:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError, OSError):
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+    def fill() -> bool:
+        nonlocal eof
+        if eof:
+            return False
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            kill_group()
+            raise TimeoutError("timed out waiting for worker output")
+        ready, _, _ = select.select([proc.stdout.fileno()], [], [], remaining)
+        if not ready:
+            kill_group()
+            raise TimeoutError("timed out waiting for worker output")
+        chunk = os.read(proc.stdout.fileno(), 65536)
+        if not chunk:
+            eof = True
+            return False
+        buf.extend(chunk)
+        return True
+
+    def readline() -> bytes:
+        while b"\n" not in buf:
+            if not fill():
+                break
+        index = buf.find(b"\n")
+        if index == -1:
+            line = bytes(buf)
+            buf.clear()
+            return line
+        line = bytes(buf[: index + 1])
+        del buf[: index + 1]
+        return line
+
+    def read_exact(count: int) -> bytes:
+        while len(buf) < count:
+            if not fill():
+                break
+        out = bytes(buf[:count])
+        del buf[:count]
+        return out
 
     def send_frame(obj: dict[str, Any]) -> None:
         assert proc.stdin is not None
@@ -259,7 +326,7 @@ def _run_v2_batch(worker_cmd: list[str], html_samples: list[bytes]) -> list[dict
         proc.stdin.flush()
 
     send_frame({"type": "hello", "version": 2, "client": "release-rollout"})
-    hello_ack = json.loads(proc.stdout.readline().decode("utf-8"))
+    hello_ack = json.loads(readline().decode("utf-8"))
     if hello_ack.get("type") != "hello_ack":
         raise RuntimeError(f"unexpected hello response: {hello_ack}")
 
@@ -272,14 +339,14 @@ def _run_v2_batch(worker_cmd: list[str], html_samples: list[bytes]) -> list[dict
                 "html_base64": base64.b64encode(html).decode("ascii"),
             }
         )
-        raw_line = proc.stdout.readline()
+        raw_line = readline()
         if not raw_line:
             break
         frame = json.loads(raw_line.decode("utf-8"))
         if frame.get("type") == "result":
             valid_pdf = False
             if frame.get("status") == "ok" and frame.get("pdf_bytes"):
-                pdf_bytes = proc.stdout.read(int(frame["pdf_bytes"]))
+                pdf_bytes = read_exact(int(frame["pdf_bytes"]))
                 valid_pdf = pdf_bytes.startswith(b"%PDF-") and b"%%EOF" in pdf_bytes[-32:]
             results.append(
                 {
@@ -292,7 +359,12 @@ def _run_v2_batch(worker_cmd: list[str], html_samples: list[bytes]) -> list[dict
 
     send_frame({"type": "shutdown"})
     proc.stdin.close()
-    proc.wait(timeout=15)
+    try:
+        proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        kill_group()
+        proc.wait(timeout=5)
+        raise
     return results
 
 

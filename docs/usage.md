@@ -30,12 +30,13 @@ cargo run --locked -p ferrink-cli -- render input.html -o output.pdf --strict \
   --diagnostics-json diag.json --layout-json layout.json --preview-svg-dir previews/
 cargo run --locked -p ferrink-cli -- inspect input.html -o layout.json --compatible
 cargo run --locked -p ferrink-cli -- validate output.pdf --json
+cargo run --locked -p ferrink-cli -- validate output.pdf --iso32000 --json
 cargo run --locked -p ferrink-cli -- coverage --json
 ```
 
 As prévias SVG são aproximadas: recortes são omitidos, imagens que não são JPEG usam marcadores, gradientes são aproximados e o texto usa fontes do visualizador. Os diagnósticos de prévia informam as três primeiras limitações; o PDF não é afetado.
 
-`validate` verifica apenas o enquadramento e offsets de referências cruzadas clássicas. Um resultado positivo não comprova validade estrutural nem conformidade; fluxos xref são rejeitados. Use leitores PDF independentes para validação.
+`validate` verifica apenas o enquadramento e offsets de referências cruzadas clássicas. Um resultado positivo não comprova validade estrutural nem conformidade; fluxos xref são rejeitados. Use leitores PDF independentes para validação. Adicione `--iso32000` para analisar estruturalmente a cadeia de referências cruzadas (tabelas e fluxos), fluxos de objetos, comprimentos de fluxos, referências, a árvore de páginas e descritores de fontes; veja o [guia de conformidade ISO 32000](iso32000-conformance.md).
 
 Para renderização e inspeção pela CLI, a entrada padrão respeita o limite padrão de 16 MiB para HTML. O comando de triagem de PDF lê no máximo 256 MiB de arquivo ou entrada padrão.
 

@@ -34,7 +34,7 @@ jobs:
       - name: Install benchmark dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils
+          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils qpdf
           python -m pip install -r requirements.txt
       - name: Python unit tests
         run: |
@@ -48,8 +48,10 @@ jobs:
           python tests/fidelity/table.py --output runs/ci/tables
           python tests/table_fidelity.py --output runs/ci/table-fidelity
           python tests/real_document_validation.py --output runs/ci/real-documents/report.json
-      - name: Resilience validation
-        run: python tests/resilience_validation.py --output runs/ci/resilience/report.json
+      - name: ISO 32000 structural validation
+        run: |
+          cargo build --locked --release -p ferrink-cli
+          python tests/iso32000_validation.py --output runs/ci/iso32000/report.json --require-qpdf
       - name: Strict Rust protocol round trip
         run: |
           python -m bench corpus
@@ -83,7 +85,41 @@ jobs:
             runs/ci/table-fidelity/
             runs/ci/real-documents/report.json
             runs/ci/worker-memory.json
+            runs/ci/iso32000/report.json
+          if-no-files-found: ignore
+
+  resilience:
+    name: Resilience validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build release worker
+        run: cargo build --locked --release -p ferrink-worker
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install Python dependencies
+        run: python -m pip install pypdf==7.3.1 psutil==7.2.2 Pillow==13.0.0
+      - name: Resilience validation (all sections)
+        timeout-minutes: 3
+        run: |
+          mkdir -p runs/ci/resilience
+          set +e
+          timeout -k 5 -s KILL 120 python -u -X faulthandler tests/resilience_validation.py --output runs/ci/resilience/report.json > runs/ci/resilience/validation.log 2>&1
+          status=$?
+          cat runs/ci/resilience/validation.log
+          echo "--- processes after resilience step ---"
+          ps aux | head -50
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: resilience-report
+          path: |
             runs/ci/resilience/report.json
+            runs/ci/resilience/validation.log
           if-no-files-found: ignore
 
   dependency-policy:
