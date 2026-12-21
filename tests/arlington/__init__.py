@@ -59,6 +59,8 @@ def check(path, version):
             value = raw.get_object() if raw is not None else None
             ref = isinstance(raw, IndirectObject)
             mode = row["IndirectReference"]
+            # FALSE permits either representation. Encoding streams alone
+            # require an indirect reference in the [FALSE];[TRUE] pair.
             indirect = (mode == "TRUE" or (mode == "[FALSE];[TRUE]" and isinstance(value, StreamObject))
                         or (mode == "fn:MustBeIndirect(fn:BeforeVersion(2.0))" and version == "1.7"))
             if (not any(matches(kind, value) for kind in row["Type"].split(";"))
@@ -69,16 +71,28 @@ def check(path, version):
     reader = PdfReader(path, strict=True)
     seen = set()
 
+    def children(obj, key):
+        raw = obj.get(key)
+        value = raw.get_object() if raw is not None else None
+        # validate() already reported missing or mistyped mandatory entries.
+        if isinstance(value, ArrayObject):
+            for item in value:
+                child = item.get_object()
+                if matches("dictionary", child):
+                    yield child
+                else:
+                    errors.append(f"invalid dictionary in {key}")
+
     def visit(node, inherited, root=False):
         if id(node) in seen:
             errors.append("PageTreeNode/Kids")
             return
         seen.add(id(node))
-        if root or "/Kids" in node:
+        if root or node.get("/Type") == "/Pages" or "/Kids" in node:
             validate("PageTreeNodeRoot" if root else "PageTreeNode", node)
             inherited = {**inherited, **{k: node.get(k) for k in ("/Resources", "/MediaBox") if k in node}}
-            for kid in node["/Kids"]:
-                visit(kid.get_object(), inherited)
+            for kid in children(node, "/Kids"):
+                visit(kid, inherited)
             return
         validate("PageObject", node, inherited)
         resources = node.get("/Resources", inherited.get("/Resources"))
@@ -90,11 +104,12 @@ def check(path, version):
                 font = font.get_object()
                 if font.get("/Subtype") == "/Type0":
                     validate("FontType0", font)
-                    for cid in font["/DescendantFonts"]:
-                        cid = cid.get_object()
+                    for cid in children(font, "/DescendantFonts"):
                         if cid.get("/Subtype") == "/CIDFontType2":
                             validate("FontCIDType2", cid)
-                            validate("FontDescriptorCIDType2", cid["/FontDescriptor"])
+                            descriptor = cid.get("/FontDescriptor")
+                            if descriptor is not None and matches("dictionary", descriptor.get_object()):
+                                validate("FontDescriptorCIDType2", descriptor.get_object())
 
     try:
         validate("FileTrailer", reader.trailer)

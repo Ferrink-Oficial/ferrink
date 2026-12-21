@@ -9,7 +9,11 @@ ROOT = Path(__file__).resolve().parents[1]
 class MatrixTests(unittest.TestCase):
     def test_matrices(self):
         source = (ROOT / "crates/core/engine/src/pdf_structure.rs").read_text(encoding="utf8")
-        codes = set(re.findall(r'"([a-z]+(?:-[a-z]+)+)"', source)) - {"cross-reference"}
+        # Only capture the code argument of native diagnostic emitters.
+        codes = set(re.findall(
+            r'(?:\.(?:error|warning)|\bpush_error|\bpush)\(\s*'
+            r'(?:StructureSeverity::\w+,\s*)?"([^"]+)"', source,
+        ))
         reference = None
         for locale in ("en", "", "es"):
             guide = ROOT / "docs" / locale / "iso32000-conformance.md"

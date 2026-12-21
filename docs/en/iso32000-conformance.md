@@ -56,7 +56,7 @@ Numbers refer to both editions. Links point to PDF 2.0 corrections. The object c
 | [7.6](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.6) | `encrypted-unsupported` |
 | [7.5.4](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.4), [7.5.8.3](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.8.3) | `too-many-objects` |
 
-Xref streams require direct `/Filter` and `/DecodeParms` values. Arrays pair by position and accept `null` for default parameters. Indirect parameters trigger `xref-stream-invalid` before decoding (§7.5.8.2, [#246](https://github.com/pdf-association/pdf-issues/issues/246)).
+Xref streams require direct `/Filter` and `/DecodeParms` values. Arrays pair by position and accept `null` for default parameters. Indirect parameters trigger `xref-stream-invalid` before decoding (§7.5.8.2, [#246](https://github.com/pdf-association/pdf-issues/issues/246)). The validator rejects nested references and requires integers for `/Predictor`, `/Colors`, `/BitsPerComponent`, `/Columns`.
 
 ### [Arlington PDF Model](https://github.com/pdf-association/arlington-pdf-model/tree/0983c7dd39f2c7ac82f43c1f492b62187a241384/tsv)
 

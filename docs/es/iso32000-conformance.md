@@ -56,7 +56,7 @@ La numeración corresponde a ambas ediciones. Los enlaces llevan a correcciones 
 | [7.6](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.6) | `encrypted-unsupported` |
 | [7.5.4](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.4), [7.5.8.3](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.8.3) | `too-many-objects` |
 
-Los flujos xref exigen valores directos de `/Filter` y `/DecodeParms`. Los arrays se emparejan por posición y admiten `null` para parámetros predeterminados. Los parámetros indirectos generan `xref-stream-invalid` antes de decodificar (§7.5.8.2, [#246](https://github.com/pdf-association/pdf-issues/issues/246)).
+Los flujos xref exigen valores directos de `/Filter` y `/DecodeParms`. Los arrays se emparejan por posición y admiten `null` para parámetros predeterminados. Los parámetros indirectos generan `xref-stream-invalid` antes de decodificar (§7.5.8.2, [#246](https://github.com/pdf-association/pdf-issues/issues/246)). El validador rechaza referencias anidadas y exige enteros para `/Predictor`, `/Colors`, `/BitsPerComponent`, `/Columns`.
 
 ### [Arlington PDF Model](https://github.com/pdf-association/arlington-pdf-model/tree/0983c7dd39f2c7ac82f43c1f492b62187a241384/tsv)
 

@@ -1293,6 +1293,16 @@ impl<'a> XrefWalk<'a> {
     }
 }
 
+// Parser::parse_value already bounds nesting by MAX_PARSE_DEPTH.
+fn is_direct_tree(value: &PdfObject) -> bool {
+    match value {
+        PdfObject::Ref(..) => false,
+        PdfObject::Array(items) => items.iter().all(is_direct_tree),
+        PdfObject::Dict(entries) => entries.iter().all(|(_, item)| is_direct_tree(item)),
+        _ => true,
+    }
+}
+
 // ISO 32000, 7.5.8.2 and approved correction #246. Decoding must
 // not depend on objects whose offsets are in the stream being decoded.
 fn xref_filters(dict: &PdfObject) -> Result<Vec<(&str, DecodeParms)>, String> {
@@ -1323,7 +1333,17 @@ fn xref_filters(dict: &PdfObject) -> Result<Vec<(&str, DecodeParms)>, String> {
             let param = params.map(|items| &items[i]);
             match param {
                 None | Some(Null) => (),
-                Some(Dict(entries)) if entries.iter().all(|(_, v)| !matches!(v, Ref(..))) => (),
+                Some(value @ Dict(entries)) if is_direct_tree(value) => {
+                    for (key, field) in entries {
+                        if matches!(
+                            key.as_str(),
+                            "Predictor" | "Columns" | "Colors" | "BitsPerComponent"
+                        ) && !matches!(field, Int(_))
+                        {
+                            return Err(format!("expected integer /DecodeParms /{key}"));
+                        }
+                    }
+                }
                 _ => return Err("expected direct /DecodeParms dictionary and values".into()),
             }
             Ok((name.as_str(), decode_parms_from_direct(param)))
@@ -2492,6 +2512,7 @@ mod xref_filter_tests {
 
     #[test]
     fn direct_parameters_follow_filter_positions() {
+        assert_eq!(parse(b"<< /Filter /Fl /DecodeParms << /Extra [<< /A 1 >>] /Predictor 12 /Colors 1 /BitsPerComponent 8 /Columns 1 >> >>").unwrap(), [12]);
         assert_eq!(parse(b"<<>>").unwrap(), Vec::<i64>::new());
         assert_eq!(parse(b"<< /Filter /FlateDecode >>").unwrap(), [1]);
         assert_eq!(
@@ -2507,6 +2528,12 @@ mod xref_filter_tests {
     #[test]
     fn invalid_parameters_do_not_silently_use_defaults() {
         for dict in [
+            "<< /Filter /Fl /DecodeParms << /Extra [<< /Item 1 0 R >>] >> >>",
+            "<< /Filter [/Fl] /DecodeParms [<< /Extra << /Items [2 0 R] >> >>] >>",
+            "<< /Filter /Fl /DecodeParms << /Predictor 2.5 >> >>",
+            "<< /Filter /Fl /DecodeParms << /Columns (7) >> >>",
+            "<< /Filter /Fl /DecodeParms << /Colors true >> >>",
+            "<< /Filter /Fl /DecodeParms << /BitsPerComponent /Eight >> >>",
             "<< /Filter 1 0 R >>",
             "<< /Filter [1 0 R] >>",
             "<< /Filter [] >>",
