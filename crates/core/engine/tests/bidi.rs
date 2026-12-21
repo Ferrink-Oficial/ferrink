@@ -125,3 +125,67 @@ fn wrapped_multiline_rtl_paragraph_keeps_all_lines() {
             .all(|line| line.text_align == TextAlign::Right && !line.runs.is_empty())
     );
 }
+
+#[test]
+fn auto_keeps_rtl_base_across_latin_soft_wraps() {
+    let out = render_debug_ok(
+        r#"
+        <style>@page {size: 100pt 100pt; margin: 10pt;}
+        p {width: 65pt; margin: 0; line-height: 20pt;}</style>
+        <p dir="auto">שלום Hello world Hello world Hello world Hello world Hello world Hello world</p>"#,
+    );
+    let pages = &out.artifacts.paginated.pages;
+    assert!(pages.len() > 1);
+    assert!(
+        pages
+            .iter()
+            .flat_map(|page| &page.lines)
+            .all(|l| l.line.text_align == TextAlign::Right)
+    );
+    let lines = &out.artifacts.layout.blocks[0].lines;
+    assert!(lines.len() > 1);
+    assert!(lines.last().unwrap().runs.iter().all(|r| r.text.is_ascii()));
+    assert!(lines.iter().all(|l| l.text_align == TextAlign::Right));
+}
+
+#[test]
+fn inline_dir_isolates_use_the_block_alignment_and_keep_sibling_order() {
+    let out = render_debug_ok(
+        r#"<p dir="ltr"><span dir="rtl">אב</span><span dir="rtl">גד</span> Hello</p>"#,
+    );
+    let line = &out.artifacts.layout.blocks[0].lines[0];
+    assert_eq!(line.text_align, TextAlign::Left);
+    let visual: String = line
+        .runs
+        .iter()
+        .flat_map(|r| &r.glyphs)
+        .map(|g| g.unicode.as_str())
+        .collect();
+    assert_eq!(visual, "באדג Hello");
+}
+
+#[test]
+fn rtl_objects_follow_visual_order_and_latin_glyphs_stay_ltr() {
+    for object in [
+        r#"<span style="display:inline-block;width:12pt;height:10pt">X</span>"#,
+        r#"<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=">"#,
+    ] {
+        let out = render_debug_ok(&format!(r#"<p dir="rtl">שלום{object}ABC</p>"#));
+        let line = &out.artifacts.layout.blocks[0].lines[0];
+        let x = line
+            .images
+            .first()
+            .map(|i| i.x_offset_pt)
+            .unwrap_or_else(|| line.inline_boxes[0].x_offset_pt);
+        assert_eq!(line.text_align, TextAlign::Right);
+        let left = &line.runs[0];
+        assert_eq!(
+            left.glyphs
+                .iter()
+                .map(|g| g.unicode.as_str())
+                .collect::<String>(),
+            "ABC"
+        );
+        assert!(left.x_offset_pt < x && x < line.runs.last().unwrap().x_offset_pt);
+    }
+}

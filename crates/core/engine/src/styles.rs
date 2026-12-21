@@ -362,6 +362,8 @@ pub struct ComputedStyle {
     pub text_align: TextAlign,
     pub text_align_explicit: bool,
     pub direction: TextDirection,
+    /// HTML dir boundaries, shared by descendants of each inline isolate.
+    pub bidi_isolates: Vec<std::sync::Arc<TextDirection>>,
     pub color: Color,
     pub display: Display,
     pub box_sizing: BoxSizing,
@@ -428,6 +430,7 @@ impl ComputedStyle {
             text_align: TextAlign::Left,
             text_align_explicit: false,
             direction: TextDirection::Ltr,
+            bidi_isolates: Vec::new(),
             color: Color::BLACK,
             display: Display::Block,
             box_sizing: BoxSizing::ContentBox,
@@ -491,6 +494,7 @@ impl ComputedStyle {
             text_align: parent.text_align,
             text_align_explicit: parent.text_align_explicit,
             direction: parent.direction,
+            bidi_isolates: parent.bidi_isolates.clone(),
             color: parent.color,
             display,
             box_sizing: BoxSizing::ContentBox,
@@ -1230,6 +1234,14 @@ fn style_node(
                 apply_declaration(&decl.value, parent_style.font_size_pt, &mut computed);
             }
             computed.is_block = computed.display.is_block_like();
+
+            if computed.display != Display::Inline {
+                computed.bidi_isolates.clear();
+            } else if elem.attrs.contains_key("dir") {
+                computed
+                    .bidi_isolates
+                    .push(std::sync::Arc::new(computed.direction));
+            }
 
             let mut child_ancestors = ancestors.to_vec();
             child_ancestors.push(ctx);
