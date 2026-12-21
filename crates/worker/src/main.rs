@@ -9,11 +9,11 @@ use std::time::{Duration, Instant};
 
 use ferrink_worker::observability::MetricsRegistry;
 use ferrink_worker::protocol;
-use ferrink_worker::protocol_v2::{
-    DEFAULT_MAX_PDF_BYTES, DEFAULT_MAX_REQUEST_BYTES, DelegateV2Backend, NativeV2Backend,
-    ServerConfigV2, serve_v2,
-};
 use ferrink_worker::sandbox::SandboxConfig;
+use ferrink_worker::session::{
+    DEFAULT_MAX_PDF_BYTES, DEFAULT_MAX_REQUEST_BYTES, DelegateSessionBackend, NativeSessionBackend,
+    SessionConfig, serve_session,
+};
 use ferrink_worker::supervisor::{SupervisorConfig, run_sandboxed_job};
 use render_core::{Pdf, Renderer, native::NativeRenderer};
 
@@ -59,8 +59,8 @@ impl Drop for Delegate {
 }
 
 const USAGE: &str = "Usage:\n  \
-  pdf-worker [--protocol v1|v2] --native [--profile-protocol | --job-protocol] [--allow-asset-dir DIR] [v2 options]\n  \
-  pdf-worker [--protocol v1|v2] --delegate PROGRAM [ARG ...] [v2 options]\n  \
+  pdf-worker [--session] --native [--profile-protocol | --job-protocol] [--allow-asset-dir DIR] [session options]\n  \
+  pdf-worker [--session] --delegate PROGRAM [ARG ...] [session options]\n  \
   pdf-worker --sandbox --job-dir DIR [--cpu-seconds N] [--memory-bytes N] [--wall-timeout-ms N] [--require-net-ns] [--allow-ro-path PATH] -- PROGRAM [ARG ...]";
 
 fn parse_usize_arg(val: Option<OsString>, flag: &str) -> io::Result<usize> {
@@ -242,20 +242,23 @@ fn run_sandbox_cli(args: &[OsString]) -> io::Result<()> {
     }
 }
 
-fn run_v2(args: &[OsString]) -> io::Result<()> {
+fn run_session(args: &[OsString]) -> io::Result<()> {
     let mut is_native = false;
     let mut asset_dir: Option<PathBuf> = None;
     let mut delegate_prog: Option<OsString> = None;
     let mut delegate_args: Vec<OsString> = Vec::new();
-    let mut config = ServerConfigV2 {
+    let mut config = SessionConfig {
         max_in_flight: 4,
         max_request_bytes: DEFAULT_MAX_REQUEST_BYTES,
         max_pdf_bytes: DEFAULT_MAX_PDF_BYTES,
         default_deadline_ms: None,
         log_json: false,
         ops_store_dir: None,
+        ops_max_attempts: 1,
+        deterministic: false,
     };
     let mut metrics_file: Option<PathBuf> = None;
+    let mut metrics_prom_file: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -298,6 +301,9 @@ fn run_v2(args: &[OsString]) -> io::Result<()> {
             "--log-json" => {
                 config.log_json = true;
             }
+            "--deterministic" => {
+                config.deterministic = true;
+            }
             "--metrics-file" => {
                 i += 1;
                 metrics_file = Some(PathBuf::from(
@@ -307,6 +313,19 @@ fn run_v2(args: &[OsString]) -> io::Result<()> {
                             io::Error::new(
                                 io::ErrorKind::InvalidInput,
                                 "missing value for --metrics-file",
+                            )
+                        })?,
+                ));
+            }
+            "--metrics-prometheus-file" => {
+                i += 1;
+                metrics_prom_file = Some(PathBuf::from(
+                    args.get(i)
+                        .filter(|p| !p.to_string_lossy().starts_with("--"))
+                        .ok_or_else(|| {
+                            io::Error::new(
+                                io::ErrorKind::InvalidInput,
+                                "missing value for --metrics-prometheus-file",
                             )
                         })?,
                 ));
@@ -324,6 +343,11 @@ fn run_v2(args: &[OsString]) -> io::Result<()> {
                         })?,
                 ));
             }
+            "--ops-max-attempts" => {
+                i += 1;
+                let parsed = parse_u64_arg(args.get(i).cloned(), "--ops-max-attempts")?;
+                config.ops_max_attempts = parsed.clamp(1, 100) as u32;
+            }
             "--delegate" => {
                 i += 1;
                 let Some(prog) = args.get(i) else {
@@ -336,7 +360,7 @@ fn run_v2(args: &[OsString]) -> io::Result<()> {
             other => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    format!("unknown v2 option: {other}"),
+                    format!("unknown session option: {other}"),
                 ));
             }
         }
@@ -352,8 +376,8 @@ fn run_v2(args: &[OsString]) -> io::Result<()> {
 
     let metrics = Arc::new(MetricsRegistry::new());
     let res = if is_native {
-        let backend = NativeV2Backend::new(asset_dir);
-        serve_v2(
+        let backend = NativeSessionBackend::new(asset_dir);
+        serve_session(
             io::stdin().lock(),
             io::stdout(),
             backend,
@@ -361,8 +385,8 @@ fn run_v2(args: &[OsString]) -> io::Result<()> {
             Arc::clone(&metrics),
         )
     } else if let Some(prog) = delegate_prog {
-        let backend = DelegateV2Backend::new(prog, delegate_args);
-        serve_v2(
+        let backend = DelegateSessionBackend::new(prog, delegate_args);
+        serve_session(
             io::stdin().lock(),
             io::stdout(),
             backend,
@@ -378,6 +402,9 @@ fn run_v2(args: &[OsString]) -> io::Result<()> {
     {
         let _ = fs::write(path, json);
     }
+    if let Some(path) = metrics_prom_file {
+        let _ = fs::write(path, metrics.to_prometheus());
+    }
 
     res
 }
@@ -391,25 +418,11 @@ fn run() -> io::Result<()> {
     if raw_args.first().is_some_and(|a| a == "--sandbox") {
         return run_sandbox_cli(&raw_args[1..]);
     }
-    if raw_args.len() >= 2 && raw_args[0] == "--protocol" {
-        let ver = raw_args[1].to_string_lossy();
-        match ver.as_ref() {
-            "v2" | "2" => return run_v2(&raw_args[2..]),
-            "v1" | "1" => {}
-            _ => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("unsupported protocol version: {ver}"),
-                ));
-            }
-        }
+    if raw_args.first().is_some_and(|a| a == "--session") {
+        return run_session(&raw_args[1..]);
     }
 
-    let mut args = if raw_args.len() >= 2 && raw_args[0] == "--protocol" {
-        raw_args[2..].iter().cloned()
-    } else {
-        raw_args.iter().cloned()
-    };
+    let mut args = raw_args.iter().cloned();
 
     let option = args.next();
     if option.as_deref().is_some_and(|arg| arg == "--native") {
@@ -471,7 +484,10 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("pdf-worker: {error}");
+            eprintln!(
+                "pdf-worker: {}",
+                ferrink_worker::observability::sanitize_log_text(&error.to_string())
+            );
             ExitCode::FAILURE
         }
     }

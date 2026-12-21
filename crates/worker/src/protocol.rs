@@ -62,9 +62,12 @@ fn invalid(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Er
     io::Error::new(io::ErrorKind::InvalidData, error)
 }
 
-fn line(input: &mut impl BufRead, limit: usize) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn read_line_bounded(
+    input: &mut impl BufRead,
+    limit: usize,
+) -> io::Result<Option<Vec<u8>>> {
     let mut output = Vec::new();
-    Read::take(input, (limit + 1) as u64).read_until(b'\n', &mut output)?;
+    Read::take(input, limit.saturating_add(1) as u64).read_until(b'\n', &mut output)?;
     if output.is_empty() {
         return Ok(None);
     }
@@ -72,6 +75,10 @@ fn line(input: &mut impl BufRead, limit: usize) -> io::Result<Option<Vec<u8>>> {
         return Err(invalid("invalid protocol line length or missing newline"));
     }
     Ok(Some(output))
+}
+
+fn line(input: &mut impl BufRead, limit: usize) -> io::Result<Option<Vec<u8>>> {
+    read_line_bounded(input, limit)
 }
 
 impl Request {
@@ -265,7 +272,9 @@ pub fn serve_jobs(
                     None,
                     ErrorCode::InvalidInput.as_str(),
                     PipelineStage::Input.as_str(),
-                    &format!("invalid job request JSON: {err}"),
+                    &render_core::security::sanitize_for_log(&format!(
+                        "invalid job request JSON: {err}"
+                    )),
                     Vec::new(),
                 )?;
                 continue;
@@ -319,7 +328,7 @@ pub fn serve_jobs(
                     req.id,
                     err.code.as_str(),
                     err.stage.as_str(),
-                    &err.message,
+                    &render_core::security::sanitize_for_log(&err.message),
                     err.diagnostics,
                 )?;
             }

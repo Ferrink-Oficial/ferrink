@@ -29,21 +29,21 @@ Start the native worker with `--native --profile-protocol` to request instrument
 {"protocol":"pdfbench-profile-v1","pdf_bytes":123,"stages_ns":{"parsing":1,"normalization":2,"styles":3,"layout":4,"fragmentation":5,"drawing":6,"serialization":7},"text_ns":1,"width_requests":2,"width_cache_hits":1,"width_shapes":1}
 ```
 
-## Protocol v2 (`--protocol v2`)
+## Session protocol (`--session`)
 
-Protocol v1 (`--protocol v1`, default) remains unchanged for existing benchmark consumers. Start Protocol v2 with:
+The default benchmark length-only protocol remains unchanged for existing benchmark consumers. Start the persistent session protocol (`version: 1`) with:
 
 ```bash
-pdf-worker --protocol v2 --native [--allow-asset-dir DIR] [--max-in-flight N] [--max-request-bytes N] [--max-pdf-bytes N] [--deadline-ms N] [--log-json] [--metrics-file PATH] [--ops-store DIR]
-pdf-worker --protocol v2 [v2 options] --delegate PROGRAM [ARG ...]
+pdf-worker --session --native [--allow-asset-dir DIR] [--max-in-flight N] [--max-request-bytes N] [--max-pdf-bytes N] [--deadline-ms N] [--log-json] [--deterministic] [--metrics-file PATH] [--metrics-prometheus-file PATH] [--ops-store DIR] [--ops-max-attempts N]
+pdf-worker --session [session options] --delegate PROGRAM [ARG ...]
 ```
 
-(When using `--delegate`, place v2 options before `--delegate` because `--delegate` forwards all trailing arguments to the child process.)
+(When using `--delegate`, place session options before `--delegate` because `--delegate` forwards all trailing arguments to the child process.)
 
 1. **Requests (UTF-8 JSON lines on stdin):**
-   - `{"type":"hello","version":2,"client":"..."}` -> `{"type":"hello_ack","version":2,...}`
+   - `{"type":"hello","version":1,"client":"..."}` -> `{"type":"hello_ack","version":1,...}`
    - `{"type":"ping","id":"..."}` -> `{"type":"pong","id":"..."}`
-   - `{"type":"render","job_id":"...","path":"/abs/file.html"}` (or `"html_base64":"..."`, optional `deadline_ms`, `tenant_id`, `idempotency_key` used when `--ops-store DIR` is enabled, and `limits` overrides: `max_pages`, `max_glyphs`, `max_input_bytes`, `max_pdf_bytes`, `deadline_ms`)
+   - `{"type":"render","job_id":"...","path":"/abs/file.html"}` (or `"html_base64":"..."`, optional `deadline_ms`, `tenant_id`, `idempotency_key` used when `--ops-store DIR` is enabled, `deterministic` boolean override, and `limits` overrides: `max_pages`, `max_glyphs`, `max_input_bytes`, `max_pdf_bytes`, `max_table_cells`, `deadline_ms`)
    - `{"type":"cancel","job_id":"..."}`
    - `{"type":"shutdown"}` (or clean EOF between requests drains in-flight jobs and exits `0`)
 2. **Responses (UTF-8 JSON line on stdout, followed immediately by `pdf_bytes` binary bytes when `status == "ok"`):**
@@ -72,6 +72,6 @@ Error messages longer than 4,096 UTF-8 bytes are shortened at a character bounda
 
 ### Operational limits and idempotency
 
-A fatal framing error is emitted after accepted jobs drain, making it the final frame. Cancellation and deadline checks are cooperative at native pipeline stage boundaries. For a delegated job they interrupt and reap the direct child while waiting for its response. On Unix the worker also signals its process group while the leader is alive; detached descendants and hard resource isolation require an external sandbox/supervisor.
+A fatal framing error is emitted after accepted jobs drain, making it the final frame. Cancellation and deadline checks are cooperative at native pipeline stage boundaries (including layout and pagination loops). For a delegated job they interrupt and reap the direct child while waiting for its response. On Unix the worker also signals its process group while the leader is alive; detached descendants and hard resource isolation require an external sandbox/supervisor.
 
-With `--ops-store`, the v2 fingerprint includes input bytes, input identity, effective limits and backend type and configuration (authorized directory or delegate program and arguments); native file inputs are rendered from the captured bytes. Anonymous and explicitly named tenants use separate namespaces. The new `v2-spec-2` namespace does not reuse old records; preserve and migrate existing stores explicitly. For authorized local assets or delegated rendering, cache hits rerender and compare the PDF before returning it. This can cost as much as a fresh render and cannot detect resource changes that produce identical output; delegate file reads and delegate side effects are not atomically snapshotted. Full immutable-resource idempotency remains open.
+With `--ops-store`, the session fingerprint includes input bytes, input identity, effective limits, `deterministic` mode, and backend type and configuration (authorized directory or delegate program and arguments); native file inputs are rendered from the captured bytes. Anonymous and explicitly named tenants use separate namespaces. The `session-v1` namespace isolates records cleanly; retryable errors retry up to `--ops-max-attempts N` (default `1`). For authorized local assets or delegated rendering, cache hits rerender and compare the PDF before returning it. This can cost as much as a fresh render and cannot detect resource changes that produce identical output; delegate file reads and delegate side effects are not atomically snapshotted.

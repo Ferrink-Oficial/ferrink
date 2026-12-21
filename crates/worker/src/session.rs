@@ -1,4 +1,4 @@
-//! Protocol v2: versioned framing, backpressure, cancellation, and per-job error recovery.
+//! Session protocol: versioned framing, backpressure, cancellation, and per-job error recovery.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -26,7 +26,7 @@ use crate::observability::{
 use crate::ops::{JobSpec, JobStore, OpsError, PublishOutcome};
 use crate::protocol;
 
-pub const PROTOCOL_V2_VERSION: u32 = 2;
+pub const SESSION_PROTOCOL_VERSION: u32 = 1;
 pub const DEFAULT_MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 pub const DEFAULT_MAX_PDF_BYTES: usize = 256 * 1024 * 1024;
 
@@ -37,12 +37,13 @@ pub struct LimitOverrides {
     pub max_glyphs: Option<usize>,
     pub max_input_bytes: Option<usize>,
     pub max_pdf_bytes: Option<usize>,
+    pub max_table_cells: Option<usize>,
     pub deadline_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub enum RequestV2 {
+pub enum SessionRequest {
     Hello {
         version: u32,
         #[serde(default)]
@@ -65,7 +66,9 @@ pub enum RequestV2 {
         #[serde(default)]
         idempotency_key: Option<String>,
         #[serde(default)]
-        limits: Option<LimitOverrides>,
+        deterministic: Option<bool>,
+        #[serde(default)]
+        limits: Option<Box<LimitOverrides>>,
     },
     Cancel {
         job_id: String,
@@ -106,7 +109,7 @@ pub struct StructuredError {
 
 #[derive(Debug, Clone, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum ResponseV2 {
+pub enum SessionResponse {
     HelloAck {
         version: u32,
         engine: String,
@@ -138,16 +141,18 @@ pub enum ResponseV2 {
 }
 
 #[derive(Debug, Clone)]
-pub struct ServerConfigV2 {
+pub struct SessionConfig {
     pub max_in_flight: usize,
     pub max_request_bytes: usize,
     pub max_pdf_bytes: usize,
     pub default_deadline_ms: Option<u64>,
     pub log_json: bool,
     pub ops_store_dir: Option<PathBuf>,
+    pub ops_max_attempts: u32,
+    pub deterministic: bool,
 }
 
-impl Default for ServerConfigV2 {
+impl Default for SessionConfig {
     fn default() -> Self {
         Self {
             max_in_flight: 4,
@@ -156,6 +161,8 @@ impl Default for ServerConfigV2 {
             default_deadline_ms: None,
             log_json: false,
             ops_store_dir: None,
+            ops_max_attempts: 1,
+            deterministic: false,
         }
     }
 }
@@ -166,7 +173,7 @@ pub struct BackendOutput {
     pub diagnostics: Vec<DiagnosticSummary>,
 }
 
-pub trait V2Backend: Send {
+pub trait SessionBackend: Send {
     fn engine_name(&self) -> &'static str;
 
     /// Whether a file input can be rendered from captured bytes with its original base URI.
@@ -184,6 +191,9 @@ pub trait V2Backend: Send {
         String::new()
     }
 
+    /// Configures deterministic binary mode for subsequent `render_job` calls.
+    fn set_deterministic(&mut self, _deterministic: bool) {}
+
     fn render_job(
         &mut self,
         input: RenderInput,
@@ -193,22 +203,24 @@ pub trait V2Backend: Send {
     ) -> Result<BackendOutput, StructuredError>;
 }
 
-/// Native `render-core` backend for Protocol v2.
-pub struct NativeV2Backend {
+/// Native `render-core` backend for session protocol.
+pub struct NativeSessionBackend {
     engine: Engine,
     asset_dir: Option<PathBuf>,
+    deterministic: bool,
 }
 
-impl NativeV2Backend {
+impl NativeSessionBackend {
     pub fn new(asset_dir: Option<PathBuf>) -> Self {
         Self {
             engine: Engine::default(),
             asset_dir,
+            deterministic: false,
         }
     }
 }
 
-impl V2Backend for NativeV2Backend {
+impl SessionBackend for NativeSessionBackend {
     fn supports_frozen_file_input(&self) -> bool {
         true
     }
@@ -231,6 +243,10 @@ impl V2Backend for NativeV2Backend {
         "render-core-native"
     }
 
+    fn set_deterministic(&mut self, deterministic: bool) {
+        self.deterministic = deterministic;
+    }
+
     fn render_job(
         &mut self,
         input: RenderInput,
@@ -242,6 +258,7 @@ impl V2Backend for NativeV2Backend {
             limits,
             cancel_token: Some(cancel),
             tenant_id,
+            deterministic: self.deterministic,
             ..RenderOptions::default()
         };
         if let Some(dir) = &self.asset_dir {
@@ -275,7 +292,7 @@ impl V2Backend for NativeV2Backend {
 }
 
 /// Persistent delegate backend that respawns its child process on per-job failure.
-pub struct DelegateV2Backend {
+pub struct DelegateSessionBackend {
     program: OsString,
     args: Vec<OsString>,
     child: Option<DelegateChild>,
@@ -329,7 +346,7 @@ impl Drop for DelegateChild {
     }
 }
 
-impl DelegateV2Backend {
+impl DelegateSessionBackend {
     pub fn new(program: OsString, args: Vec<OsString>) -> Self {
         Self {
             program,
@@ -353,7 +370,7 @@ impl DelegateV2Backend {
     }
 }
 
-impl V2Backend for DelegateV2Backend {
+impl SessionBackend for DelegateSessionBackend {
     fn idempotency_backend_config(&self) -> String {
         format!("delegate:{:?}:{:?}", self.program, self.args)
     }
@@ -503,24 +520,9 @@ fn structured_from_render_error(err: &RenderError) -> StructuredError {
     }
 }
 
-fn read_line_bounded(input: &mut impl BufRead, limit: usize) -> io::Result<Option<Vec<u8>>> {
-    let mut output = Vec::new();
-    Read::take(input, limit.saturating_add(1) as u64).read_until(b'\n', &mut output)?;
-    if output.is_empty() {
-        return Ok(None);
-    }
-    if output.len() > limit || output.pop() != Some(b'\n') {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "invalid protocol v2 line length or missing newline",
-        ));
-    }
-    Ok(Some(output))
-}
-
 fn write_response(
     out: &Arc<Mutex<Box<dyn Write + Send>>>,
-    resp: &ResponseV2,
+    resp: &SessionResponse,
     pdf_payload: Option<&[u8]>,
 ) -> io::Result<()> {
     let mut guard = out
@@ -625,6 +627,7 @@ struct QueuedRender {
     input: RenderInput,
     tenant_id: Option<String>,
     idempotency_key: Option<String>,
+    deterministic: bool,
     limits: RenderLimits,
     cancel: CancelToken,
     trace_id: String,
@@ -632,7 +635,7 @@ struct QueuedRender {
 
 fn clamp_limits(
     base: RenderLimits,
-    overrides: Option<LimitOverrides>,
+    overrides: Option<Box<LimitOverrides>>,
     default_deadline: Option<u64>,
     req_deadline: Option<u64>,
 ) -> RenderLimits {
@@ -649,6 +652,9 @@ fn clamp_limits(
         }
         if let Some(v) = ov.max_pdf_bytes {
             limits.max_pdf_bytes = limits.max_pdf_bytes.min(v);
+        }
+        if let Some(v) = ov.max_table_cells {
+            limits.max_table_cells = limits.max_table_cells.min(v);
         }
         if let Some(v) = ov.deadline_ms {
             limits.deadline_ms = Some(limits.deadline_ms.map_or(v, |b| b.min(v)));
@@ -698,19 +704,19 @@ fn build_render_input(
     }
 }
 
-/// Serves Protocol v2 requests over `input` and `output`, keeping the worker alive
+/// Serves session protocol requests over `input` and `output`, keeping the worker alive
 /// across per-job errors, cancellations, and backpressure rejections.
-pub fn serve_v2<R, W, B>(
+pub fn serve_session<R, W, B>(
     mut input: R,
     output: W,
     mut backend: B,
-    config: ServerConfigV2,
+    config: SessionConfig,
     metrics: Arc<MetricsRegistry>,
 ) -> io::Result<()>
 where
     R: BufRead,
     W: Write + Send + 'static,
-    B: V2Backend + 'static,
+    B: SessionBackend + 'static,
 {
     let out: Arc<Mutex<Box<dyn Write + Send>>> = Arc::new(Mutex::new(Box::new(output)));
     let max_in_flight = config.max_in_flight.max(1);
@@ -732,6 +738,9 @@ where
         .map(|dir| JobStore::new(dir.clone()))
         .transpose()?;
 
+    let ops_max_attempts = config.ops_max_attempts.max(1);
+    let default_deterministic = config.deterministic;
+
     let engine_name = backend.engine_name().to_string();
     let job_engine_name = engine_name.clone();
     let worker_handle = thread::spawn(move || -> io::Result<()> {
@@ -740,6 +749,7 @@ where
             let tenant_hash = hash_tenant_id(job.tenant_id.as_deref());
             let span_id = next_trace_id(0);
             let safe_job_id = sanitize_log_text(&job.job_id);
+            backend.set_deterministic(job.deterministic);
 
             let outcome = if job.cancel.is_cancelled() {
                 Err(StructuredError {
@@ -773,34 +783,44 @@ where
                             tenant_id,
                             input_bytes: spec_input,
                             options_canonical: format!(
-                                "limits={:?};backend={:?}",
+                                "limits={:?};deterministic={};backend={:?}",
                                 job.limits,
+                                job.deterministic,
                                 backend.idempotency_backend_config()
                             ),
-                            template_version: format!("v2-spec-2:{job_engine_name}"),
+                            template_version: format!("session-v1:{job_engine_name}"),
                         };
                         let mut captured_meta: Option<(Vec<StageTiming>, Vec<DiagnosticSummary>)> =
                             None;
                         let mut render_err: Option<StructuredError> = None;
-                        let store_res =
-                            store.execute_idempotent(idem_key, &spec, 1, &worker_metrics, |_| {
-                                match backend.render_job(
-                                    render_input.clone(),
-                                    job.tenant_id.clone(),
-                                    job.limits,
-                                    job.cancel.clone(),
-                                ) {
-                                    Ok(out_data) => {
-                                        captured_meta =
-                                            Some((out_data.stage_timings_ms, out_data.diagnostics));
-                                        Ok(out_data.pdf)
-                                    }
-                                    Err(err) => {
-                                        render_err = Some(err.clone());
-                                        Err(OpsError::Fatal(err.message))
+                        let store_res = store.execute_idempotent(
+                            idem_key,
+                            &spec,
+                            ops_max_attempts,
+                            &worker_metrics,
+                            |_| match backend.render_job(
+                                render_input.clone(),
+                                job.tenant_id.clone(),
+                                job.limits,
+                                job.cancel.clone(),
+                            ) {
+                                Ok(out_data) => {
+                                    captured_meta =
+                                        Some((out_data.stage_timings_ms, out_data.diagnostics));
+                                    Ok(out_data.pdf)
+                                }
+                                Err(err) => {
+                                    let is_retryable = err.retryable;
+                                    let msg = err.message.clone();
+                                    render_err = Some(err);
+                                    if is_retryable {
+                                        Err(OpsError::Retryable(msg))
+                                    } else {
+                                        Err(OpsError::Fatal(msg))
                                     }
                                 }
-                            });
+                            },
+                        );
                         match store_res {
                             Ok(PublishOutcome::Published { pdf_path, .. }) => {
                                 read_committed_pdf(&pdf_path).map(|pdf| {
@@ -906,7 +926,7 @@ where
                             retryable: false,
                         };
                         worker_metrics.record_job("error", duration_ms, 0);
-                        let resp = ResponseV2::Result {
+                        let resp = SessionResponse::Result {
                             job_id: job.job_id.clone(),
                             status: JobStatus::Error,
                             pdf_bytes: None,
@@ -941,7 +961,7 @@ where
                         worker_metrics.record_stage_ms(&st.stage, st.duration_ms);
                     }
                     worker_metrics.record_job("ok", duration_ms, bytes.len());
-                    let resp = ResponseV2::Result {
+                    let resp = SessionResponse::Result {
                         job_id: job.job_id.clone(),
                         status: JobStatus::Ok,
                         pdf_bytes: Some(bytes.len()),
@@ -981,7 +1001,7 @@ where
                         "error"
                     };
                     worker_metrics.record_job(status_str, duration_ms, 0);
-                    let resp = ResponseV2::Result {
+                    let resp = SessionResponse::Result {
                         job_id: job.job_id.clone(),
                         status,
                         pdf_bytes: None,
@@ -1014,14 +1034,14 @@ where
         Ok(())
     });
 
-    let mut reader_err: Option<(io::Error, ResponseV2)> = None;
+    let mut reader_err: Option<(io::Error, SessionResponse)> = None;
 
     loop {
-        let frame = match read_line_bounded(&mut input, config.max_request_bytes) {
+        let frame = match protocol::read_line_bounded(&mut input, config.max_request_bytes) {
             Ok(Some(f)) => f,
             Ok(None) => break, // clean EOF
             Err(e) => {
-                let response = ResponseV2::ProtocolError {
+                let response = SessionResponse::ProtocolError {
                     code: "invalid_frame".to_string(),
                     message: sanitize_log_text(&e.to_string()),
                 };
@@ -1030,11 +1050,11 @@ where
             }
         };
 
-        let req: RequestV2 = match serde_json::from_slice(&frame) {
+        let req: SessionRequest = match serde_json::from_slice(&frame) {
             Ok(r) => r,
             Err(e) => {
                 let err = io::Error::new(io::ErrorKind::InvalidData, e);
-                let response = ResponseV2::ProtocolError {
+                let response = SessionResponse::ProtocolError {
                     code: "invalid_json".to_string(),
                     message: sanitize_log_text(&err.to_string()),
                 };
@@ -1044,15 +1064,15 @@ where
         };
 
         match req {
-            RequestV2::Hello { version, .. } => {
-                if version != PROTOCOL_V2_VERSION {
+            SessionRequest::Hello { version, .. } => {
+                if version != SESSION_PROTOCOL_VERSION {
                     let err = io::Error::new(
                         io::ErrorKind::InvalidData,
                         format!(
-                            "unsupported protocol version {version}; expected {PROTOCOL_V2_VERSION}"
+                            "unsupported protocol version {version}; expected {SESSION_PROTOCOL_VERSION}"
                         ),
                     );
-                    let response = ResponseV2::ProtocolError {
+                    let response = SessionResponse::ProtocolError {
                         code: "unsupported_version".to_string(),
                         message: err.to_string(),
                     };
@@ -1061,44 +1081,47 @@ where
                 }
                 write_response(
                     &out,
-                    &ResponseV2::HelloAck {
-                        version: PROTOCOL_V2_VERSION,
+                    &SessionResponse::HelloAck {
+                        version: SESSION_PROTOCOL_VERSION,
                         engine: engine_name.clone(),
                         capabilities: vec![
                             "cancel".to_string(),
                             "backpressure".to_string(),
                             "structured_errors".to_string(),
                             "tenant_isolation".to_string(),
+                            "deterministic".to_string(),
+                            "ops_idempotency".to_string(),
                         ],
                     },
                     None,
                 )?;
             }
-            RequestV2::Ping { id } => {
-                write_response(&out, &ResponseV2::Pong { id }, None)?;
+            SessionRequest::Ping { id } => {
+                write_response(&out, &SessionResponse::Pong { id }, None)?;
             }
-            RequestV2::Cancel { job_id } => {
+            SessionRequest::Cancel { job_id } => {
                 if let Ok(guard) = active_jobs.lock()
                     && let Some(token) = guard.get(&job_id)
                 {
                     token.cancel();
                 }
             }
-            RequestV2::Shutdown => break,
-            RequestV2::Render {
+            SessionRequest::Shutdown => break,
+            SessionRequest::Render {
                 job_id,
                 path,
                 html_base64,
                 deadline_ms,
                 tenant_id,
                 idempotency_key,
+                deterministic,
                 limits: overrides,
             } => {
                 if job_id.trim().is_empty() {
                     metrics.record_job("error", 0, 0);
                     write_response(
                         &out,
-                        &ResponseV2::Result {
+                        &SessionResponse::Result {
                             job_id,
                             status: JobStatus::Error,
                             pdf_bytes: None,
@@ -1124,7 +1147,7 @@ where
                         metrics.record_job("error", 0, 0);
                         write_response(
                             &out,
-                            &ResponseV2::Result {
+                            &SessionResponse::Result {
                                 job_id,
                                 status: JobStatus::Error,
                                 pdf_bytes: None,
@@ -1146,7 +1169,7 @@ where
                     metrics.record_job("rejected", 0, 0);
                     write_response(
                         &out,
-                        &ResponseV2::Result {
+                        &SessionResponse::Result {
                             job_id,
                             status: JobStatus::Rejected,
                             pdf_bytes: None,
@@ -1193,7 +1216,7 @@ where
                     metrics.record_job("error", 0, 0);
                     write_response(
                         &out,
-                        &ResponseV2::Result {
+                        &SessionResponse::Result {
                             job_id,
                             status: JobStatus::Error,
                             pdf_bytes: None,
@@ -1220,6 +1243,7 @@ where
                     input: render_input,
                     tenant_id,
                     idempotency_key,
+                    deterministic: deterministic.unwrap_or(default_deterministic),
                     limits,
                     cancel,
                     trace_id,
@@ -1244,7 +1268,7 @@ where
                     metrics.record_job("rejected", 0, 0);
                     write_response(
                         &out,
-                        &ResponseV2::Result {
+                        &SessionResponse::Result {
                             job_id: rejected.job_id,
                             status: JobStatus::Rejected,
                             pdf_bytes: None,
@@ -1269,7 +1293,7 @@ where
     drop(tx);
     let worker_res = worker_handle
         .join()
-        .map_err(|_| io::Error::other("protocol v2 worker thread panicked"))?;
+        .map_err(|_| io::Error::other("session protocol worker thread panicked"))?;
     worker_res?;
     if let Some((err, response)) = reader_err {
         write_response(&out, &response, None)?;

@@ -20,6 +20,8 @@ fuzz_target!(|data: &[u8]| {
         limits: RenderLimits {
             max_pages: 16,
             max_dom_nodes: 1_500,
+            max_dom_depth: 32,
+            max_table_cells: 4_096,
             ..RenderLimits::default()
         },
         ..RenderOptions::default()

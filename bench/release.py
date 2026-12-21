@@ -246,12 +246,12 @@ def verify_manifest(
     return {"verified": True, "artifact_sha256": expected_bin_sha, "rollback_sha256": rollback_sha}
 
 
-def _run_v2_batch(
+def _run_session_batch(
     worker_cmd: list[str],
     html_samples: list[bytes],
     deadline_s: float = 30.0,
 ) -> list[dict[str, Any]]:
-    """Executes a batch of HTML jobs against a real pdf-worker --protocol v2 process.
+    """Executes a batch of HTML jobs against a real pdf-worker --session process.
 
     All reads from the worker are bounded by an overall deadline: if the
     worker stops producing output, its process group is killed and
@@ -325,7 +325,7 @@ def _run_v2_batch(
         proc.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
         proc.stdin.flush()
 
-    send_frame({"type": "hello", "version": 2, "client": "release-rollout"})
+    send_frame({"type": "hello", "version": 1, "client": "release-rollout"})
     hello_ack = json.loads(readline().decode("utf-8"))
     if hello_ack.get("type") != "hello_ack":
         raise RuntimeError(f"unexpected hello response: {hello_ack}")
@@ -403,8 +403,8 @@ def run_rollout_exercise(
     ]
 
     # Phase 1: Shadow mode (both execute; baseline serves, candidate observed).
-    shadow_base = _run_v2_batch(baseline_cmd, samples)
-    shadow_cand = _run_v2_batch(candidate_cmd, samples)
+    shadow_base = _run_session_batch(baseline_cmd, samples)
+    shadow_cand = _run_session_batch(candidate_cmd, samples)
     shadow_ok = all(r["status"] == "ok" and r["valid_pdf"] for r in shadow_base) and all(
         r["status"] == "ok" and r["valid_pdf"] for r in shadow_cand
     )
@@ -425,8 +425,8 @@ def run_rollout_exercise(
                         if len(cand_indices) >= min_samples:
                             break
         base_indices = [i for i in range(len(samples)) if i not in cand_indices]
-        cand_res = _run_v2_batch(candidate_cmd, [samples[i] for i in cand_indices])
-        base_res = _run_v2_batch(baseline_cmd, [samples[i] for i in base_indices]) if base_indices else []
+        cand_res = _run_session_batch(candidate_cmd, [samples[i] for i in cand_indices])
+        base_res = _run_session_batch(baseline_cmd, [samples[i] for i in base_indices]) if base_indices else []
         invalid_count = sum(1 for r in cand_res if r["status"] != "ok" or not r["valid_pdf"])
         error_rate = invalid_count / max(1, len(cand_res))
         cand_p95 = _p95_ms(cand_res)
@@ -451,12 +451,12 @@ def run_rollout_exercise(
         )
 
     # Phase 3: Fault injection -> automatic rollback -> recovery on baseline.
-    fault_res = _run_v2_batch(faulty_candidate_cmd, samples)
+    fault_res = _run_session_batch(faulty_candidate_cmd, samples)
     fault_invalid = sum(1 for r in fault_res if r["status"] != "ok" or not r["valid_pdf"])
     fault_error_rate = fault_invalid / max(1, len(fault_res))
     rollback_triggered = (fault_error_rate > max_error_rate) or (fault_invalid > max_invalid)
 
-    recovery_res = _run_v2_batch(baseline_cmd, samples) if rollback_triggered else []
+    recovery_res = _run_session_batch(baseline_cmd, samples) if rollback_triggered else []
     recovery_ok = bool(recovery_res) and all(
         r["status"] == "ok" and r["valid_pdf"] for r in recovery_res
     )
@@ -537,9 +537,9 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(res, indent=2))
         return 0
     if args.command == "rollout":
-        base = [str(args.binary), "--protocol", "v2", "--native"]
+        base = [str(args.binary), "--session", "--native"]
         # Fault-injected candidate runs with max-pdf-bytes=10 so every render fails SLOs cleanly.
-        faulty = [str(args.binary), "--protocol", "v2", "--native", "--max-pdf-bytes", "10"]
+        faulty = [str(args.binary), "--session", "--native", "--max-pdf-bytes", "10"]
         audit = run_rollout_exercise(base, base, faulty, output_path=args.output)
         return 0 if audit["passed"] else 1
     return 2

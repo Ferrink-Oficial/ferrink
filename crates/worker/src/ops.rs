@@ -12,9 +12,18 @@ use render_core::Pdf;
 use render_core::assets::sha256;
 use serde::{Deserialize, Serialize};
 
-use crate::observability::{MetricsRegistry, hash_tenant_id, now_ms};
+use crate::observability::{MetricsRegistry, hash_tenant_id, now_ms, sanitize_log_text};
 
 static TMP_NONCE: AtomicU64 = AtomicU64::new(1);
+
+/// Observable publication stage passed to [`JobStore::execute_idempotent_with_hook`]
+/// for crash-consistency verification.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum PublishStage {
+    BeforePdfWrite,
+    AfterPdfWriteBeforeCommit,
+    AfterCommit,
+}
 
 /// Immutable rendering specification bound to an idempotency key.
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -147,7 +156,9 @@ impl JobStore {
         if manifest.spec_hash != spec_hash {
             return Err(OpsError::IdempotencyConflict(format!(
                 "key '{}' already committed with spec_hash {} (got {})",
-                manifest.idempotency_key, manifest.spec_hash, spec_hash
+                sanitize_log_text(&manifest.idempotency_key),
+                manifest.spec_hash,
+                spec_hash
             )));
         }
 
@@ -207,10 +218,34 @@ impl JobStore {
         spec: &JobSpec,
         max_attempts: u32,
         metrics: &MetricsRegistry,
-        mut render_fn: F,
+        render_fn: F,
     ) -> Result<PublishOutcome, OpsError>
     where
         F: FnMut(u32) -> Result<Pdf, OpsError>,
+    {
+        self.execute_idempotent_with_hook(
+            idempotency_key,
+            spec,
+            max_attempts,
+            metrics,
+            render_fn,
+            |_| {},
+        )
+    }
+
+    /// Same as [`Self::execute_idempotent`], invoking `on_stage` at atomic publication boundaries.
+    pub fn execute_idempotent_with_hook<F, H>(
+        &self,
+        idempotency_key: &str,
+        spec: &JobSpec,
+        max_attempts: u32,
+        metrics: &MetricsRegistry,
+        mut render_fn: F,
+        mut on_stage: H,
+    ) -> Result<PublishOutcome, OpsError>
+    where
+        F: FnMut(u32) -> Result<Pdf, OpsError>,
+        H: FnMut(PublishStage),
     {
         if idempotency_key.trim().is_empty() {
             return Err(OpsError::Fatal(
@@ -300,6 +335,11 @@ impl JobStore {
                 .map_err(|e| OpsError::Fatal(format!("create commit dir failed: {e}")))?;
         }
 
+        // Remove any orphaned temp files for this (tenant, key) left behind by a prior crash.
+        self.cleanup_orphan_tmps(&tenant_hash, &key_hash);
+
+        on_stage(PublishStage::BeforePdfWrite);
+
         let pdf_bytes = pdf.as_bytes();
         let pdf_sha256 = sha256(pdf_bytes).to_string();
         let nonce = TMP_NONCE.fetch_add(1, Ordering::Relaxed);
@@ -309,8 +349,10 @@ impl JobStore {
         ));
         write_synced_and_rename(&tmp_pdf, &pdf_path, pdf_bytes)?;
 
+        on_stage(PublishStage::AfterPdfWriteBeforeCommit);
+
         let manifest = CommitManifest {
-            idempotency_key: idempotency_key.to_string(),
+            idempotency_key: sanitize_log_text(idempotency_key),
             tenant_hash: tenant_hash.clone(),
             spec_hash,
             pdf_sha256,
@@ -327,7 +369,24 @@ impl JobStore {
         ));
         write_synced_and_rename(&tmp_manifest, &commit_path, &manifest_bytes)?;
 
+        on_stage(PublishStage::AfterCommit);
+
         Ok(PublishOutcome::Published { manifest, pdf_path })
+    }
+
+    fn cleanup_orphan_tmps(&self, tenant_hash: &str, key_hash: &str) {
+        let prefix = format!("{tenant_hash}.{key_hash}.");
+        let Ok(entries) = fs::read_dir(self.root.join("tmp")) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            if let Some(name) = entry.file_name().to_str()
+                && name.starts_with(&prefix)
+                && name.ends_with(".tmp")
+            {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
 }
 
@@ -349,8 +408,18 @@ fn is_stale_lock(lock_path: &Path) -> bool {
         return false;
     };
     #[cfg(target_os = "linux")]
-    if !Path::new(&format!("/proc/{pid}")).exists() {
-        return true;
+    {
+        let proc_dir = format!("/proc/{pid}");
+        if !Path::new(&proc_dir).exists() {
+            return true;
+        }
+        if let Ok(stat) = fs::read_to_string(format!("{proc_dir}/stat"))
+            && let Some(rparen) = stat.rfind(')')
+            && let Some(state) = stat[rparen + 1..].trim_start().chars().next()
+            && state == 'Z'
+        {
+            return true;
+        }
     }
     now_ms().saturating_sub(ts_ms) > 60_000
 }

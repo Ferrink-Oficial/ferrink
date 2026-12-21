@@ -4,6 +4,7 @@ pub mod assets;
 pub mod bidi;
 pub mod diagnostics;
 pub mod draw;
+pub mod font_subset;
 pub mod fonts;
 pub mod fragment;
 pub mod inspect;
@@ -295,7 +296,8 @@ impl Engine {
         };
 
         cancel.check(PipelineStage::Layout)?;
-        let mut text_work = layout::TextWork::new(&effective_fonts, true, false);
+        let mut text_work =
+            layout::TextWork::new(&effective_fonts, true, false).with_cancel(cancel.clone());
         let layout_doc = layout::layout_with_text_work(
             &styled,
             &options.page,
@@ -308,11 +310,12 @@ impl Engine {
         drop(styled);
 
         cancel.check(PipelineStage::Fragmentation)?;
-        let paginated = fragment::paginate_document(
+        let paginated = fragment::paginate_document_with_cancel(
             &layout_doc,
             &effective_fonts,
             options.mode,
             &options.limits,
+            Some(&cancel),
             &mut diagnostics,
         )?;
         drop(layout_doc);
@@ -443,7 +446,8 @@ impl Engine {
             stages_executed.push(PipelineStage::Layout);
         }
         let mut text_work =
-            layout::TextWork::new(&effective_fonts, measurement_cache, profile.is_some());
+            layout::TextWork::new(&effective_fonts, measurement_cache, profile.is_some())
+                .with_cancel(cancel.clone());
         let layout = timed(profile, PipelineStage::Layout, || {
             layout::layout_with_text_work(
                 &styled,
@@ -470,11 +474,12 @@ impl Engine {
             stages_executed.push(PipelineStage::Fragmentation);
         }
         let paginated = timed(profile, PipelineStage::Fragmentation, || {
-            fragment::paginate_document(
+            fragment::paginate_document_with_cancel(
                 &layout,
                 &effective_fonts,
                 options.mode,
                 &options.limits,
+                Some(&cancel),
                 &mut diagnostics,
             )
         })?;
@@ -532,6 +537,7 @@ impl Engine {
                 &effective_fonts,
                 options.clock,
                 &options.limits,
+                options.deterministic,
             )
         })?;
 

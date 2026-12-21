@@ -83,13 +83,77 @@ class IsolationProbeTests(unittest.TestCase):
 
 
 class RolloutBatchDeadlineTests(unittest.TestCase):
-    def test_v2_batch_times_out_instead_of_hanging_on_silent_worker(self) -> None:
-        from bench.release import _run_v2_batch
+    def test_session_batch_times_out_instead_of_hanging_on_silent_worker(self) -> None:
+        from bench.release import _run_session_batch
 
         started = time.monotonic()
         with self.assertRaises(TimeoutError):
-            _run_v2_batch(["sleep", "60"], [b"<p>x</p>"], deadline_s=2.0)
+            _run_session_batch(["sleep", "60"], [b"<p>x</p>"], deadline_s=2.0)
         self.assertLess(time.monotonic() - started, 20)
+
+
+class FuzzReadinessTests(unittest.TestCase):
+    def test_oss_fuzz_package_and_target_parity(self) -> None:
+        import re
+        import subprocess
+
+        fuzz_dir = ROOT / "fuzz"
+        cargo_toml = (fuzz_dir / "Cargo.toml").read_text(encoding="utf-8")
+        targets = re.findall(r'name = "(fuzz_[^"]+)"', cargo_toml)
+        self.assertGreaterEqual(len(targets), 5)
+
+        project_yaml = (fuzz_dir / "oss-fuzz" / "project.yaml").read_text(encoding="utf-8")
+        self.assertIn("language: rust", project_yaml)
+        self.assertIn("libfuzzer", project_yaml)
+        dockerfile = (fuzz_dir / "oss-fuzz" / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("base-builder-rust", dockerfile)
+
+        build_sh = fuzz_dir / "oss-fuzz" / "build.sh"
+        self.assertTrue(build_sh.is_file())
+        syntax = subprocess.run(["bash", "-n", str(build_sh)], capture_output=True, check=False)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr.decode("utf-8", errors="replace"))
+        build_text = build_sh.read_text(encoding="utf-8")
+
+        fuzz_wf = (ROOT / ".github" / "workflows" / "fuzz.yml").read_text(encoding="utf-8")
+        for target in targets:
+            self.assertTrue((fuzz_dir / "corpus" / target).is_dir(), f"missing corpus/{target}")
+            self.assertTrue(
+                any((fuzz_dir / "corpus" / target).iterdir()), f"empty corpus/{target}"
+            )
+            self.assertTrue(
+                (fuzz_dir / "regressions" / target).is_dir(), f"missing regressions/{target}"
+            )
+            self.assertTrue(
+                any((fuzz_dir / "regressions" / target).iterdir()), f"empty regressions/{target}"
+            )
+            self.assertIn(target, build_text, f"{target} missing from oss-fuzz build.sh")
+            self.assertIn(target, fuzz_wf, f"{target} missing from fuzz.yml")
+
+
+class DeterminismCompareTests(unittest.TestCase):
+    def test_compare_digests_accepts_match_and_fails_closed_on_mismatch(self) -> None:
+        from tests.determinism_privacy_validation import compare_digests
+
+        base = {
+            "target": "linux",
+            "fixtures": {"a": {"sha256": "11" * 32, "bytes": 100}},
+        }
+        same = {
+            "target": "windows",
+            "fixtures": {"a": {"sha256": "11" * 32, "bytes": 100}},
+        }
+        diff = {
+            "target": "macos",
+            "fixtures": {"a": {"sha256": "22" * 32, "bytes": 100}},
+        }
+        missing = {"target": "wasm", "fixtures": {}}
+
+        res = compare_digests([base, same])
+        self.assertTrue(res["passed"])
+        with self.assertRaises(ValueError):
+            compare_digests([base, diff])
+        with self.assertRaises(ValueError):
+            compare_digests([base, missing])
 
 
 if __name__ == "__main__":

@@ -37,6 +37,7 @@ Options for `render` and `inspect`:
   --diagnostics-json <FILE>     Write structured diagnostics report as JSON (`render` only)
   --layout-json <FILE>          Write structured paginated layout sidecar as JSON (`render` only)
   --preview-svg-dir <DIR>       Export per-page SVG previews from the display list (`render` only)
+  --deterministic               Strip volatile metadata, subset fonts, and emit SHA-256 `/ID` (`render` only)
 ";
 
 #[derive(Serialize)]
@@ -84,6 +85,7 @@ fn cmd_render(args: &[String]) -> ExitCode {
     let mut diag_json: Option<PathBuf> = None;
     let mut layout_json: Option<PathBuf> = None;
     let mut preview_svg_dir: Option<PathBuf> = None;
+    let mut deterministic = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -150,6 +152,10 @@ fn cmd_render(args: &[String]) -> ExitCode {
                 preview_svg_dir = Some(PathBuf::from(val));
                 i += 2;
             }
+            "--deterministic" => {
+                deterministic = true;
+                i += 1;
+            }
             flag if flag.starts_with('-') && flag != "-" => {
                 eprintln!("ferrink render: unknown option '{flag}'");
                 return ExitCode::from(2);
@@ -184,7 +190,10 @@ fn cmd_render(args: &[String]) -> ExitCode {
                     ErrorCode::IoError
                 },
                 PipelineStage::Input,
-                format!("failed to read input: {err}"),
+                format!(
+                    "failed to read input: {}",
+                    ferrink::security::sanitize_for_log(&err.to_string())
+                ),
                 Vec::new(),
             );
             if let Some(path) = &diag_json {
@@ -195,15 +204,21 @@ fn cmd_render(args: &[String]) -> ExitCode {
                     error: Some(&error),
                 };
                 if let Err(write_err) = write_json_file(path, &report) {
-                    eprintln!("ferrink render: failed to write diagnostics JSON: {write_err}");
+                    eprintln!(
+                        "ferrink render: failed to write diagnostics JSON: {}",
+                        ferrink::security::sanitize_for_log(&write_err.to_string())
+                    );
                 }
             }
-            eprintln!("ferrink render: {error}");
+            eprintln!(
+                "ferrink render: {}",
+                ferrink::security::sanitize_for_log(&error.to_string())
+            );
             return ExitCode::FAILURE;
         }
     };
 
-    let options = build_options(mode, allow_dir);
+    let options = build_options(mode, allow_dir, deterministic);
     let engine = Engine::new();
     let need_inspection = layout_json.is_some() || preview_svg_dir.is_some();
     let need_svgs = preview_svg_dir.is_some();
@@ -224,7 +239,10 @@ fn cmd_render(args: &[String]) -> ExitCode {
                 let error = RenderError::new(
                     ErrorCode::IoError,
                     PipelineStage::Serialization,
-                    format!("failed to write PDF output: {err}"),
+                    format!(
+                        "failed to write PDF output: {}",
+                        ferrink::security::sanitize_for_log(&err.to_string())
+                    ),
                     out.diagnostics.clone(),
                 );
                 if let Some(path) = &diag_json {
@@ -235,17 +253,26 @@ fn cmd_render(args: &[String]) -> ExitCode {
                         error: Some(&error),
                     };
                     if let Err(write_err) = write_json_file(path, &report) {
-                        eprintln!("ferrink render: failed to write diagnostics JSON: {write_err}");
+                        eprintln!(
+                            "ferrink render: failed to write diagnostics JSON: {}",
+                            ferrink::security::sanitize_for_log(&write_err.to_string())
+                        );
                     }
                 }
-                eprintln!("ferrink render: {error}");
+                eprintln!(
+                    "ferrink render: {}",
+                    ferrink::security::sanitize_for_log(&error.to_string())
+                );
                 return ExitCode::FAILURE;
             }
 
             if let (Some(layout_path), Some(layout)) = (&layout_json, &maybe_layout)
                 && let Err(err) = write_json_file(layout_path, layout)
             {
-                let message = format!("failed to write layout JSON: {err}");
+                let message = format!(
+                    "failed to write layout JSON: {}",
+                    ferrink::security::sanitize_for_log(&err.to_string())
+                );
                 write_failed_report(&diag_json, mode, &out.diagnostics, &message);
                 eprintln!("ferrink render: {message}");
                 return ExitCode::FAILURE;
@@ -253,7 +280,10 @@ fn cmd_render(args: &[String]) -> ExitCode {
 
             if let Some(svg_dir) = &preview_svg_dir {
                 if let Err(err) = fs::create_dir_all(svg_dir) {
-                    let message = format!("failed to create preview SVG directory: {err}");
+                    let message = format!(
+                        "failed to create preview SVG directory: {}",
+                        ferrink::security::sanitize_for_log(&err.to_string())
+                    );
                     write_failed_report(&diag_json, mode, &out.diagnostics, &message);
                     eprintln!("ferrink render: {message}");
                     return ExitCode::FAILURE;
@@ -261,7 +291,11 @@ fn cmd_render(args: &[String]) -> ExitCode {
                 for (idx, svg) in svgs.iter().enumerate() {
                     let page_path = svg_dir.join(format!("page-{:04}.svg", idx + 1));
                     if let Err(err) = fs::write(&page_path, svg.as_bytes()) {
-                        let message = format!("failed to write {}: {err}", page_path.display());
+                        let message = format!(
+                            "failed to write {}: {}",
+                            ferrink::security::sanitize_for_log(&page_path.display().to_string()),
+                            ferrink::security::sanitize_for_log(&err.to_string())
+                        );
                         write_failed_report(&diag_json, mode, &out.diagnostics, &message);
                         eprintln!("ferrink render: {message}");
                         return ExitCode::FAILURE;
@@ -285,7 +319,10 @@ fn cmd_render(args: &[String]) -> ExitCode {
                     error: None,
                 };
                 if let Err(err) = write_json_file(diag_path, &payload) {
-                    eprintln!("ferrink render: failed to write diagnostics JSON: {err}");
+                    eprintln!(
+                        "ferrink render: failed to write diagnostics JSON: {}",
+                        ferrink::security::sanitize_for_log(&err.to_string())
+                    );
                     return ExitCode::FAILURE;
                 }
             }
@@ -295,7 +332,10 @@ fn cmd_render(args: &[String]) -> ExitCode {
                     diag.kind,
                     DiagnosticKind::Unsupported | DiagnosticKind::Error
                 ) {
-                    eprintln!("warning: {diag}");
+                    eprintln!(
+                        "warning: {}",
+                        ferrink::security::sanitize_for_log(&diag.to_string())
+                    );
                 }
             }
 
@@ -310,10 +350,16 @@ fn cmd_render(args: &[String]) -> ExitCode {
                     error: Some(&err),
                 };
                 if let Err(write_err) = write_json_file(diag_path, &payload) {
-                    eprintln!("ferrink render: failed to write diagnostics JSON: {write_err}");
+                    eprintln!(
+                        "ferrink render: failed to write diagnostics JSON: {}",
+                        ferrink::security::sanitize_for_log(&write_err.to_string())
+                    );
                 }
             }
-            eprintln!("ferrink render: {err}");
+            eprintln!(
+                "ferrink render: {}",
+                ferrink::security::sanitize_for_log(&err.to_string())
+            );
             ExitCode::FAILURE
         }
     }
@@ -395,7 +441,7 @@ fn cmd_inspect(args: &[String]) -> ExitCode {
         }
     };
 
-    let options = build_options(mode, allow_dir);
+    let options = build_options(mode, allow_dir, false);
     let engine = Engine::new();
     match engine.inspect_layout(&render_input, &options) {
         Ok(report) => {
@@ -414,7 +460,10 @@ fn cmd_inspect(args: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(err) => {
-            eprintln!("ferrink inspect: {err}");
+            eprintln!(
+                "ferrink inspect: {}",
+                ferrink::security::sanitize_for_log(&err.to_string())
+            );
             ExitCode::FAILURE
         }
     }
@@ -588,7 +637,12 @@ fn load_render_input(input_str: &str) -> io::Result<RenderInput> {
         let buf = read_limited(io::stdin().lock(), limit)?;
         Ok(RenderInput::from_bytes(buf))
     } else {
-        Ok(RenderInput::from_file(fs::canonicalize(input_str)?))
+        let path = match fs::canonicalize(input_str) {
+            Ok(p) => p,
+            Err(err) if err.kind() == io::ErrorKind::Unsupported => PathBuf::from(input_str),
+            Err(err) => return Err(err),
+        };
+        Ok(RenderInput::from_file(path))
     }
 }
 
@@ -614,9 +668,14 @@ fn read_raw_bytes(input_str: &str) -> io::Result<Vec<u8>> {
     }
 }
 
-fn build_options(mode: CompatibilityMode, allow_dir: Option<PathBuf>) -> RenderOptions {
+fn build_options(
+    mode: CompatibilityMode,
+    allow_dir: Option<PathBuf>,
+    deterministic: bool,
+) -> RenderOptions {
     let mut options = RenderOptions {
         mode,
+        deterministic,
         ..RenderOptions::default()
     };
     if let Some(dir) = allow_dir {

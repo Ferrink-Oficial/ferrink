@@ -31,6 +31,7 @@ pub fn serialize_pdf(
     fonts: &FontCatalog,
     clock: PdfTimestamp,
     limits: &RenderLimits,
+    deterministic: bool,
 ) -> Result<Pdf, RenderError> {
     let mut used_fonts: BTreeMap<FontId, UsedFontInfo> = BTreeMap::new();
     let mut used_images: BTreeMap<ContentHash, (String, Arc<DecodedImage>)> = BTreeMap::new();
@@ -41,9 +42,8 @@ pub fn serialize_pdf(
                 DrawOp::TextRun {
                     font_id, glyphs, ..
                 } => {
-                    let next_idx = used_fonts.len();
                     let entry = used_fonts.entry(*font_id).or_insert_with(|| UsedFontInfo {
-                        pdf_name: format!("F{next_idx}"),
+                        pdf_name: String::new(),
                         used_gids: BTreeMap::new(),
                     });
                     for g in glyphs {
@@ -54,24 +54,31 @@ pub fn serialize_pdf(
                     }
                 }
                 DrawOp::Image { image, .. } => {
-                    if !used_images.contains_key(&image.hash) {
-                        let pdf_name = format!("Im{}", used_images.len());
-                        used_images.insert(image.hash, (pdf_name, image.clone()));
-                    }
+                    used_images
+                        .entry(image.hash)
+                        .or_insert_with(|| (String::new(), image.clone()));
                 }
                 DrawOp::SetExtGState {
                     fill_alpha,
                     stroke_alpha,
                 } => {
                     let key = ext_gstate_key(*fill_alpha, *stroke_alpha);
-                    if !used_ext_gstates.contains_key(&key) {
-                        let name = format!("GS{}", used_ext_gstates.len());
-                        used_ext_gstates.insert(key, name);
-                    }
+                    used_ext_gstates.entry(key).or_default();
                 }
                 _ => {}
             }
         }
+    }
+
+    // Assign PDF resource names in canonical sorted BTreeMap key order rather than encounter order.
+    for (idx, info) in used_fonts.values_mut().enumerate() {
+        info.pdf_name = format!("F{idx}");
+    }
+    for (idx, (pdf_name, _)) in used_images.values_mut().enumerate() {
+        *pdf_name = format!("Im{idx}");
+    }
+    for (idx, pdf_name) in used_ext_gstates.values_mut().enumerate() {
+        *pdf_name = format!("GS{idx}");
     }
 
     // Object numbering:
@@ -102,10 +109,25 @@ pub fn serialize_pdf(
         let stream_id = type0_id + 3;
         let tounicode_id = type0_id + 4;
 
-        let ps_name = sanitize_pdf_name(&face.postscript_name);
+        let base_ps_name = sanitize_pdf_name(&face.postscript_name);
         let tounicode_stream = build_tounicode_stream(&info.used_gids);
         let w_array = build_widths_array(face, &info.used_gids);
-        let compressed_font = deflate_bytes(&face.bytes)?;
+
+        let (ps_name, font_bytes) = if deterministic {
+            let gid_set: BTreeSet<u16> = info.used_gids.keys().copied().collect();
+            if let Some(subset) = crate::font_subset::subset_truetype_deterministic(face, &gid_set)
+            {
+                (
+                    format!("{}+{base_ps_name}", subset.subset_tag),
+                    subset.bytes,
+                )
+            } else {
+                (base_ps_name, face.bytes.as_ref().clone())
+            }
+        } else {
+            (base_ps_name, face.bytes.as_ref().clone())
+        };
+        let compressed_font = deflate_bytes(&font_bytes)?;
 
         objects.push(
             format!(
@@ -138,7 +160,7 @@ pub fn serialize_pdf(
             &compressed_font,
             &[
                 ("/Filter", "/FlateDecode".to_string()),
-                ("/Length1", face.bytes.len().to_string()),
+                ("/Length1", font_bytes.len().to_string()),
             ],
         ));
         objects.push(build_stream_object(&tounicode_stream, &[]));
@@ -429,12 +451,20 @@ pub fn serialize_pdf(
     )
     .into_bytes();
 
-    let date_str = clock.format_pdf_date();
-    let mut info_dict = format!(
-        "<< /Producer {} /Creator {} /CreationDate ({date_str}) /ModDate ({date_str})",
-        format_pdf_text_string("Ferrink (render-core)"),
-        format_pdf_text_string(&display_list.creator),
-    );
+    let mut info_dict = if deterministic {
+        format!(
+            "<< /Producer {} /Creator {}",
+            format_pdf_text_string("Ferrink"),
+            format_pdf_text_string("Ferrink"),
+        )
+    } else {
+        let date_str = clock.format_pdf_date();
+        format!(
+            "<< /Producer {} /Creator {} /CreationDate ({date_str}) /ModDate ({date_str})",
+            format_pdf_text_string("Ferrink (render-core)"),
+            format_pdf_text_string(&display_list.creator),
+        )
+    };
     if let Some(title) = &display_list.title {
         let _ = write!(info_dict, " /Title {}", format_pdf_text_string(title));
     }
@@ -472,7 +502,12 @@ pub fn serialize_pdf(
         }
     }
 
-    let doc_id_hex = deterministic_doc_id(&pdf);
+    let doc_id_hex = if deterministic {
+        let digest = crate::assets::sha256(&pdf);
+        digest.to_string()[..32].to_string()
+    } else {
+        deterministic_doc_id(&pdf)
+    };
     let xref_offset = pdf.len();
     pdf.extend_from_slice(
         format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),

@@ -1,0 +1,124 @@
+name: Cross-platform determinism
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: determinism-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: Determinism (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install pypdf
+        run: python -m pip install pypdf==7.3.1
+      - name: Build release ferrink CLI
+        run: cargo build --locked --release -p ferrink-cli
+      - name: Emit deterministic digests
+        shell: bash
+        run: |
+          BIN="target/release/ferrink"
+          if [ -f "target/release/ferrink.exe" ]; then
+            BIN="target/release/ferrink.exe"
+          fi
+          python tests/determinism_privacy_validation.py \
+            --mode emit \
+            --cli "$BIN" \
+            --target-label "${{ matrix.os }}" \
+            --output "runs/determinism/digests-${{ matrix.os }}.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: determinism-${{ matrix.os }}
+          path: runs/determinism/digests-${{ matrix.os }}.json
+
+  wasm:
+    name: Determinism (wasm32-wasip1)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install pypdf and pinned wasmtime
+        run: |
+          python -m pip install pypdf==7.3.1
+          WASMTIME_VERSION="v52.0.0"
+          WASMTIME_SHA256="40b9eea23f28010d0de957433dd90bb55e00f985a130b96eb4c4255c8328dab7"
+          ARCHIVE="wasmtime-${WASMTIME_VERSION}-x86_64-linux.tar.xz"
+          curl -fsSL "https://github.com/bytecodealliance/wasmtime/releases/download/${WASMTIME_VERSION}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+          echo "${WASMTIME_SHA256}  /tmp/${ARCHIVE}" | sha256sum -c -
+          mkdir -p "$HOME/.wasmtime/bin"
+          tar -xJf "/tmp/${ARCHIVE}" -C /tmp
+          mv "/tmp/wasmtime-${WASMTIME_VERSION}-x86_64-linux/wasmtime" "$HOME/.wasmtime/bin/wasmtime"
+          chmod +x "$HOME/.wasmtime/bin/wasmtime"
+          "$HOME/.wasmtime/bin/wasmtime" --version
+          echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
+      - name: Build ferrink-cli for wasm32-wasip1
+        run: |
+          rustup target add wasm32-wasip1
+          cargo build --locked --release --target wasm32-wasip1 -p ferrink-cli
+      - name: Emit deterministic WASI digests
+        run: |
+          python tests/determinism_privacy_validation.py \
+            --mode emit \
+            --wasi-wasm target/wasm32-wasip1/release/ferrink.wasm \
+            --wasmtime "$HOME/.wasmtime/bin/wasmtime" \
+            --target-label wasm32-wasip1 \
+            --output runs/determinism/digests-wasm32-wasip1.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: determinism-wasm32-wasip1
+          path: runs/determinism/digests-wasm32-wasip1.json
+
+  verify-cross-platform:
+    name: Compare cross-platform SHA-256 digests
+    runs-on: ubuntu-24.04
+    needs: [native, wasm]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: determinism-*
+          path: runs/determinism
+          merge-multiple: true
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install pypdf
+        run: python -m pip install pypdf==7.3.1
+      - name: Compare all 4 platform digest files
+        run: |
+          python tests/determinism_privacy_validation.py \
+            --mode compare \
+            --output runs/determinism/compare-report.json \
+            runs/determinism/digests-ubuntu-24.04.json \
+            runs/determinism/digests-windows-latest.json \
+            runs/determinism/digests-macos-latest.json \
+            runs/determinism/digests-wasm32-wasip1.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: determinism-compare-report
+          path: runs/determinism/compare-report.json

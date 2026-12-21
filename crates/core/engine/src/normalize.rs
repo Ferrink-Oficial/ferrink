@@ -544,7 +544,10 @@ fn resolve_asset_with_diagnostics(
             Err(RenderError::new(
                 ErrorCode::ResourceDenied,
                 PipelineStage::Normalization,
-                format!("external resource denied on <{tag} {attr_name}=\"{uri}\">"),
+                format!(
+                    "external resource denied on <{tag} {attr_name}=\"{}\">",
+                    crate::security::sanitize_uri_for_log(uri)
+                ),
                 diagnostics.clone(),
             ))
         }

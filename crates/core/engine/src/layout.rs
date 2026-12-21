@@ -523,6 +523,7 @@ pub(crate) struct TextWork<'a> {
     use_cache: bool,
     profile: bool,
     glyphs: usize,
+    cancel: Option<crate::options::CancelToken>,
     pub(crate) metrics: TextMetrics,
 }
 
@@ -535,8 +536,21 @@ impl<'a> TextWork<'a> {
             use_cache,
             profile,
             glyphs: 0,
+            cancel: None,
             metrics: TextMetrics::default(),
         }
+    }
+
+    pub(crate) fn with_cancel(mut self, cancel: crate::options::CancelToken) -> Self {
+        self.cancel = Some(cancel);
+        self
+    }
+
+    fn check_cancel(&self, stage: PipelineStage) -> Result<(), RenderError> {
+        if let Some(token) = &self.cancel {
+            token.check(stage)?;
+        }
+        Ok(())
     }
 
     fn width(
@@ -2418,13 +2432,38 @@ fn layout_table(
         sec_start = end;
     }
 
-    let mut owner_grid: Vec<Vec<Option<(usize, usize)>>> =
-        vec![vec![None; raw.cols.len()]; num_rows];
+    let mut col_count = raw.cols.len();
+    let initial_cells = num_rows.checked_mul(col_count).ok_or_else(|| {
+        RenderError::new(
+            ErrorCode::LimitExceeded,
+            PipelineStage::Layout,
+            format!(
+                "table grid cell count overflows max_table_cells ({})",
+                limits.max_table_cells
+            ),
+            diagnostics.clone(),
+        )
+    })?;
+    if initial_cells > limits.max_table_cells {
+        return Err(RenderError::new(
+            ErrorCode::LimitExceeded,
+            PipelineStage::Layout,
+            format!(
+                "table grid cell count ({initial_cells}) exceeds max_table_cells ({})",
+                limits.max_table_cells
+            ),
+            diagnostics.clone(),
+        ));
+    }
+
+    let mut owner_grid: Vec<Vec<Option<(usize, usize)>>> = vec![vec![None; col_count]; num_rows];
     let mut placed_cells: Vec<PlacedCell> = Vec::new();
     let mut row_placed: Vec<Vec<usize>> = vec![Vec::new(); num_rows];
-    let mut col_count = raw.cols.len();
 
     for (r, row) in raw.rows.iter().enumerate() {
+        if r % 32 == 0 {
+            text.check_cancel(PipelineStage::Layout)?;
+        }
         let mut cursor_c = 0usize;
         for (ci, cell) in row.cells.iter().enumerate() {
             while cursor_c < owner_grid[r].len() && owner_grid[r][cursor_c].is_some() {
@@ -2434,7 +2473,39 @@ fn layout_table(
             let colspan = cell.colspan.max(1);
             let max_rspan = section_end[r] - r;
             let rowspan = cell.rowspan.max(1).min(max_rspan);
-            let needed_cols = c + colspan;
+            let needed_cols = c.checked_add(colspan).ok_or_else(|| {
+                RenderError::new(
+                    ErrorCode::LimitExceeded,
+                    PipelineStage::Layout,
+                    format!(
+                        "table column count overflows max_table_cells ({})",
+                        limits.max_table_cells
+                    ),
+                    diagnostics.clone(),
+                )
+            })?;
+            let cell_count = num_rows.checked_mul(needed_cols).ok_or_else(|| {
+                RenderError::new(
+                    ErrorCode::LimitExceeded,
+                    PipelineStage::Layout,
+                    format!(
+                        "table grid cell count overflows max_table_cells ({})",
+                        limits.max_table_cells
+                    ),
+                    diagnostics.clone(),
+                )
+            })?;
+            if cell_count > limits.max_table_cells {
+                return Err(RenderError::new(
+                    ErrorCode::LimitExceeded,
+                    PipelineStage::Layout,
+                    format!(
+                        "table grid cell count ({cell_count}) exceeds max_table_cells ({})",
+                        limits.max_table_cells
+                    ),
+                    diagnostics.clone(),
+                ));
+            }
             if needed_cols > col_count {
                 col_count = needed_cols;
             }
@@ -2460,7 +2531,7 @@ fn layout_table(
                 rowspan,
             });
             row_placed[r].push(pid);
-            cursor_c = c + colspan;
+            cursor_c = needed_cols;
         }
     }
 

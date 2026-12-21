@@ -27,78 +27,9 @@ pub fn hash_tenant_id(tenant_id: Option<&str>) -> String {
     }
 }
 
-/// Redacts secrets, tokens, query parameters, and potential HTML/PII payloads from log text.
+/// Redacts secrets, tokens, query parameters, PII, and potential HTML/XML payloads from log text.
 pub fn sanitize_log_text(raw: &str) -> String {
-    let mut out = raw.replace(['\r', '\n', '\t'], " ");
-    let lower = out.to_ascii_lowercase();
-
-    for marker in [
-        "bearer ",
-        "authorization:",
-        "password=",
-        "\"password\":",
-        "secret=",
-        "\"secret\":",
-        "token=",
-        "\"token\":",
-        "api_key=",
-        "cookie:",
-        "sig=",
-        "sas=",
-        "canary-",
-    ] {
-        if let Some(pos) = lower.find(marker) {
-            out.truncate(pos);
-            out.push_str("[REDACTED]");
-            break;
-        }
-    }
-
-    // Redact URL userinfo (://user:pass@host) and URL query strings (?...) anywhere in the string.
-    if let Some(scheme_end) = out.find("://") {
-        let after_scheme = &out[scheme_end + 3..];
-        let auth_end = after_scheme
-            .find(['/', '?', ' '])
-            .unwrap_or(after_scheme.len());
-        if after_scheme[..auth_end].contains('@') {
-            let mut prefix = out[..scheme_end + 3].to_string();
-            prefix.push_str("[REDACTED_AUTH]");
-            out = prefix;
-        }
-    }
-
-    let mut search_from = 0;
-    while let Some(rel_q) = out[search_from..].find('?') {
-        let q = search_from + rel_q;
-        let token_start = out[..q].rfind(' ').map_or(0, |s| s + 1);
-        let token_prefix = &out[token_start..q];
-        if token_prefix.contains("://") || token_prefix.contains('/') {
-            let suffix_end = out[q..].find(' ').map_or(out.len(), |s| q + s);
-            out.replace_range(q..suffix_end, "?[REDACTED]");
-            search_from = q + "?[REDACTED]".len();
-        } else {
-            search_from = q + 1;
-        }
-    }
-
-    if out.contains('<')
-        && (out.contains('>')
-            || out.as_bytes().windows(2).any(|w| {
-                w[0] == b'<' && (w[1].is_ascii_alphabetic() || w[1] == b'/' || w[1] == b'!')
-            }))
-    {
-        return "[HTML/XML_CONTENT_REDACTED]".to_string();
-    }
-
-    if out.len() > 200 {
-        let mut end = 200;
-        while end > 0 && !out.is_char_boundary(end) {
-            end -= 1;
-        }
-        out.truncate(end);
-        out.push_str("...");
-    }
-    out
+    render_core::security::sanitize_for_log(raw)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -243,5 +174,50 @@ impl MetricsRegistry {
             self.sandbox_kills_total.load(Ordering::Relaxed),
             self.pdf_bytes_total.load(Ordering::Relaxed),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metrics_export_json_and_prometheus_counters() {
+        let reg = MetricsRegistry::new();
+        reg.record_job("ok", 12, 1024);
+        reg.record_job("error", 5, 0);
+        reg.record_job("cancelled", 3, 0);
+        reg.record_job("rejected", 1, 0);
+        reg.retries_total.fetch_add(2, Ordering::Relaxed);
+        reg.idempotency_hits_total.fetch_add(4, Ordering::Relaxed);
+        reg.idempotency_conflicts_total
+            .fetch_add(1, Ordering::Relaxed);
+        reg.sandbox_kills_total.fetch_add(3, Ordering::Relaxed);
+        reg.record_stage_ms("parsing", 7);
+
+        let j = reg.to_json();
+        assert_eq!(j["jobs_ok"], 1);
+        assert_eq!(j["jobs_error"], 1);
+        assert_eq!(j["jobs_cancelled"], 1);
+        assert_eq!(j["jobs_rejected"], 1);
+        assert_eq!(j["retries_total"], 2);
+        assert_eq!(j["idempotency_hits_total"], 4);
+        assert_eq!(j["idempotency_conflicts_total"], 1);
+        assert_eq!(j["sandbox_kills_total"], 3);
+        assert_eq!(j["duration_ms_sum"], 21);
+        assert_eq!(j["duration_ms_max"], 12);
+        assert_eq!(j["pdf_bytes_total"], 1024);
+        assert_eq!(j["stage_duration_ms_sum"]["parsing"], 7);
+
+        let prom = reg.to_prometheus();
+        assert!(prom.contains("pdf_worker_jobs_total{status=\"ok\"} 1\n"));
+        assert!(prom.contains("pdf_worker_jobs_total{status=\"error\"} 1\n"));
+        assert!(prom.contains("pdf_worker_jobs_total{status=\"cancelled\"} 1\n"));
+        assert!(prom.contains("pdf_worker_jobs_total{status=\"rejected\"} 1\n"));
+        assert!(prom.contains("pdf_worker_retries_total 2\n"));
+        assert!(prom.contains("pdf_worker_idempotency_hits_total 4\n"));
+        assert!(prom.contains("pdf_worker_idempotency_conflicts_total 1\n"));
+        assert!(prom.contains("pdf_worker_sandbox_kills_total 3\n"));
+        assert!(prom.contains("pdf_worker_pdf_bytes_total 1024\n"));
     }
 }

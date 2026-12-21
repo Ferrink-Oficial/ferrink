@@ -1,0 +1,1 @@
+@page { size: A4; margin: 12mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); } }

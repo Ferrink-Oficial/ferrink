@@ -461,3 +461,71 @@ fn cancellation_and_deadline_abort_rendering() {
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::DeadlineExceeded);
 }
+
+#[test]
+fn boundary_max_table_cells_and_span_and_jpeg_bombs() {
+    let engine = Engine::default();
+
+    // 2 rows x 3 cols = 6 cells
+    let table_html = "<!doctype html><html><body><table><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr></table></body></html>";
+
+    let mut opts = RenderOptions::default();
+    opts.limits.max_table_cells = 7;
+    assert!(
+        engine
+            .render(&RenderInput::from_bytes(table_html), &opts)
+            .is_ok()
+    );
+    opts.limits.max_table_cells = 6;
+    assert!(
+        engine
+            .render(&RenderInput::from_bytes(table_html), &opts)
+            .is_ok()
+    );
+    opts.limits.max_table_cells = 5;
+    assert_limit_exceeded(
+        engine.render(&RenderInput::from_bytes(table_html), &opts),
+        "max_table_cells",
+    );
+
+    // Multiple colspan="1000" cells across rows must fail closed before allocating huge grid.
+    let mut bomb_rows = String::new();
+    for _ in 0..4 {
+        bomb_rows.push_str("<tr>");
+        for _ in 0..60 {
+            bomb_rows.push_str(r#"<td colspan="1000">x</td>"#);
+        }
+        bomb_rows.push_str("</tr>");
+    }
+    let span_bomb = format!("<!doctype html><html><body><table>{bomb_rows}</table></body></html>");
+    assert_limit_exceeded(
+        engine.render(
+            &RenderInput::from_bytes(span_bomb.as_bytes()),
+            &RenderOptions::default(),
+        ),
+        "colspan_grid_bomb",
+    );
+
+    // JPEG decompression bomb: SOF0 header claiming 10000 x 10000 pixels.
+    let jpeg_bomb = vec![
+        0xFF, 0xD8, // SOI
+        0xFF, 0xC0, 0x00, 0x0B, 0x08, // SOF0, len=11, precision=8
+        0x27, 0x10, // height = 10000
+        0x27, 0x10, // width = 10000
+        0x01, 0x01, 0x11, 0x00, // 1 component
+        0xFF, 0xD9, // EOI
+    ];
+    let mut entries = BTreeMap::new();
+    entries.insert("bomb.jpg".to_string(), jpeg_bomb);
+    let mut jpeg_opts = RenderOptions {
+        resolver: Arc::new(MemoryResolver::new(entries)),
+        ..RenderOptions::default()
+    };
+    jpeg_opts.limits.max_image_pixels = 1_000_000;
+    let jpeg_html =
+        r#"<!doctype html><html><body><img src="bomb.jpg" width="10" height="10"/></body></html>"#;
+    assert_limit_exceeded(
+        engine.render(&RenderInput::from_bytes(jpeg_html), &jpeg_opts),
+        "jpeg_decompression_bomb",
+    );
+}
