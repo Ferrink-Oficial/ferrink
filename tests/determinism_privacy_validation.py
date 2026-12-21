@@ -96,7 +96,7 @@ def _render_via_cli(
 
 def _render_via_wasi(wasm_path: Path, wasmtime_bin: str, html_bytes: bytes) -> bytes:
     proc = subprocess.run(
-        [wasmtime_bin, "run", str(wasm_path), "--", "render", "-", "-o", "-", "--deterministic"],
+        [wasmtime_bin, "run", "--", str(wasm_path), "render", "-", "-o", "-", "--deterministic"],
         input=html_bytes,
         capture_output=True,
         timeout=60,
