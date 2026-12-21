@@ -561,8 +561,9 @@ pub fn sanitize_for_log(raw: &str) -> String {
         .map(|ch| if ch.is_control() { ' ' } else { ch })
         .collect();
 
-    if contains_html_or_xml(&out) {
-        return "[HTML/XML_CONTENT_REDACTED]".to_string();
+    out = redact_html_or_xml(&out);
+    if out == "[HTML/XML_CONTENT_REDACTED]" {
+        return out;
     }
 
     out = redact_data_uris(&out);
@@ -584,12 +585,83 @@ fn truncate_utf8(s: &str, max_bytes: usize) -> String {
     format!("{}...", &s[..end])
 }
 
-fn contains_html_or_xml(s: &str) -> bool {
-    s.contains('<')
-        && (s.contains('>')
-            || s.as_bytes().windows(2).any(|w| {
-                w[0] == b'<' && (w[1].is_ascii_alphabetic() || w[1] == b'/' || w[1] == b'!')
-            }))
+fn is_bare_tag_name(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 20
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1..]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b':'))
+}
+
+fn redact_html_or_xml(s: &str) -> String {
+    let trimmed = s.trim_start();
+    if trimmed.starts_with('<') {
+        if trimmed.starts_with("<!") || trimmed.starts_with("<?") || trimmed.starts_with("</") {
+            return "[HTML/XML_CONTENT_REDACTED]".to_string();
+        }
+        match trimmed.find('>') {
+            None => return "[HTML/XML_CONTENT_REDACTED]".to_string(),
+            Some(gt) if !is_bare_tag_name(&trimmed[1..gt]) || s.contains("</") => {
+                return "[HTML/XML_CONTENT_REDACTED]".to_string();
+            }
+            Some(_) => {}
+        }
+    }
+
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'<'
+            && i + 1 < bytes.len()
+            && (bytes[i + 1].is_ascii_alphabetic() || matches!(bytes[i + 1], b'/' | b'!' | b'?'))
+        {
+            let Some(rel_gt) = s[i + 1..].find('>') else {
+                out.push_str("[HTML/XML_CONTENT_REDACTED]");
+                break;
+            };
+            let gt = i + 1 + rel_gt;
+            let inner = &s[i + 1..gt];
+            let tag_name = if inner
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphabetic)
+            {
+                let name_len = inner
+                    .bytes()
+                    .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b':'))
+                    .count();
+                &inner[..name_len]
+            } else {
+                ""
+            };
+            if !tag_name.is_empty() {
+                let needle = format!("</{tag_name}>");
+                let after = &s[gt + 1..];
+                if let Some(rel_close) = after
+                    .to_ascii_lowercase()
+                    .find(&needle.to_ascii_lowercase())
+                {
+                    out.push_str("[HTML/XML_CONTENT_REDACTED]");
+                    i = gt + 1 + rel_close + needle.len();
+                    continue;
+                }
+            }
+            if is_bare_tag_name(inner) {
+                out.push_str(&s[i..=gt]);
+            } else {
+                out.push_str("[HTML/XML_CONTENT_REDACTED]");
+            }
+            i = gt + 1;
+            continue;
+        }
+        let ch = s[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
 }
 
 fn redact_data_uris(input: &str) -> String {

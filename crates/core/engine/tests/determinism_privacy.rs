@@ -234,6 +234,47 @@ fn lgpd_gdpr_redaction_strips_pii_secrets_data_uris_and_html_fragments() {
     assert!(sanitize_for_log(&format!("auth {jwt}")).contains("[JWT_REDACTED]"));
 
     assert!(!sanitize_for_log("data:image/png;base64,iVBORw0KGgoSECRET").contains("SECRET"));
+
+    // Raw HTML/XML fragments remain fully redacted.
+    assert_eq!(
+        sanitize_for_log("<div data-pii=\"secret"),
+        "[HTML/XML_CONTENT_REDACTED]"
+    );
+    assert_eq!(
+        sanitize_for_log("<html><body>Secret</body></html>"),
+        "[HTML/XML_CONTENT_REDACTED]"
+    );
+
+    // Inline markup with attributes or closing tags is redacted while prose is preserved.
+    let denied_diag = sanitize_for_log(
+        "external resource denied on <link href=\"https://u:p@x/a?cpf=123.456.789-01\">: resource denied",
+    );
+    assert!(
+        denied_diag.contains("external resource denied"),
+        "{denied_diag}"
+    );
+    assert!(denied_diag.contains("resource denied"), "{denied_diag}");
+    assert!(
+        denied_diag.contains("[HTML/XML_CONTENT_REDACTED]"),
+        "{denied_diag}"
+    );
+    assert!(!denied_diag.contains("123.456.789-01"), "{denied_diag}");
+    assert!(!denied_diag.contains("u:p@"), "{denied_diag}");
+
+    let inline_pair = sanitize_for_log("failed near <p>Alice secret</p> at line 3");
+    assert!(inline_pair.contains("failed near"), "{inline_pair}");
+    assert!(inline_pair.contains("at line 3"), "{inline_pair}");
+    assert!(
+        inline_pair.contains("[HTML/XML_CONTENT_REDACTED]"),
+        "{inline_pair}"
+    );
+    assert!(!inline_pair.contains("Alice secret"), "{inline_pair}");
+
+    // Bare element names without attributes or matching closing tags stay readable.
+    assert_eq!(
+        sanitize_for_log("<script> inside <svg> is not supported"),
+        "<script> inside <svg> is not supported"
+    );
     assert!(
         sanitize_uri_for_log("https://user:pass@cdn.example.com/a.png?cpf=123.456.789-01#frag")
             .contains("[REDACTED_AUTH]")

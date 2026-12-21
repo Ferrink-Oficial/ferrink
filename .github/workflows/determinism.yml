@@ -59,10 +59,19 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-      - name: Install pypdf and wasmtime
+      - name: Install pypdf and pinned wasmtime
         run: |
           python -m pip install pypdf==7.3.1
-          curl https://wasmtime.dev/install.sh -sSf | bash
+          WASMTIME_VERSION="v52.0.0"
+          WASMTIME_SHA256="40b9eea23f28010d0de957433dd90bb55e00f985a130b96eb4c4255c8328dab7"
+          ARCHIVE="wasmtime-${WASMTIME_VERSION}-x86_64-linux.tar.xz"
+          curl -fsSL "https://github.com/bytecodealliance/wasmtime/releases/download/${WASMTIME_VERSION}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+          echo "${WASMTIME_SHA256}  /tmp/${ARCHIVE}" | sha256sum -c -
+          mkdir -p "$HOME/.wasmtime/bin"
+          tar -xJf "/tmp/${ARCHIVE}" -C /tmp
+          mv "/tmp/wasmtime-${WASMTIME_VERSION}-x86_64-linux/wasmtime" "$HOME/.wasmtime/bin/wasmtime"
+          chmod +x "$HOME/.wasmtime/bin/wasmtime"
+          "$HOME/.wasmtime/bin/wasmtime" --version
           echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
       - name: Build ferrink-cli for wasm32-wasip1
         run: |
