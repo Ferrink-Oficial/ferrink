@@ -123,8 +123,23 @@
         "ITALICO",
         "SERIF",
         "PAG 1 / 1"
-      ],
-      "bidi_strict_rejection_note": "Unmodified corpus typography.html contains Arabic RTL (<p dir=\"rtl\" lang=\"ar\">) and must fail closed in Strict mode with bidi-rtl-unsupported until web-compatibility bidi support bidi."
+      ]
+    },
+    "typography": {
+      "pages": 1,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.01,
+      "min_images": 0,
+      "min_outlines": 1,
+      "required_text": [
+        "PORTUGUES",
+        "cora\u00e7\u00e3o",
+        "NEGRITO",
+        "ITALICO",
+        "SERIF",
+        "\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645",
+        "PAG 1 / 1"
+      ]
     }
   },
   "real_templates": {

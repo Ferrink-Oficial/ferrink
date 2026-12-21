@@ -1,6 +1,7 @@
 //! Rendering boundary and native M1 HTML-to-PDF engine.
 
 pub mod assets;
+pub mod bidi;
 pub mod diagnostics;
 pub mod draw;
 pub mod fonts;
@@ -51,7 +52,7 @@ pub use security::{HttpPolicy, UrlSecurityPolicy, ValidatedUrl};
 pub use styles::{
     BorderCollapse, BorderSide, BorderStyle, BoxSizing, BreakValue, Color, ComputedStyle,
     Dimension, Display, LengthOrPercent, LineHeight, PageMarginBoxStyle, PageMarginContentPart,
-    PageStyle, StyledDocument, TableLayout, TextAlign, VerticalAlign, WhiteSpace,
+    PageStyle, StyledDocument, TableLayout, TextAlign, TextDirection, VerticalAlign, WhiteSpace,
 };
 
 /// A rendering engine can keep immutable fonts and other reusable assets

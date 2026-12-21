@@ -341,6 +341,15 @@ impl LineHeight {
     }
 }
 
+/// Resolved inline base direction (`direction` CSS property / HTML `dir` attribute).
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq)]
+pub enum TextDirection {
+    #[default]
+    Ltr,
+    Rtl,
+    Auto,
+}
+
 /// Computed styles for a single element.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComputedStyle {
@@ -351,6 +360,10 @@ pub struct ComputedStyle {
     pub line_height: LineHeight,
     pub white_space: WhiteSpace,
     pub text_align: TextAlign,
+    pub text_align_explicit: bool,
+    pub direction: TextDirection,
+    /// HTML dir boundaries, shared by descendants of each inline isolate.
+    pub bidi_isolates: Vec<std::sync::Arc<TextDirection>>,
     pub color: Color,
     pub display: Display,
     pub box_sizing: BoxSizing,
@@ -415,6 +428,9 @@ impl ComputedStyle {
                 .unwrap_or(LineHeight::Normal),
             white_space: WhiteSpace::Normal,
             text_align: TextAlign::Left,
+            text_align_explicit: false,
+            direction: TextDirection::Ltr,
+            bidi_isolates: Vec::new(),
             color: Color::BLACK,
             display: Display::Block,
             box_sizing: BoxSizing::ContentBox,
@@ -476,6 +492,9 @@ impl ComputedStyle {
             line_height: parent.line_height,
             white_space: parent.white_space,
             text_align: parent.text_align,
+            text_align_explicit: parent.text_align_explicit,
+            direction: parent.direction,
+            bidi_isolates: parent.bidi_isolates.clone(),
             color: parent.color,
             display,
             box_sizing: BoxSizing::ContentBox,
@@ -985,7 +1004,7 @@ enum CssPropertyValue {
     Opacity(f32),
     BorderSpacing(f32),
     VerticalShift(VerticalShift),
-    DirectionLtr,
+    Direction(TextDirection),
 }
 
 #[derive(Debug, Clone)]
@@ -1216,6 +1235,14 @@ fn style_node(
             }
             computed.is_block = computed.display.is_block_like();
 
+            if computed.display != Display::Inline {
+                computed.bidi_isolates.clear();
+            } else if elem.attrs.contains_key("dir") {
+                computed
+                    .bidi_isolates
+                    .push(std::sync::Arc::new(computed.direction));
+            }
+
             let mut child_ancestors = ancestors.to_vec();
             child_ancestors.push(ctx);
             let children = style_siblings(
@@ -1267,6 +1294,14 @@ fn apply_ua_defaults(
     parent_font_size: f32,
     style: &mut ComputedStyle,
 ) {
+    if let Some(dir) = elem.attrs.get("dir") {
+        match dir.trim().to_ascii_lowercase().as_str() {
+            "ltr" => style.direction = TextDirection::Ltr,
+            "rtl" => style.direction = TextDirection::Rtl,
+            "auto" => style.direction = TextDirection::Auto,
+            _ => {}
+        }
+    }
     match tag {
         "h1" => {
             style.font_size_pt = parent_font_size * 2.0;
@@ -1467,7 +1502,10 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
             style.font_family = family.clone();
         }
         CssPropertyValue::WhiteSpace(ws) => style.white_space = *ws,
-        CssPropertyValue::TextAlign(ta) => style.text_align = *ta,
+        CssPropertyValue::TextAlign(ta) => {
+            style.text_align = *ta;
+            style.text_align_explicit = true;
+        }
         CssPropertyValue::Color(c) => style.color = *c,
         CssPropertyValue::Display(d) => {
             style.display = *d;
@@ -1639,7 +1677,7 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
         CssPropertyValue::Opacity(o) => style.opacity = *o,
         CssPropertyValue::BorderSpacing(bs) => style.border_spacing_pt = *bs,
         CssPropertyValue::VerticalShift(vs) => style.vertical_shift = *vs,
-        CssPropertyValue::DirectionLtr => {}
+        CssPropertyValue::Direction(dir) => style.direction = *dir,
     }
 }
 
@@ -3438,10 +3476,8 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
             })
         }
         "direction" => match val.to_ascii_lowercase().as_str() {
-            "ltr" => PropertyParse::Supported(CssPropertyValue::DirectionLtr),
-            "rtl" => PropertyParse::UnsupportedFeature(
-                "direction: rtl requires the M8 bidi pipeline".to_string(),
-            ),
+            "ltr" => PropertyParse::Supported(CssPropertyValue::Direction(TextDirection::Ltr)),
+            "rtl" => PropertyParse::Supported(CssPropertyValue::Direction(TextDirection::Rtl)),
             _ => PropertyParse::InvalidValue,
         },
         _ => PropertyParse::NotSupportedProp,

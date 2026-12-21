@@ -563,7 +563,7 @@ impl<'a> TextWork<'a> {
             .get(font)
             .and_then(|face| {
                 let scale = font_size_pt / f32::from(face.units_per_em);
-                let buffer = shape_buffer(face, &text)?;
+                let buffer = shape_buffer(face, &text, crate::bidi::contains_rtl(&text))?;
                 Some(
                     buffer
                         .glyph_positions()
@@ -1081,7 +1081,8 @@ pub fn shape_margin_box_line(
     }];
     let mut work = TextWork::new(fonts, true, false);
     let resolved = resolve_units_and_fonts(&pieces, 0.0, mode, limits, diagnostics, &mut work)?;
-    let line = build_shaped_line(&resolved, fonts, true, 0.0);
+    let bidi = ParagraphLayout::new(&resolved, style);
+    let line = build_shaped_line(&resolved, fonts, true, 0.0, &bidi, 0);
     let glyph_count: usize = line.runs.iter().map(|r| r.glyphs.len()).sum();
     check_glyph_limit(glyph_count, limits, diagnostics)?;
     Ok(line)
@@ -3040,7 +3041,7 @@ fn layout_text(
             &resolved,
             avail_width,
             first_indent,
-            block_style.white_space,
+            block_style,
             limits,
             diagnostics,
             text,
@@ -3597,7 +3598,7 @@ fn wrap_resolved_units(
     units: &[ResolvedUnit],
     avail_width: f32,
     first_indent_pt: f32,
-    white_space: WhiteSpace,
+    block_style: &ComputedStyle,
     limits: &RenderLimits,
     diagnostics: &[Diagnostic],
     text: &mut TextWork<'_>,
@@ -3607,6 +3608,8 @@ fn wrap_resolved_units(
         return Ok(Vec::new());
     }
 
+    let white_space = block_style.white_space;
+    let bidi = ParagraphLayout::new(units, block_style);
     let mut full_text = String::new();
     let mut unit_end_bytes = Vec::with_capacity(units.len());
     for u in units {
@@ -3672,6 +3675,8 @@ fn wrap_resolved_units(
                 fonts,
                 true,
                 cur_indent(&lines),
+                &bidi,
+                line_start,
             );
             text.glyphs += line_glyph_count(&line);
             check_glyph_limit(text.glyphs, limits, diagnostics)?;
@@ -3702,7 +3707,8 @@ fn wrap_resolved_units(
                         }
                     }
                     let slice = trim_slice_end(&units[pos..fit_end], preserve_trailing_ws);
-                    let line = build_shaped_line(slice, fonts, false, cur_indent(&lines));
+                    let line =
+                        build_shaped_line(slice, fonts, false, cur_indent(&lines), &bidi, pos);
                     text.glyphs += line_glyph_count(&line);
                     check_glyph_limit(text.glyphs, limits, diagnostics)?;
                     lines.push(line);
@@ -3720,7 +3726,14 @@ fn wrap_resolved_units(
             prev_end = next_end;
         } else {
             let emit_slice = trim_slice_end(&units[line_start..prev_end], preserve_trailing_ws);
-            let line = build_shaped_line(emit_slice, fonts, false, cur_indent(&lines));
+            let line = build_shaped_line(
+                emit_slice,
+                fonts,
+                false,
+                cur_indent(&lines),
+                &bidi,
+                line_start,
+            );
             text.glyphs += line_glyph_count(&line);
             check_glyph_limit(text.glyphs, limits, diagnostics)?;
             lines.push(line);
@@ -3753,7 +3766,8 @@ fn wrap_resolved_units(
                         }
                     }
                     let slice = trim_slice_end(&units[pos..fit_end], preserve_trailing_ws);
-                    let line = build_shaped_line(slice, fonts, false, cur_indent(&lines));
+                    let line =
+                        build_shaped_line(slice, fonts, false, cur_indent(&lines), &bidi, pos);
                     text.glyphs += line_glyph_count(&line);
                     check_glyph_limit(text.glyphs, limits, diagnostics)?;
                     lines.push(line);
@@ -3775,7 +3789,7 @@ fn wrap_resolved_units(
     if line_start < units.len() {
         let slice = trim_slice_end(&units[line_start..], preserve_trailing_ws);
         if !slice.is_empty() {
-            let line = build_shaped_line(slice, fonts, true, cur_indent(&lines));
+            let line = build_shaped_line(slice, fonts, true, cur_indent(&lines), &bidi, line_start);
             text.glyphs += line_glyph_count(&line);
             check_glyph_limit(text.glyphs, limits, diagnostics)?;
             lines.push(line);
@@ -3859,13 +3873,148 @@ fn measure_units_width(units: &[ResolvedUnit], work: &mut TextWork<'_>) -> f32 {
         .sum()
 }
 
+struct ParagraphLayout {
+    base: unicode_bidi::Level,
+    levels: Vec<unicode_bidi::Level>,
+    unit_indices: Vec<usize>,
+    align: TextAlign,
+}
+
+impl ParagraphLayout {
+    fn new(units: &[ResolvedUnit], style: &ComputedStyle) -> Self {
+        use crate::styles::TextDirection;
+        use unicode_bidi::{Level, ParagraphBidiInfo};
+        let needs_bidi = style.direction != TextDirection::Ltr
+            || units.iter().any(|u| {
+                !u.style.bidi_isolates.is_empty()
+                    || match &u.kind {
+                        ResolvedUnitKind::Cluster { text, .. } => crate::bidi::contains_rtl(text),
+                        _ => false,
+                    }
+            });
+        if !needs_bidi {
+            return Self {
+                base: Level::ltr(),
+                levels: Vec::new(),
+                unit_indices: Vec::new(),
+                align: style.text_align,
+            };
+        }
+
+        // Synthetic isolates participate only in bidi analysis, never in
+        // line breaking, glyph selection or PDF text extraction.
+        let mut logical = String::new();
+        let mut offsets = Vec::with_capacity(units.len());
+        let mut unit_indices = Vec::with_capacity(units.len());
+        let mut active: &[Arc<TextDirection>] = &[];
+        for unit in units {
+            let path = &unit.style.bidi_isolates;
+            let common = active
+                .iter()
+                .zip(path)
+                .take_while(|(a, b)| Arc::ptr_eq(a, b))
+                .count();
+            for _ in common..active.len() {
+                offsets.push(logical.len());
+                logical.push('\u{2069}');
+            }
+            for dir in &path[common..] {
+                offsets.push(logical.len());
+                logical.push(match **dir {
+                    TextDirection::Ltr => '\u{2066}',
+                    TextDirection::Rtl => '\u{2067}',
+                    TextDirection::Auto => '\u{2068}',
+                });
+            }
+            active = path;
+            unit_indices.push(offsets.len());
+            offsets.push(logical.len());
+            match &unit.kind {
+                ResolvedUnitKind::Cluster { text, .. } => logical.push_str(text),
+                _ => logical.push('\u{fffc}'),
+            }
+        }
+        for _ in active {
+            logical.push('\u{2069}');
+        }
+        let info = ParagraphBidiInfo::new(
+            &logical,
+            crate::bidi::base_level_from_direction(style.direction),
+        );
+        let base = info.paragraph_level;
+        let levels = offsets.into_iter().map(|i| info.levels[i]).collect();
+        let align = if base.is_rtl() && !style.text_align_explicit {
+            TextAlign::Right
+        } else {
+            style.text_align
+        };
+        Self {
+            base,
+            levels,
+            unit_indices,
+            align,
+        }
+    }
+
+    fn segments(&self, units: &[ResolvedUnit], start: usize) -> Vec<(GroupedSegment, bool)> {
+        if self.levels.is_empty() {
+            return group_segments(units)
+                .into_iter()
+                .map(|s| (s, false))
+                .collect();
+        }
+        if units.is_empty() {
+            return Vec::new();
+        }
+        // Keep the isolate controls through L2 so adjacent isolates with
+        // equal levels cannot merge into a single reversed run.
+        let indices = &self.unit_indices[start..start + units.len()];
+        let origin = indices[0];
+        let mut levels = self.levels[origin..=indices[units.len() - 1]].to_vec();
+        // UAX #9 L1 resets trailing whitespace after wrapping.
+        for (unit, index) in units.iter().zip(indices).rev() {
+            if !matches!(&unit.kind, ResolvedUnitKind::Cluster{text,..} if text.chars().all(char::is_whitespace))
+            {
+                break;
+            }
+            levels[index - origin] = self.base;
+        }
+        let mut result = Vec::new();
+        let order = unicode_bidi::BidiInfo::reorder_visual(&levels);
+        let mut i = 0;
+        while i < order.len() {
+            let first = order[i];
+            let rtl = levels[first].is_rtl();
+            let mut last = first;
+            i += 1;
+            while i < order.len()
+                && levels[order[i]] == levels[first]
+                && last.abs_diff(order[i]) == 1
+            {
+                last = order[i];
+                i += 1;
+            }
+            // Shape logical text, reversing only the order of styled segments.
+            let lo = indices.partition_point(|&idx| idx < origin + first.min(last));
+            let hi = indices.partition_point(|&idx| idx <= origin + first.max(last));
+            let mut grouped = group_segments(&units[lo..hi]);
+            if rtl {
+                grouped.reverse();
+            }
+            result.extend(grouped.into_iter().map(|s| (s, rtl)));
+        }
+        result
+    }
+}
+
 fn build_shaped_line(
     units: &[ResolvedUnit],
     fonts: &FontCatalog,
     is_last_line: bool,
     x_indent_pt: f32,
+    bidi: &ParagraphLayout,
+    start: usize,
 ) -> LayoutLine {
-    let grouped = group_segments(units);
     let mut runs = Vec::new();
     let mut raw_replaced: Vec<(f32, ResolvedReplacedBox)> = Vec::new();
     let mut raw_boxes: Vec<(f32, LayoutInlineBox)> = Vec::new();
@@ -3874,9 +4023,8 @@ fn build_shaped_line(
     let mut ascent_pt = 0.0f32;
     let mut descent_pt = 0.0f32;
     let mut max_rep_outer_h = 0.0f32;
-    let mut text_align = TextAlign::Left;
-
-    for seg in grouped {
+    let text_align = bidi.align;
+    for (seg, is_rtl) in bidi.segments(units, start) {
         match seg {
             GroupedSegment::Text {
                 font_id,
@@ -3884,7 +4032,6 @@ fn build_shaped_line(
                 text,
                 href,
             } => {
-                text_align = style.text_align;
                 let lh = style.line_height.resolve_pt(style.font_size_pt);
                 text_line_height_pt = text_line_height_pt.max(lh);
                 if let Some(face) = fonts.get(font_id) {
@@ -3898,6 +4045,7 @@ fn build_shaped_line(
                     &style,
                     text,
                     href.as_deref().map(str::to_owned),
+                    is_rtl,
                     fonts,
                 );
                 run.x_offset_pt = width_pt;
@@ -3905,9 +4053,6 @@ fn build_shaped_line(
                 runs.push(run);
             }
             GroupedSegment::Replaced(rep) => {
-                text_align = units
-                    .first()
-                    .map_or(TextAlign::Left, |u| u.style.text_align);
                 let outer_h = rep.outer_height_pt();
                 max_rep_outer_h = max_rep_outer_h.max(outer_h);
                 ascent_pt = ascent_pt.max(outer_h);
@@ -3916,9 +4061,6 @@ fn build_shaped_line(
                 raw_replaced.push((start_x, rep));
             }
             GroupedSegment::InlineBox(ib) => {
-                text_align = units
-                    .first()
-                    .map_or(TextAlign::Left, |u| u.style.text_align);
                 let outer_h = ib.outer_height_pt;
                 max_rep_outer_h = max_rep_outer_h.max(outer_h);
                 ascent_pt = ascent_pt.max(outer_h);
@@ -4069,11 +4211,15 @@ fn group_segments(units: &[ResolvedUnit]) -> Vec<GroupedSegment> {
     segments
 }
 
-fn shape_buffer(face: &FontFaceData, text: &str) -> Option<harfrust::Buffer> {
+fn shape_buffer(face: &FontFaceData, text: &str, is_rtl: bool) -> Option<harfrust::Buffer> {
     let shaper = harfrust::ShaperFont::new(face.skrifa_font());
     let mut buffer = harfrust::Buffer::new();
     buffer.push_str(text);
-    buffer.set_direction(harfrust::Direction::LeftToRight);
+    buffer.set_direction(if is_rtl {
+        harfrust::Direction::RightToLeft
+    } else {
+        harfrust::Direction::LeftToRight
+    });
     buffer.guess_segment_properties();
     harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::default()).ok()?;
     Some(buffer)
@@ -4084,6 +4230,7 @@ fn shape_run(
     style: &ComputedStyle,
     text: String,
     href: Option<String>,
+    is_rtl: bool,
     fonts: &FontCatalog,
 ) -> ShapedRun {
     let synthetic_oblique = fonts.needs_synthetic_oblique(font_id, style.font_style);
@@ -4104,7 +4251,7 @@ fn shape_run(
         };
     };
 
-    let Some(buffer) = shape_buffer(face_data, &text) else {
+    let Some(buffer) = shape_buffer(face_data, &text, is_rtl) else {
         return ShapedRun {
             font_id,
             font_size_pt: style.font_size_pt,
@@ -4126,19 +4273,29 @@ fn shape_run(
     let scale = style.font_size_pt / f32::from(face_data.units_per_em);
     let letter_spacing = style.letter_spacing_pt;
 
+    // Build sorted unique cluster byte offsets so RTL runs (whose shaped glyph
+    // infos have descending cluster indices) slice logical text accurately.
+    let mut cluster_offsets: Vec<usize> = infos
+        .iter()
+        .map(|info| (info.cluster as usize).min(text.len()))
+        .collect();
+    cluster_offsets.sort_unstable();
+    cluster_offsets.dedup();
+
     let mut glyphs = Vec::with_capacity(infos.len());
     let mut width_pt = 0.0f32;
     let mut i = 0usize;
     while i < infos.len() {
-        let cluster_start = infos[i].cluster as usize;
+        let cluster_start = (infos[i].cluster as usize).min(text.len());
         let mut group_end = i + 1;
-        while group_end < infos.len() && infos[group_end].cluster as usize == cluster_start {
+        while group_end < infos.len()
+            && (infos[group_end].cluster as usize).min(text.len()) == cluster_start
+        {
             group_end += 1;
         }
-        let cluster_end = if group_end < infos.len() {
-            (infos[group_end].cluster as usize).min(text.len())
-        } else {
-            text.len()
+        let cluster_end = match cluster_offsets.binary_search(&cluster_start) {
+            Ok(pos) if pos + 1 < cluster_offsets.len() => cluster_offsets[pos + 1],
+            _ => text.len(),
         };
         let cluster_str = text.get(cluster_start..cluster_end).unwrap_or("");
         let glyph_count = group_end - i;
