@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- La matriz de cláusulas cubre los diagnósticos nativos. La prueba macro verifica entradas obligatorias seleccionadas de Arlington en ambas ediciones. Los flujos xref exigen valores directos de `/Filter` y `/DecodeParms`. Los arrays se emparejan por posición y admiten `null` para parámetros predeterminados. Los parámetros indirectos generan `xref-stream-invalid` antes de decodificar.
+
 - Añade una regresión de memoria sostenida en Linux para el worker persistente por trabajo, con carga acotada, RSS por trabajo, RSS máximo y comprobaciones que fallan sin evidencia.
 
 - Actualiza las dependencias del sitio de documentación para corregir los avisos de npm audit; la compilación del sitio ahora requiere Node.js 22.12.0 o posterior.

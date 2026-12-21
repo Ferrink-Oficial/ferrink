@@ -1,4 +1,4 @@
-"""ISO 32000 structural validation gate (M7, first slice).
+"""ISO 32000 structural validation gate (M7, Arlington subset).
 
 Usage:
     python tests/iso32000_validation.py [--output report.json]
@@ -32,6 +32,8 @@ from PIL import Image
 import pypdf
 import pypdfium2 as pdfium
 from pypdf import PdfReader
+
+from arlington import REVISION, check
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -187,6 +189,9 @@ def main() -> None:
     failures = []
     report = {"fixtures": [], "negatives": [], "xref_stream": {}, "qpdf_required": args.require_qpdf}
 
+    versions = ("1.7", "2.0")
+    report["arlington_revision"] = REVISION
+    report["arlington_negatives"] = []
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
         # Generated fixtures (invoice/table-1200/svg) are gitignored and
@@ -220,6 +225,12 @@ def main() -> None:
                 "page_count": validation["page_count"] if validation else None,
                 "findings": validation["findings"] if validation else stderr,
             }
+            entry["arlington"] = {}
+            for version in versions:
+                result = check(dest, version)
+                entry["arlington"][version] = result
+                if result["errors"] or not result["objects"]["PageObject"]:
+                    failures.append(f"{name}: Arlington {version} {result['errors'][:5]}")
             entry["qpdf"] = qpdf_check(dest)
             entry["readers"] = reader_checks(dest)
             if not entry["valid"]:
@@ -236,6 +247,16 @@ def main() -> None:
             report["fixtures"].append(entry)
 
         invoice_bytes = rendered["invoice"].read_bytes()
+
+        # Equal-length mutations leave all xref offsets intact.
+        for key, replacement in ((b"/MediaBox", b"/MediaBad"), (b"/Resources", b"/ResourcXs")):
+            path = tmp_dir / (key[1:].decode() + ".pdf")
+            path.write_bytes(invoice_bytes.replace(key, replacement, 1))
+            for version in versions:
+                errors = check(path, version)["errors"]
+                report["arlington_negatives"].append({"version": version, "errors": errors})
+                if "PageObject" + key.decode() not in errors:
+                    failures.append(f"Arlington {version} missed missing {key!r}")
 
         def negative(name, data, expected_code):
             path = tmp_dir / f"negative-{name}.pdf"
@@ -258,6 +279,8 @@ def main() -> None:
             if not detected:
                 failures.append(f"negative {name}: mutation was not detected")
 
+        negative("indirect-xref-params", build_xref_stream_fixture().replace(
+            b"<< /Predictor 12 /Columns 7 >>", b"1 0 R"), "xref-stream-invalid")
         negative("truncated", invoice_bytes[:-200], None)
 
         mutated = bytearray(invoice_bytes)

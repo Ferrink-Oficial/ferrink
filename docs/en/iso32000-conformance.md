@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](../iso32000-conformance.md) · [Español](../es/iso32000-conformance.md)
 
-This guide describes the first M7 slice: a dependency-free structural validator for PDF file structure, implemented in `render-core` (`pdf_structure::validate_pdf_iso32000`), exposed through the `ferrink` facade (`ferrink::validate_pdf_iso32000`) and the CLI (`ferrink validate --iso32000`). A passing report means no error-severity findings were detected by the checks below. It does **not** establish full ISO 32000 conformance (the complete clause-by-clause Arlington PDF Model matrix remains future work), PDF/A or PDF/UA conformance, or correctness of content-stream operators and layout semantics.
+This guide describes the M7 validator: a dependency-free structural validator for PDF file structure, implemented in `render-core` (`pdf_structure::validate_pdf_iso32000`), exposed through the `ferrink` facade (`ferrink::validate_pdf_iso32000`) and the CLI (`ferrink validate --iso32000`). A passing report means no error-severity findings were detected by the checks below. It does **not** establish full ISO 32000 conformance (the complete clause-by-clause Arlington PDF Model matrix remains future work), PDF/A or PDF/UA conformance, or correctness of content-stream operators and layout semantics.
 
 ## Usage
 
@@ -29,10 +29,42 @@ The macro gate renders corpus fixtures with the native engine, validates them wi
 | Fonts | `font-subtype-invalid`, `descendant-font-missing`, `font-descriptor-missing`, `font-descriptor-missing-field`, `font-file-missing`, `font-field-missing`, `tounicode-missing` | Missing embedded programs are warnings for every subtype (non-embedded fonts are legal ISO 32000); missing `/ToUnicode` is also a warning. |
 | Color spaces | `colorspace-invalid` | Names and array families are checked against the ISO 32000 color-space families, including resource dictionaries. |
 
+## ISO 32000-1:2008 / ISO 32000-2:2020
+
+Numbers refer to both editions. Links point to PDF 2.0 corrections. The object cap and encryption support are implementation limits. Font embedding and Unicode mapping warnings are advisory.
+
+| Clauses | Findings |
+|---|---|
+| [7.5.2](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.2) | `missing-header`, `invalid-version`, `missing-binary-comment` |
+| [7.5.5](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.5) | `missing-eof`, `missing-startxref`, `invalid-startxref`, `trailer-size-invalid`, `trailer-size-missing`, `trailer-size-mismatch`, `root-missing` |
+| [7.5.4](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.4) | `xref-table-invalid`, `xref-offset` |
+| [7.5.6](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.6), [7.5.8.4](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.8.4) | `xref-prev-cycle` |
+| [7.5.8.2](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.8.2), [7.5.8.3](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.8.3), [7.5.8.4](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.8.4) | `xref-stream-invalid` |
+| [7.5.7](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.7) | `object-stream-invalid` |
+| [7.3.10](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.3.10), 7.5.3 | `object-parse-error`, `dangling-reference` |
+| 7.3.8.1, [7.3.8.2](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.3.8.2) | `stream-eol-missing`, `stream-length-invalid`, `stream-length-mismatch` |
+| 7.4.1–7.4.5 | `stream-decode-failed`, `unknown-filter` |
+| [7.7.2](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.7.2) | `root-not-catalog`, `pages-missing` |
+| [7.7.3.2](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.7.3.2), [7.7.3.3](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.7.3.3) | `page-tree-invalid`, `page-tree-cycle`, `pages-count-mismatch` |
+| 9.6.2–9.6.4, 9.7.4, 9.7.6 | `font-subtype-invalid` |
+| 9.7.6 | `descendant-font-missing` |
+| 9.6.4 | `font-field-missing` |
+| 9.6.2, 9.6.3, 9.7.4, 9.8.1 | `font-descriptor-missing`, `font-descriptor-missing-field` |
+| 9.9 | `font-file-missing` |
+| 9.10.3 | `tounicode-missing` |
+| 8.6.2–8.6.6 | `colorspace-invalid` |
+| [7.6](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.6) | `encrypted-unsupported` |
+| [7.5.4](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.4), [7.5.8.3](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#H7.5.8.3) | `too-many-objects` |
+
+Xref streams require direct `/Filter` and `/DecodeParms` values. Arrays pair by position and accept `null` for default parameters. Indirect parameters trigger `xref-stream-invalid` before decoding (§7.5.8.2, [#246](https://github.com/pdf-association/pdf-issues/issues/246)).
+
+### [Arlington PDF Model](https://github.com/pdf-association/arlington-pdf-model/tree/0983c7dd39f2c7ac82f43c1f492b62187a241384/tsv)
+
+The gate applies 32 unconditional required rows from eight tables to PDF 1.7 output under both models. It checks presence, types, reference constraints, inherited page attributes and selected values. The JSON records object counts per table. Removing `/MediaBox` or `/Resources` must fail. Conditional keys, other tables, untested errata and PDF 2.0 emission remain outside this evidence.
+
 ## Limitations
 
 - This is a structural screening validator, not an Arlington PDF Model implementation and not a PDF/A, PDF/UA, Factur-X/ZUGFeRD, or PAdES validator; those roadmap items remain open.
 - Content-stream operators, rendering intent, ICC profiles, and layout semantics are not interpreted.
 - Filters other than FlateDecode, ASCIIHexDecode, ASCII85Decode, and RunLengthDecode are not decoded (streams are still length-checked); the TIFF predictor is supported only at 8 bits per component.
-- `/DecodeParms` references inside xref stream dictionaries are not resolved (direct dictionaries are supported); stream `/Length` references are resolved through materialised objects.
 - Decoded streams are bounded (128 MiB cumulative per stream, across the whole filter chain); exceeding the bound is reported as a decode failure, not silently accepted.

@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- A matriz de cláusulas cobre os diagnósticos nativos. O gate macro verifica entradas obrigatórias selecionadas do Arlington nas duas edições. Fluxos xref exigem valores diretos de `/Filter` e `/DecodeParms`. Arrays são pareados por posição e aceitam `null` para parâmetros padrão. Parâmetros indiretos geram `xref-stream-invalid` antes da decodificação.
+
 - Adiciona uma regressão de memória sustentada no Linux para o worker persistente por trabalho, com carga delimitada, RSS por job, pico de RSS e verificações que falham sem evidências.
 
 - Atualiza as dependências do site de documentação para corrigir os alertas do npm audit; a compilação do site agora requer Node.js 22.12.0 ou superior.
