@@ -245,11 +245,51 @@ class M6PilotAndEvidenceTests(unittest.TestCase):
         self.assertFalse(bad_recovery["passed"])
         self.assertFalse(bad_recovery["recovery_all_valid"])
 
+    def test_p95_uses_nearest_rank_without_dropping_outliers(self) -> None:
+        from tools.validation.m6_pilot import _p95_ms
+
+        self.assertEqual(_p95_ms([10.0, 20.0, 30.0, 40.0, 100.0]), 100.0)
+        self.assertEqual(_p95_ms([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 99.0]), 99.0)
+
+    def test_structural_check_fails_closed_when_qpdf_missing(self) -> None:
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from tools.validation.m6_pilot import _verify_structural
+
+        fake_ok = SimpleNamespace(returncode=0, stdout=b'{"errors": []}', stderr=b"")
+        with patch("tools.validation.m6_pilot.subprocess.run", return_value=fake_ok):
+            res = _verify_structural(ROOT / "target" / "release" / "ferrink", None, Path("dummy.pdf"))
+        self.assertFalse(res["qpdf_checked"])
+        self.assertIsNone(res["qpdf_passed"])
+        self.assertFalse(res["passed"])
+
+    def test_visual_check_fails_closed_above_threshold(self) -> None:
+        from unittest.mock import patch
+        from PIL import Image
+        from tools.validation.m6_pilot import _verify_visual_vs_weasyprint
+
+        white = Image.new("RGB", (20, 20), "white")
+        black = Image.new("RGB", (20, 20), "black")
+        with (
+            patch("tools.validation.m6_pilot.weasyprint.HTML") as mock_html,
+            patch("tools.validation.m6_pilot._render_pdf_pages_pil", side_effect=[[black], [white]]),
+        ):
+            mock_html.return_value.write_pdf.return_value = b"%PDF-1.7"
+            res = _verify_visual_vs_weasyprint(
+                b"%PDF-1.7", b"<p>x</p>", max_visual_diff=0.05
+            )
+        self.assertTrue(res["page_count_match"])
+        self.assertEqual(res["max_page_diff_fraction"], 1.0)
+        self.assertFalse(res["passed"])
+
     def test_m6_pilot_and_evidence_reports_are_consistent_and_hashed(self) -> None:
         import hashlib
 
         pilot_path = ROOT / "tests" / "evidence" / "m6-pilot-report.json"
         evidence_path = ROOT / "tests" / "evidence" / "m6-evidence-report.json"
+        local_res_path = ROOT / "tests" / "evidence" / "m6-resilience-local.json"
+        reg_path = ROOT / "fuzz" / "regressions" / "fuzz_asset_decoders" / "crash-data-uri-utf8-boundary"
+
         pilot = json.loads(pilot_path.read_text(encoding="utf-8"))
         self.assertTrue(pilot["passed"])
         expected_pilot_sha = pilot["evidence_sha256"]
@@ -258,26 +298,55 @@ class M6PilotAndEvidenceTests(unittest.TestCase):
             json.dumps(pilot_unsigned, sort_keys=True).encode("utf-8")
         ).hexdigest()
         self.assertEqual(computed_pilot_sha, expected_pilot_sha)
+        self.assertEqual(
+            pilot["slo_policy_sha256"],
+            hashlib.sha256((ROOT / "release" / "slo-policy.json").read_bytes()).hexdigest(),
+        )
+        self.assertEqual(
+            pilot["catalog_sha256"],
+            hashlib.sha256((ROOT / "tests" / "corpus" / "real" / "catalog.json").read_bytes()).hexdigest(),
+        )
         self.assertEqual(pilot["workload_summary"]["real_corpus_templates"], 6)
         self.assertEqual(pilot["workload_summary"]["deterministic_fixtures"], 4)
+        self.assertTrue(pilot["observability_and_privacy"]["pii_probes_triggered"])
         self.assertEqual(pilot["observability_and_privacy"]["pii_probe_leaks"], [])
+        self.assertTrue(pilot["fault_injection_rollback"]["recovery_structurally_valid"])
         self.assertTrue(pilot["separate_fidelity_verification"]["passed"])
+        for fixture in pilot["separate_fidelity_verification"]["deterministic_fixtures"]:
+            self.assertTrue(fixture["visual"]["passed"])
 
         evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
         self.assertTrue(evidence["passed"])
         self.assertTrue(evidence["determinism"]["all_targets_matched"])
-        self.assertEqual(len(evidence["determinism"]["targets"]), 4)
+        self.assertEqual(evidence["determinism"]["divergences"], [])
+        targets = evidence["determinism"]["targets"]
+        self.assertEqual(len(targets), 4)
+        fixture_sets = [t["fixtures"] for t in targets.values()]
+        for fs in fixture_sets[1:]:
+            self.assertEqual(fs, fixture_sets[0])
+        self.assertTrue(len(evidence["determinism"]["artifacts"]) == 5)
         self.assertTrue(evidence["fuzzing"]["post_fix_run"]["all_targets_passed"])
         self.assertEqual(evidence["fuzzing"]["post_fix_run"]["target_count"], 5)
+        self.assertEqual(len(evidence["fuzzing"]["post_fix_run"]["head_sha"]), 40)
+        self.assertEqual(
+            evidence["fuzzing"]["initial_run"]["regression_input_sha256"],
+            hashlib.sha256(reg_path.read_bytes()).hexdigest(),
+        )
         self.assertTrue(evidence["resilience"]["local_namespace_verified"]["net_ns_available"])
         self.assertTrue(evidence["resilience"]["local_namespace_verified"]["mount_ns_verified"])
         self.assertTrue(evidence["resilience"]["local_namespace_verified"]["qpdf_checked"])
         self.assertTrue(evidence["resilience"]["local_namespace_verified"]["pdfium_checked"])
         self.assertEqual(
-            evidence["pilot"]["report_sha256"],
-            hashlib.sha256(pilot_path.read_bytes()).hexdigest(),
+            evidence["resilience"]["local_namespace_verified"]["report_sha256"],
+            hashlib.sha256(local_res_path.read_bytes()).hexdigest(),
         )
-        self.assertTrue(len(evidence["gaps_and_limitations"]) >= 3)
+        pilot_file_sha = hashlib.sha256(pilot_path.read_bytes()).hexdigest()
+        self.assertEqual(evidence["pilot"]["report_sha256"], pilot_file_sha)
+        self.assertEqual(
+            evidence["determinism"]["separate_fidelity_source"]["report_sha256"], pilot_file_sha
+        )
+        self.assertEqual(evidence["pilot"]["evidence_sha256"], pilot["evidence_sha256"])
+        self.assertTrue(len(evidence["gaps_and_limitations"]) >= 5)
 
 
 if __name__ == "__main__":

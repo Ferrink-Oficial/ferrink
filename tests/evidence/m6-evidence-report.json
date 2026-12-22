@@ -1,13 +1,54 @@
 {
   "schema_version": 1,
   "milestone": "M6",
-  "generated_at_unix": 1797939340,
+  "generated_at_unix": 1797939746,
   "base_main_commit": "3d674138d34bcb7e6ec347dc0399be00a1efa4f5",
   "determinism": {
     "ci_run_id": 51025106528,
     "ci_run_url": "https://github.com/Ferrink-Oficial/ferrink/actions/runs/51025106528",
     "prior_matching_ci_run_id": 50865510716,
     "prior_matching_ci_run_url": "https://github.com/Ferrink-Oficial/ferrink/actions/runs/50865510716",
+    "versions": {
+      "rustc": "1.91.1",
+      "wasmtime": "v52.0.0",
+      "pypdf": "7.3.1",
+      "runners": [
+        "ubuntu-24.04",
+        "windows-latest",
+        "macos-latest",
+        "ubuntu-24.04 (wasm32-wasip1)"
+      ]
+    },
+    "commands": {
+      "native_build": "cargo build --locked --release -p ferrink-cli",
+      "native_emit": "python tests/determinism_privacy_validation.py --mode emit --cli target/release/ferrink --target-label <os> --output runs/determinism/digests-<os>.json",
+      "wasm_build": "cargo build --locked --release --target wasm32-wasip1 -p ferrink-cli",
+      "wasm_emit": "python tests/determinism_privacy_validation.py --mode emit --wasi-wasm target/wasm32-wasip1/release/ferrink.wasm --wasmtime $HOME/.wasmtime/bin/wasmtime --target-label wasm32-wasip1 --output runs/determinism/digests-wasm32-wasip1.json",
+      "compare": "python tests/determinism_privacy_validation.py --mode compare --output runs/determinism/compare-report.json runs/determinism/digests-ubuntu-24.04.json runs/determinism/digests-windows-latest.json runs/determinism/digests-macos-latest.json runs/determinism/digests-wasm32-wasip1.json"
+    },
+    "artifacts": [
+      {
+        "name": "determinism-ubuntu-24.04",
+        "id": 17532464095
+      },
+      {
+        "name": "determinism-windows-latest",
+        "id": 17533940690
+      },
+      {
+        "name": "determinism-macos-latest",
+        "id": 17532511837
+      },
+      {
+        "name": "determinism-wasm32-wasip1",
+        "id": 17532168023
+      },
+      {
+        "name": "determinism-compare-report",
+        "id": 17532304924
+      }
+    ],
+    "divergences": [],
     "all_targets_matched": true,
     "fixture_count": 4,
     "targets": {
@@ -102,8 +143,8 @@
     },
     "separate_fidelity_source": {
       "report_path": "tests/evidence/m6-pilot-report.json",
-      "report_sha256": "4e8658ef1def5c82dcc385a8447d78b042df217bfd09e0870db37641d56b0071",
-      "byte_parity_vs_fidelity_note": "SHA-256 byte-parity proves bit-reproducibility across runs/targets only. Document fidelity is evaluated separately below via strict pypdf + pypdfium2 text extraction, ferrink ISO 32000 + qpdf structural validation, and WeasyPrint 150 DPI visual comparison.",
+      "report_sha256": "7babe22c101aeb3d2c4e29a3f9b73b7e53a803620d964fec9653837004644995",
+      "byte_parity_vs_fidelity_note": "SHA-256 byte-parity proves bit-reproducibility across runs/targets only. In this pilot report, all 6 real-corpus templates and all 4 deterministic fixtures are audited for strict pypdf + pypdfium2 text extraction and ferrink ISO 32000 + mandatory qpdf structural validity; WeasyPrint 150 DPI visual comparison (max_allowed_diff_fraction=0.05, pixel_delta=16) is run here on the 4 deterministic fixtures. Full real-corpus visual, link, bookmark, image, SVG, and metadata checks are enforced separately by tests/real_document_validation.py (tests/evidence/m4-evals-and-benchmarks.json).",
       "real_corpus_templates_passed": true,
       "deterministic_fixtures_passed": true
     }
@@ -131,6 +172,7 @@
       "ci_run_id": 51046253886,
       "ci_run_url": "https://github.com/Ferrink-Oficial/ferrink/actions/runs/51046253886",
       "ref": "feat/m6-evidence-and-pilot",
+      "head_sha": "63d7b77425eff96e0aa832f3ce8c8c8cece3ce5b",
       "seconds_per_target": 30,
       "target_count": 5,
       "targets": [
@@ -144,7 +186,7 @@
     }
   },
   "resilience": {
-    "gha_checks_run": {
+    "gha_checks_run_pre_pr_main": {
       "ci_run_id": 51025106473,
       "ci_run_url": "https://github.com/Ferrink-Oficial/ferrink/actions/runs/51025106473",
       "passed": true,
@@ -152,10 +194,21 @@
       "mount_ns_verified": false,
       "qpdf_checked": false,
       "pdfium_checked": false,
-      "note": "Prior to this PR, checks.yml did not install qpdf or pypdfium2; this PR enables both in the resilience CI job."
+      "note": "Baseline main run prior to this PR (before installing qpdf/pypdfium2 in checks.yml and before the supervisor.rs/assets.rs/security.rs fixes). The PR Checks run will verify qpdf_checked=true and pdfium_checked=true."
     },
     "local_namespace_verified": {
+      "report_path": "tests/evidence/m6-resilience-local.json",
+      "report_sha256": "f427ed21c4e346d7ab877bc34e1dfa47bf6f214d82bc363540d2dbaef0f36e6e",
       "command": "python3 tests/resilience_validation.py --output runs/m6/resilience-local.json --require-net-ns",
+      "environment": {
+        "os": "Ubuntu 24.04",
+        "kernel": "Linux 6.18.65",
+        "rustc": "1.91.1",
+        "bubblewrap": "0.9.0",
+        "qpdf": "11.9.0",
+        "pypdf": "7.3.1",
+        "pypdfium2": "5.15.2"
+      },
       "passed": true,
       "net_ns_available": true,
       "mount_ns_verified": true,
@@ -177,8 +230,8 @@
   },
   "pilot": {
     "report_path": "tests/evidence/m6-pilot-report.json",
-    "report_sha256": "4e8658ef1def5c82dcc385a8447d78b042df217bfd09e0870db37641d56b0071",
-    "evidence_sha256": "2df0e312180db3a54302e8d4716c9512cec173e607e769f475a5f397ae4e6c55",
+    "report_sha256": "7babe22c101aeb3d2c4e29a3f9b73b7e53a803620d964fec9653837004644995",
+    "evidence_sha256": "07ff6b727a3174e250b2489900066e61e79a0742b7bc93fdd6c1653e6f5a1213",
     "slo_policy_id": "pdf-render-pilot-slo-v1",
     "slo_policy_sha256": "e93429f51ff9615e3d70a2840f63532930af383c0fcda10977b8de04db7e5cb3",
     "real_corpus_templates": 6,
@@ -187,16 +240,19 @@
     "shadow_passed": true,
     "canary_steps_passed": true,
     "rollback_passed": true,
+    "recovery_structurally_valid": true,
     "observability_privacy_passed": true,
+    "pii_probes_triggered": true,
     "pii_probe_leaks": [],
     "separate_fidelity_passed": true,
     "passed": true
   },
   "gaps_and_limitations": [
-    "GitHub-hosted ubuntu-24.04 runners restrict unprivileged user namespaces via AppArmor, so --require-net-ns stays off in .github/workflows/checks.yml while full bwrap network and mount namespace isolation is verified locally via runs/m6/resilience-local.json.",
+    "GitHub-hosted ubuntu-24.04 runners restrict unprivileged user namespaces via AppArmor, so --require-net-ns stays off in .github/workflows/checks.yml while full bwrap network and mount namespace isolation is verified locally in tests/evidence/m6-resilience-local.json.",
     "The controlled M6 pilot (tools/validation/m6_pilot.py) executes local Linux pdf-worker --session subprocesses over the 6 anonymized real-corpus templates and 4 deterministic fixtures rather than production customer traffic.",
+    "Single-binary local rollout caveat: shadow baseline, canary candidate, and rollback target invoke the same release pdf-worker binary (manifest rollback_target.sha256 defaults to self); with 10 documents and min_samples_per_step=5, the 10% canary step backfills to 5 documents (50% of workload) and the seeded 50% step may omit a latency class.",
+    "WeasyPrint 150 DPI visual comparison (max_allowed_diff_fraction=0.05, pixel_delta=16) inside m6_pilot.py covers the 4 deterministic fixtures only; full real-corpus visual, link, bookmark, image, SVG, and metadata checks live in tests/real_document_validation.py (tests/evidence/m4-evals-and-benchmarks.json).",
     "Azure cloud deployment (ephemeral sandboxes, managed identities, conditional writes) remains an optional additional scenario to validate when a target subscription exists; core M6 validation is provider-independent.",
-    "Cross-platform SHA-256 parity proves bit-reproducibility across the 4 pinned fixtures only; document fidelity is audited separately in tests/evidence/m6-pilot-report.json.",
     "Fuzzing run 51046253886 ran 30 seconds per target (5 targets); continuous longer-horizon OSS-Fuzz execution remains ongoing operational hygiene."
   ],
   "passed": true

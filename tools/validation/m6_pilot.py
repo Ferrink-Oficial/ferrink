@@ -25,6 +25,7 @@ import base64
 import hashlib
 import io
 import json
+import math
 import os
 import random
 import select
@@ -60,6 +61,7 @@ DEFAULT_CLI = REPO_ROOT / "target" / "release" / "ferrink"
 DEFAULT_CATALOG = REPO_ROOT / "tests" / "corpus" / "real" / "catalog.json"
 DEFAULT_SLO_POLICY = REPO_ROOT / "release" / "slo-policy.json"
 DEFAULT_REAL_DIR = REPO_ROOT / "tests" / "corpus" / "real"
+DEFAULT_MAX_VISUAL_DIFF = 0.05
 
 
 def _normalize_text(text: str) -> str:
@@ -74,7 +76,7 @@ def _p95_ms(values: list[float]) -> float:
     if not values:
         return 0.0
     ordered = sorted(values)
-    idx = min(len(ordered) - 1, max(0, int(0.95 * (len(ordered) - 1))))
+    idx = min(len(ordered) - 1, max(0, math.ceil(0.95 * len(ordered)) - 1))
     return round(ordered[idx], 3)
 
 
@@ -412,7 +414,7 @@ def _verify_structural(cli_bin: Path, qpdf_bin: str | None, pdf_path: Path) -> d
         else (0 if iso_passed else 1),
         "qpdf_checked": qpdf_bin is not None,
         "qpdf_passed": qpdf_passed,
-        "passed": iso_passed and (qpdf_passed is not False),
+        "passed": iso_passed and (qpdf_passed is True),
     }
 
 
@@ -474,7 +476,12 @@ def _verify_textual(pdf_bytes: bytes, template: dict[str, Any] | None) -> dict[s
 
 
 def _verify_visual_vs_weasyprint(
-    ferrink_pdf: bytes, html_bytes: bytes, *, dpi: int = 150, delta: int = 16
+    ferrink_pdf: bytes,
+    html_bytes: bytes,
+    *,
+    dpi: int = 150,
+    delta: int = 16,
+    max_visual_diff: float = DEFAULT_MAX_VISUAL_DIFF,
 ) -> dict[str, Any]:
     weasy_pdf = weasyprint.HTML(string=html_bytes.decode("utf-8")).write_pdf()
     f_imgs = _render_pdf_pages_pil(ferrink_pdf, dpi=dpi)
@@ -486,15 +493,18 @@ def _verify_visual_vs_weasyprint(
             diffs.append(round(_raster_diff_fraction(f_imgs[i], w_imgs[i], delta=delta), 6))
         else:
             diffs.append(1.0)
+    max_diff = max(diffs) if diffs else 1.0
     return {
         "reference": f"weasyprint-{weasyprint.__version__}",
         "dpi": dpi,
         "pixel_delta": delta,
+        "max_allowed_diff_fraction": max_visual_diff,
         "ferrink_pages": len(f_imgs),
         "reference_pages": len(w_imgs),
         "page_count_match": page_count_match,
         "per_page_diff_fraction": diffs,
-        "max_page_diff_fraction": max(diffs) if diffs else 0.0,
+        "max_page_diff_fraction": max_diff,
+        "passed": page_count_match and max_diff <= max_visual_diff,
     }
 
 
@@ -617,7 +627,9 @@ def run_pilot(
         required_log_fields_ok = bool(log_entries) and all(
             k in entry for entry in log_entries for k in ("trace_id", "span_id", "job_id")
         )
-        tenant_hashes_present = any("tenant_hash" in entry for entry in log_entries)
+        tenant_hashes_present = bool(log_entries) and all(
+            "tenant_hash" in entry for entry in log_entries
+        )
         raw_tenants_leaked = [
             item["frame"]["tenant_id"]
             for item in workload
@@ -631,7 +643,7 @@ def run_pilot(
             and "pdf_worker_pdf_bytes_total" in metrics_prom
         )
 
-        # 3. PII/secret redaction probe on failing paths
+        # 3. PII/secret redaction probe on failing paths (must actually error/diagnose)
         canary_email = "pilot.pii@example.com"
         canary_cpf = "123.456.789-01"
         canary_token = "SECRET_PILOT_TOKEN_999"
@@ -658,6 +670,21 @@ def run_pilot(
             },
         ]
         pii_res, _, pii_stderr = run_session_jobs(shadow_cand_cmd, pii_jobs)
+        pii_probe_statuses = {
+            str(r.get("job_id")): {
+                "status": r.get("status"),
+                "error_code": (r.get("error") or {}).get("code") if isinstance(r.get("error"), dict) else None,
+                "diagnostics_count": len(r.get("diagnostics", [])) if isinstance(r.get("diagnostics"), list) else 0,
+            }
+            for r in pii_res
+        }
+        p1 = pii_probe_statuses.get("pii-probe-1", {})
+        p2 = pii_probe_statuses.get("pii-probe-2", {})
+        pii_probes_triggered = (
+            len(pii_res) == 2
+            and (p1.get("status") == "error" or int(p1.get("diagnostics_count", 0)) > 0)
+            and p2.get("status") == "error"
+        )
         pii_leaks: list[str] = []
         combined_pii_output = pii_stderr + "\n" + json.dumps(pii_res)
         for needle in (canary_email, canary_cpf, canary_token, canary_tenant):
@@ -708,7 +735,7 @@ def run_pilot(
                 )
             )
 
-        # 5. Fault injection + automatic rollback + 100% recovery on rollback target
+        # 5. Fault injection + automatic rollback + 100% recovery (structurally checked) on rollback target
         faulty_cmd = [
             str(worker_bin),
             "--session",
@@ -726,13 +753,25 @@ def run_pilot(
             slo_policy=slo_policy,
         )
         recovery_res: list[dict[str, Any]] = []
+        recovery_structural_ok = False
         if rollback_report["rollback_triggered"]:
-            recovery_res, _, _ = run_session_jobs(worker_run_cmd, shadow_frames)
+            recovery_res, recovery_pdfs, _ = run_session_jobs(worker_run_cmd, shadow_frames)
+            structural_checks: list[bool] = []
+            for item, r_pdf in zip(workload, recovery_pdfs):
+                if r_pdf is None:
+                    structural_checks.append(False)
+                    continue
+                r_path = tmp / f"recovery_{item['id'].replace(':', '_')}.pdf"
+                r_path.write_bytes(r_pdf)
+                structural_checks.append(_verify_structural(cli_bin, qpdf_bin, r_path)["passed"])
+            recovery_structural_ok = bool(structural_checks) and all(structural_checks)
             rollback_report = evaluate_rollback(
                 faulty_results=fault_res,
                 recovery_results=recovery_res,
                 slo_policy=slo_policy,
             )
+            rollback_report["recovery_structurally_valid"] = recovery_structural_ok
+            rollback_report["passed"] = rollback_report["passed"] and recovery_structural_ok
 
         # 6. Separate textual, structural, and visual fidelity verification (NOT conflated with SHA-256)
         real_fidelity: list[dict[str, Any]] = []
@@ -759,7 +798,7 @@ def run_pilot(
                     record["volatile_dates_absent"]
                     and structural["passed"]
                     and textual["passed"]
-                    and visual["page_count_match"]
+                    and visual["passed"]
                 )
                 deterministic_fidelity.append(record)
             else:
@@ -779,6 +818,7 @@ def run_pilot(
         and tenant_hashes_present
         and not raw_tenants_leaked
         and metrics_ok
+        and pii_probes_triggered
         and not pii_leaks
         and all(c["slo_passed"] for c in canary_reports)
         and rollback_report["passed"]
@@ -800,6 +840,11 @@ def run_pilot(
             "real_corpus_templates": len(catalog["templates"]),
             "deterministic_fixtures": len(DETERMINISTIC_FIXTURES),
             "note": "Local controlled Linux pilot exercising real catalog templates and deterministic fixtures; Azure cloud deployment remains an optional scenario when a target subscription exists.",
+            "pilot_scope_notes": [
+                "Single-binary local exercise: shadow baseline, canary candidate, and rollback target invoke the same release pdf-worker binary (manifest rollback_target.sha256 defaults to self).",
+                "With 10 total documents and min_samples_per_step=5, the 10% canary step backfills to 5 documents (50% of the workload), and the seeded 50% step may omit a latency class.",
+                "Real-corpus visual/link/bookmark/image/SVG/metadata checks are enforced separately by tests/real_document_validation.py (recorded in tests/evidence/m4-evals-and-benchmarks.json).",
+            ],
         },
         "supply_chain": {
             "sbom_format": sbom["bomFormat"],
@@ -826,18 +871,24 @@ def run_pilot(
             "metrics_json_jobs_ok": int(metrics_json.get("jobs_ok", 0)),
             "metrics_json_pdf_bytes_total": int(metrics_json.get("pdf_bytes_total", 0)),
             "metrics_prometheus_verified": metrics_ok,
+            "pii_probes_triggered": pii_probes_triggered,
+            "pii_probe_statuses": pii_probe_statuses,
             "pii_probe_leaks": pii_leaks,
             "passed": required_log_fields_ok
             and tenant_hashes_present
             and not raw_tenants_leaked
             and metrics_ok
+            and pii_probes_triggered
             and not pii_leaks,
         },
         "separate_fidelity_verification": {
             "byte_parity_vs_fidelity_note": (
                 "SHA-256 byte-parity proves bit-reproducibility across runs/targets only. "
-                "Document fidelity is evaluated separately below via strict pypdf + pypdfium2 text extraction, "
-                "ferrink ISO 32000 + qpdf structural validation, and WeasyPrint 150 DPI visual comparison."
+                "In this pilot report, all 6 real-corpus templates and all 4 deterministic fixtures are audited "
+                "for strict pypdf + pypdfium2 text extraction and ferrink ISO 32000 + mandatory qpdf structural validity; "
+                "WeasyPrint 150 DPI visual comparison (max_allowed_diff_fraction=0.05, pixel_delta=16) is run here on "
+                "the 4 deterministic fixtures. Full real-corpus visual, link, bookmark, image, SVG, and metadata checks "
+                "are enforced separately by tests/real_document_validation.py (tests/evidence/m4-evals-and-benchmarks.json)."
             ),
             "real_corpus_templates": real_fidelity,
             "deterministic_fixtures": deterministic_fidelity,

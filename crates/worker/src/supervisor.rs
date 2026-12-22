@@ -131,20 +131,36 @@ mod tests {
 
     #[test]
     fn wall_timeout_kills_child_group_without_signalling_caller() {
-        let job_dir =
-            std::env::temp_dir().join(format!("ferrink-supervisor-timeout-{}", std::process::id()));
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let job_dir = std::env::temp_dir().join(format!(
+            "ferrink-supervisor-timeout-{}-{unique}",
+            std::process::id()
+        ));
+        let marker = job_dir.join("grandchild-survived");
+        let script = format!("(sleep 0.6; touch '{}') & wait", marker.display());
         let cfg = SupervisorConfig {
             worker_bin: PathBuf::from("sh"),
-            worker_args: vec!["-c".into(), "sleep 10".into()],
-            wall_timeout: Duration::from_millis(250),
+            worker_args: vec!["-c".into(), script.into()],
+            wall_timeout: Duration::from_millis(200),
             sandbox: SandboxConfig {
                 job_dir: job_dir.clone(),
                 ..SandboxConfig::default()
             },
-            cleanup_job_dir: true,
+            cleanup_job_dir: false,
         };
         let res = run_sandboxed_job(&cfg, b"").expect("supervisor run should return");
+        thread::sleep(Duration::from_millis(700));
+        let survived = marker.exists();
+        let _ = fs::remove_dir_all(&job_dir);
         assert!(res.timed_out);
-        assert!(res.exit_code.is_none() || res.exit_code != Some(0));
+        assert!(
+            res.exit_code.is_none(),
+            "expected signal termination, got exit code {:?}",
+            res.exit_code
+        );
+        assert!(!survived, "grandchild survived wall timeout");
     }
 }
