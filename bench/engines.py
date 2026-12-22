@@ -71,11 +71,12 @@ def renderer(engine, candidate=None, chromium=None, profile=False):
                 try:
                     # One context per document prevents cookies and storage crossing jobs.
                     context = browser.new_context(service_workers="block")
+                    context.route("**/*", serve)
+                    context.route_web_socket("**/*", lambda socket: socket.close())
                     page = context.new_page()
                     page.on("crash", lambda *_: current.update(dead=True))
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.emulate_media(media="print")
-                    page.route("**/*", serve)
                     page.goto("https://pdfbench.invalid/" + quote(path.name),
                               wait_until="load", timeout=30000)
                     page.wait_for_function("document.fonts.status === 'loaded'", timeout=30000)

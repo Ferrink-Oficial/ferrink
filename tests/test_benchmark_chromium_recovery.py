@@ -21,9 +21,6 @@ class Page:
     def emulate_media(self, **kwargs):
         pass
 
-    def route(self, pattern, callback):
-        self.handler = callback
-
     def goto(self, *args, **kwargs):
         self.calls += 1
         if self.error:
@@ -50,7 +47,10 @@ class Browser:
         self.events[event] = callback
 
     def new_context(self, **kwargs):
-        return SimpleNamespace(new_page=lambda: self.page, close=lambda: None)
+        self.context = SimpleNamespace(new_page=lambda: self.page, close=lambda: None)
+        self.context.route = lambda pattern, callback: setattr(self.context, "handler", callback)
+        self.context.route_web_socket = lambda pattern, callback: setattr(self.context, "socket_handler", callback)
+        return self.context
 
     def is_connected(self):
         return self.connected
@@ -126,12 +126,14 @@ class ChromiumRecoveryTests(unittest.TestCase):
     def test_http_route_blocks_other_origins(self):
         with renderer("chromium") as render:
             render(self.path, "document")
-            page = self.playwright.browsers[0].page
+            context = self.playwright.browsers[0].context
             actions = []
             route = SimpleNamespace(request=SimpleNamespace(url="http://127.0.0.1/secret"),
                                     abort=lambda: actions.append("blocked"))
-            page.handler(route)
+            context.handler(route)
             self.assertEqual(actions, ["blocked"])
+            context.socket_handler(SimpleNamespace(close=lambda: actions.append("socket closed")))
+            self.assertEqual(actions, ["blocked", "socket closed"])
 
     def test_timeout_is_reported_and_next_job_recovers(self):
         with renderer("chromium") as render:
