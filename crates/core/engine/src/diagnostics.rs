@@ -396,10 +396,17 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
         },
         CoverageEntry {
             category: "css",
+            feature: "flex-column",
+            status: CoverageStatus::Supported,
+            milestone: "M8",
+            notes: "Explicit display:flex and flex-direction:column in one rule, auto-sized leaf block items, absolute gap and page breaks",
+        },
+        CoverageEntry {
+            category: "css",
             feature: "flex-and-grid-layout",
             status: CoverageStatus::PlannedLaterMilestone,
             milestone: "Planned",
-            notes: "display: flex and display: grid remain unsupported and fail closed in Strict mode",
+            notes: "Flex rows, wrapping and Grid remain unsupported and fail closed in Strict mode",
         },
         CoverageEntry {
             category: "text",

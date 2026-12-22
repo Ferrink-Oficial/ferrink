@@ -466,6 +466,16 @@ fn adjoining_margin(after: f32, before: f32) -> f32 {
     after.max(before).max(0.0) + after.min(before).min(0.0)
 }
 
+// Adjacent flex item margins never collapse. The gutter only exists
+// between items that share a page.
+fn item_gap(parent: &LayoutBlock, before: &LayoutBlock, after: &LayoutBlock) -> f32 {
+    if let Some(gap) = parent.flex_gap_pt {
+        before.margin_bottom_pt + gap + after.margin_top_pt
+    } else {
+        adjoining_margin(before.margin_bottom_pt, after.margin_top_pt)
+    }
+}
+
 fn block_height(block: &LayoutBlock) -> f32 {
     if let Some(table) = &block.table {
         let rows_h: f32 = table.rows.iter().map(|row| row.height_pt).sum();
@@ -495,13 +505,17 @@ fn block_height(block: &LayoutBlock) -> f32 {
         let mut inner_h = 0.0f32;
         for (i, ch) in block.children.iter().enumerate() {
             let gap = if i == 0 {
-                if pad_top > 0.0 { ch.margin_top_pt } else { 0.0 }
+                if pad_top > 0.0 || block.flex_gap_pt.is_some() {
+                    ch.margin_top_pt
+                } else {
+                    0.0
+                }
             } else {
-                adjoining_margin(block.children[i - 1].margin_bottom_pt, ch.margin_top_pt)
+                item_gap(block, &block.children[i - 1], ch)
             };
             inner_h += gap + block_height(ch);
         }
-        if pad_bottom > 0.0
+        if (pad_bottom > 0.0 || block.flex_gap_pt.is_some())
             && let Some(last) = block.children.last()
         {
             inner_h += last.margin_bottom_pt;
@@ -534,7 +548,7 @@ fn minimum_block_start(block: &LayoutBlock, full_height: f32, capacity: f32) -> 
         let first_h = block_height(first);
         let first_min = minimum_block_start(first, first_h, capacity);
         let lead = pad_top
-            + if pad_top > 0.0 {
+            + if pad_top > 0.0 || block.flex_gap_pt.is_some() {
                 first.margin_top_pt
             } else {
                 0.0
@@ -964,7 +978,7 @@ fn paginate_container_block(
         let forced = occupied && forced_boundary(after, child.break_before);
         let gap = match prev {
             None => {
-                if pad_top > 0.0 {
+                if pad_top > 0.0 || block.flex_gap_pt.is_some() {
                     child.margin_top_pt
                 } else {
                     0.0
@@ -972,7 +986,7 @@ fn paginate_container_block(
             }
             Some(p) => {
                 if occupied {
-                    adjoining_margin(p.margin_bottom_pt, child.margin_top_pt)
+                    item_gap(block, p, child)
                 } else {
                     child.margin_top_pt
                 }
@@ -980,6 +994,8 @@ fn paginate_container_block(
         };
         let mut keep_h = if child.break_inside == BreakValue::Avoid {
             heights[ci]
+        } else if block.flex_gap_pt.is_some() {
+            minimum_block_start(child, heights[ci], capacity)
         } else {
             0.0
         };
@@ -987,9 +1003,7 @@ fn paginate_container_block(
             && avoided_boundary(child.break_after, next_ch.break_before)
         {
             let next_start = minimum_block_start(next_ch, heights[ci + 1], capacity);
-            let pair = heights[ci]
-                + adjoining_margin(child.margin_bottom_pt, next_ch.margin_top_pt)
-                + next_start;
+            let pair = heights[ci] + item_gap(block, child, next_ch) + next_start;
             if pair <= capacity + 1e-4 {
                 keep_h = keep_h.max(pair);
             }
@@ -1094,7 +1108,7 @@ fn paginate_container_block(
         }
     }
 
-    let last_mb = if pad_bottom > 0.0 {
+    let last_mb = if pad_bottom > 0.0 || block.flex_gap_pt.is_some() {
         block.children.last().map_or(0.0, |c| c.margin_bottom_pt)
     } else {
         0.0
@@ -1265,7 +1279,7 @@ fn emit_block_non_paginating(
         let mut nav = nav;
         for (idx, sub) in block.children.iter().enumerate() {
             let gap = if idx == 0 {
-                if pad_top > 0.0 {
+                if pad_top > 0.0 || block.flex_gap_pt.is_some() {
                     sub.margin_top_pt
                 } else {
                     0.0

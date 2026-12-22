@@ -5,6 +5,8 @@
 
 - Compile com `cargo build --locked -p ferrink-cli --features javascript` e use `render` ou `inspect` com `--javascript`; na biblioteca, compile com a feature e defina `RenderOptions.javascript = true`. Use apenas entradas confiáveis. Após o parse, QuickJS embutido executa scripts clássicos inline na ordem do documento e drena microtarefas após cada script. `document.getElementById` permite alterar `textContent` somente em elementos existentes `div`, `span` ou `p` vazios ou com um nó de texto. Eventos locais usam `new Event(tipo)`, `addEventListener(tipo, função)` e `dispatchEvent`, sem propagação. Scripts externos são rejeitados. Rede, arquivos, timers, módulos, `Date` e `Math.random` ficam indisponíveis. Uma rejeição de promessa sem tratamento imediato interrompe o trabalho. Cada documento recebe um runtime novo, com interrupção cooperativa de 250 ms, heap JS de 16 MiB e stack de 256 KiB. Isso não é uma sandbox de produção; o worker não executa JavaScript. (#36). [CLI](usage.md)
 
+- O subconjunto de `display: flex; flex-direction: column` exige ambas as declarações no mesmo bloco. O contêiner deve ser filho direto de `body`, com filhos diretos que sejam blocos folha com conteúdo em linha e tamanhos automáticos. `gap` aceita comprimentos absolutos. Crescimento, encolhimento, quebra de linha, direção em linha, alinhamento e Grid não são suportados neste recorte (#35). [CLI](usage.md)
+
 - Adiciona um subconjunto de margens horizontais para `@page :left` e `@page :right` (#9); veja limites e exemplo na [CLI](usage.md).
 
 - Adiciona `position: relative` em blocos filhos diretos de `body` com conteúdo em linha (#35). [CLI](usage.md)
