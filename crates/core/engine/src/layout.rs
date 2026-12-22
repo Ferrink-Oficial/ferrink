@@ -4406,7 +4406,14 @@ fn build_shaped_line(
                 }
                 let outer_h = rep.outer_height_pt();
                 max_rep_outer_h = max_rep_outer_h.max(outer_h);
-                ascent_pt = ascent_pt.max(outer_h);
+                if rep.is_block
+                    || !matches!(
+                        rep.vertical_align,
+                        VerticalAlign::Top | VerticalAlign::Bottom
+                    )
+                {
+                    ascent_pt = ascent_pt.max(outer_h);
+                }
                 let start_x = width_pt;
                 width_pt += rep.outer_width_pt();
                 raw_replaced.push((start_x, rep));

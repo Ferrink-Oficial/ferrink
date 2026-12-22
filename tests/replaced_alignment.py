@@ -34,3 +34,22 @@ with tempfile.TemporaryDirectory() as td:
             print(kind, align, round(a,3), round(b,3), round(a-b,3))
             assert abs(a-b) < 0.6
 print('WeasyPrint', __version__)
+
+# Text and a tall graphic on the same line exercise line height and painted placement.
+with tempfile.TemporaryDirectory() as td:
+    for align in ('top', 'bottom'):
+        svg = f'<svg width="100" height="50" style="vertical-align:{align}"><rect width="100" height="50" fill="black"/></svg>'
+        html = f'<style>@page{{size:200pt 200pt;margin:20pt}}body{{font:10pt/1.35 "DejaVu Sans";margin:0}}p{{margin:0}}</style><div>Text {svg}</div><p>After</p>'
+        native, reference = Path(td)/'native.pdf', Path(td)/'reference.pdf'
+        subprocess.run([sys.argv[1], 'render', '-', '-o', str(native), '--strict', '--deterministic'], input=html.encode(), check=True)
+        HTML(string=html).write_pdf(reference)
+        def bounds(path):
+            with pdfium.PdfDocument(path) as pdf:
+                page = pdf[0]
+                im = page.render(scale=1).to_pil().convert('RGB')
+                rows = [y for y in range(100) if all(max(im.getpixel((x, y))) < 40 for x in range(50, 100))]
+                assert rows
+                return min(rows), max(rows)
+        assert bounds(native) == bounds(reference), (align, bounds(native), bounds(reference))
+        assert abs(after_y(native) - after_y(reference)) < 0.1
+        print('mixed', align, bounds(native), round(after_y(native) - after_y(reference), 3))
