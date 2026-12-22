@@ -42,3 +42,7 @@ Las capacidades nativas se verifican con dos lectores PDF independientes (`pypdf
 - `python tests/real_document_validation.py --output runs/real-documents/report.json`
 
 El catálogo versionado de documentos reales se encuentra en [tests/corpus/real/catalog.json](../../tests/corpus/real/catalog.json) con sus umbrales diferenciales y pruebas negativas congelados en [tests/real_document_thresholds.json](../../tests/real_document_thresholds.json).
+
+## Geometría de impresión (API de Rust)
+
+Configure `options.page.print` con `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (importe `ferrink::options::PrintOptions`). El tamaño de página es el tamaño de corte. Un sangrado uniforme de 0–144 pt amplía `/BleedBox`; las marcas de corte agregan 18.125 pt fuera del sangrado, con líneas negras de 12 pt separadas 6 pt del borde del sangrado. Se aplica a todas las páginas sin cambiar la paginación ni las coordenadas de enlaces. Un sangrado inválido o no finito causa un error. El motor no extiende el arte fuera del borde de corte; no se debe suponer que esto crea sangrado imprimible. CSS `bleed` y `marks`, perfiles ICC, conversión CMYK, separaciones y preflight profesional siguen sin soporte. Esto no afirma conformidad con PDF/X ni con producción de impresión.

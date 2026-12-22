@@ -15,7 +15,7 @@ use crate::diagnostics::{ErrorCode, PipelineStage, RenderError};
 use crate::draw::{DisplayList, DrawOp};
 use crate::fonts::{FontCatalog, FontFaceData, FontId};
 use crate::fragment::LinkTarget;
-use crate::options::{PdfTimestamp, RenderLimits};
+use crate::options::{PdfTimestamp, PrintOptions, RenderLimits};
 use crate::svg::{
     GradientStop, LineCap, LineJoin, PathSegment, Transform2D, VectorPaint, VectorStroke,
 };
@@ -33,6 +33,33 @@ pub fn serialize_pdf(
     limits: &RenderLimits,
     deterministic: bool,
 ) -> Result<Pdf, RenderError> {
+    serialize_pdf_with_print(
+        display_list,
+        fonts,
+        clock,
+        limits,
+        deterministic,
+        PrintOptions::default(),
+    )
+}
+
+/// Serializes with explicit print geometry; page layout remains at the trim size.
+pub fn serialize_pdf_with_print(
+    display_list: &DisplayList,
+    fonts: &FontCatalog,
+    clock: PdfTimestamp,
+    limits: &RenderLimits,
+    deterministic: bool,
+    print: PrintOptions,
+) -> Result<Pdf, RenderError> {
+    if !print.bleed_pt.is_finite() || !(0.0..=144.0).contains(&print.bleed_pt) {
+        return Err(RenderError::new(
+            ErrorCode::InvalidInput,
+            PipelineStage::Serialization,
+            "print bleed must be finite and between 0 and 144 points".to_string(),
+            Vec::new(),
+        ));
+    }
     let mut used_fonts: BTreeMap<FontId, UsedFontInfo> = BTreeMap::new();
     let mut used_images: BTreeMap<ContentHash, (String, Arc<DecodedImage>)> = BTreeMap::new();
     let mut used_ext_gstates: BTreeMap<(u16, u16), String> = BTreeMap::new();
@@ -308,7 +335,7 @@ pub fn serialize_pdf(
         }
 
         let content_id = objects.len() + 1;
-        let raw_content = build_page_content(
+        let mut raw_content = build_page_content(
             page,
             fonts,
             &font_obj_ids,
@@ -316,6 +343,53 @@ pub fn serialize_pdf(
             &ext_gstate_obj_ids,
             &op_shading_names,
         );
+        if print.crop_marks {
+            // Each line ends 6 pt beyond the bleed edge; marks are 12 pt long.
+            let near = print.bleed_pt + 6.0;
+            let far = near + 12.0;
+            let w = page.width_pt;
+            let h = page.height_pt;
+            raw_content.splice(0..0, b"q\n".iter().copied());
+            let mut marks = String::from("\nQ\nq 0 G 0.25 w\n");
+            for y in [0.0, h] {
+                let _ = writeln!(
+                    marks,
+                    "{} {} m {} {} l S",
+                    fmt_f32(-far),
+                    fmt_f32(y),
+                    fmt_f32(-near),
+                    fmt_f32(y)
+                );
+                let _ = writeln!(
+                    marks,
+                    "{} {} m {} {} l S",
+                    fmt_f32(w + near),
+                    fmt_f32(y),
+                    fmt_f32(w + far),
+                    fmt_f32(y)
+                );
+            }
+            for x in [0.0, w] {
+                let _ = writeln!(
+                    marks,
+                    "{} {} m {} {} l S",
+                    fmt_f32(x),
+                    fmt_f32(-far),
+                    fmt_f32(x),
+                    fmt_f32(-near)
+                );
+                let _ = writeln!(
+                    marks,
+                    "{} {} m {} {} l S",
+                    fmt_f32(x),
+                    fmt_f32(h + near),
+                    fmt_f32(x),
+                    fmt_f32(h + far)
+                );
+            }
+            marks.push_str("Q\n");
+            raw_content.extend_from_slice(marks.as_bytes());
+        }
         let compressed_content = deflate_bytes(&raw_content)?;
         objects.push(build_stream_object(
             &compressed_content,
@@ -390,10 +464,27 @@ pub fn serialize_pdf(
             format!(" /Annots [{refs}]")
         };
 
+        let bleed = print.bleed_pt;
+        let extra = bleed + if print.crop_marks { 18.125 } else { 0.0 };
+        let boxes = if extra > 0.0 {
+            format!(
+                " /TrimBox [0 0 {} {}] /BleedBox [{} {} {} {}]",
+                fmt_f32(page.width_pt),
+                fmt_f32(page.height_pt),
+                fmt_f32(-bleed),
+                fmt_f32(-bleed),
+                fmt_f32(page.width_pt + bleed),
+                fmt_f32(page.height_pt + bleed)
+            )
+        } else {
+            String::new()
+        };
         let page_dict = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_res}>>{xobject_entry}{gs_entry}{sh_entry} >>{annots_entry} /Contents {content_id} 0 R >>",
-            fmt_f32(page.width_pt),
-            fmt_f32(page.height_pt),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [{} {} {} {}]{boxes} /Resources << /Font << {font_res}>>{xobject_entry}{gs_entry}{sh_entry} >>{annots_entry} /Contents {content_id} 0 R >>",
+            fmt_f32(-extra),
+            fmt_f32(-extra),
+            fmt_f32(page.width_pt + extra),
+            fmt_f32(page.height_pt + extra),
         );
         objects[page_id - 1] = page_dict.into_bytes();
     }

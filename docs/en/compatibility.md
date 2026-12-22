@@ -42,3 +42,7 @@ Native capabilities are verified against two independent PDF readers (`pypdf` 7.
 - `python tests/real_document_validation.py --output runs/real-documents/report.json`
 
 The versioned real-document catalog lives in [tests/corpus/real/catalog.json](../../tests/corpus/real/catalog.json) with frozen differential and negative-check gates in [tests/real_document_thresholds.json](../../tests/real_document_thresholds.json).
+
+## Print geometry (Rust API)
+
+Set `options.page.print` to `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (import `ferrink::options::PrintOptions`). The page size is the trim size. A uniform bleed of 0–144 pt expands `/BleedBox`; crop marks add 18.125 pt outside the bleed, with 12 pt black lines separated from the bleed edge by 6 pt. These settings apply to every page and leave pagination and link coordinates unchanged. Invalid or non-finite bleed fails rendering. The engine does not extend artwork beyond the trim edge; authors must not assume this creates printable bleed. CSS `bleed` and `marks`, ICC profiles, CMYK conversion, separations and professional preflight remain unsupported. This is not a PDF/X or print-production compliance claim.

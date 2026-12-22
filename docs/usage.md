@@ -96,3 +96,14 @@ python -m bench.release rollout --binary target/release/pdf-worker --output runs
 Em Rust, defina `RenderOptions::deterministic = true` para saída reproduzível bit a bit (ordenação canônica de recursos via `BTreeMap`, remoção de timestamps voláteis, `/Producer` e `/Creator` normalizados, `/ID` determinístico via SHA-256 e subsetting TrueType determinístico em Rust puro). Use `ferrink::security::sanitize_for_log` para redigir credenciais, tokens, URIs, e-mails, CPFs, SSNs e cartões válidos por Luhn antes de emitir logs operacionais.
 
 Consulte [Resiliência e Integração de Produção](resilience-production.md) para políticas de segurança, limites e SLOs.
+
+## Geometria de impressão (API Rust)
+
+Configure `options.page.print` com `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (importe `ferrink::options::PrintOptions`). O tamanho da página é o tamanho de corte. Uma sangria uniforme de 0–144 pt amplia `/BleedBox`; as marcas de corte adicionam 18,125 pt fora da sangria, com linhas pretas de 12 pt separadas 6 pt da borda da sangria. Aplica-se a todas as páginas sem alterar a paginação nem as coordenadas dos links. Sangria inválida ou não finita causa erro. O motor não estende a arte além da borda de corte; não se deve supor que isso crie sangria imprimível. CSS `bleed` e `marks`, perfis ICC, conversão CMYK, separações e preflight profissional continuam sem suporte. Isso não declara conformidade com PDF/X ou produção gráfica.
+
+```rust
+use ferrink::options::{PrintOptions, RenderOptions};
+
+let mut options = RenderOptions::default();
+options.page.print = PrintOptions { bleed_pt: 9.0, crop_marks: true };
+```

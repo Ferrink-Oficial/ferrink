@@ -96,3 +96,14 @@ python -m bench.release rollout --binary target/release/pdf-worker --output runs
 In Rust, set `RenderOptions::deterministic = true` for bit-reproducible output (canonical `BTreeMap` resource ordering, volatile timestamp stripping, normalized `/Producer` and `/Creator`, deterministic SHA-256 `/ID`, and pure-Rust deterministic TrueType subsetting). Use `ferrink::security::sanitize_for_log` to redact credentials, tokens, URIs, emails, CPFs, SSNs, and Luhn-valid card numbers before emitting operational logs.
 
 See [Resilience and Production Integration](resilience-production.md) for security policies, limits, and SLOs.
+
+## Print geometry (Rust API)
+
+Set `options.page.print` to `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (import `ferrink::options::PrintOptions`). The page size is the trim size. A uniform bleed of 0–144 pt expands `/BleedBox`; crop marks add 18.125 pt outside the bleed, with 12 pt black lines separated from the bleed edge by 6 pt. These settings apply to every page and leave pagination and link coordinates unchanged. Invalid or non-finite bleed fails rendering. The engine does not extend artwork beyond the trim edge; authors must not assume this creates printable bleed. CSS `bleed` and `marks`, ICC profiles, CMYK conversion, separations and professional preflight remain unsupported. This is not a PDF/X or print-production compliance claim.
+
+```rust
+use ferrink::options::{PrintOptions, RenderOptions};
+
+let mut options = RenderOptions::default();
+options.page.print = PrintOptions { bleed_pt: 9.0, crop_marks: true };
+```
