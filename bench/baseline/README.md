@@ -34,3 +34,21 @@ With two workers, the short mixed load reached **11.43 PDFs/s on WeasyPrint** an
 ## Intermediate static native baseline (M5, `#38`)
 
 An intermediate diagnostic baseline comparing native `candidate`, WeasyPrint `70.0`, and Chromium `158.0.8127.36` across 17 static fixtures (`102/102` audited batches, `0` failures) is archived in [static-native/README.md](static-native/README.md) with a verified SHA-256 index ([static-native-index.json](static-native-index.json)), separate textual/structural/visual audit ([fidelity-audit.json](static-native/fidelity-audit.json)), and the pending dedicated-runner gate template ([dedicated-gate-template.json](dedicated-gate-template.json)). This shared-VM sample is diagnostic only: while `candidate` beat both references on compute-only throughput/p95/PSS on 16/17 cases (`typography` was faster on WeasyPrint: `12.77` vs `6.68` Valid PDFs/s), **under `ledger.json`'s 6-component `cost-policy.json` (illustrative `storage` at `$1e-8/byte`, `idle`/`queue`/`other` = `0.0`), `candidate` was more expensive on 17/17 cases** (`747 KiB–1.31 MiB` full-font PDFs vs WeasyPrint `7.5–568 KiB`; `741,846 B` `font_stream_bytes` on `invoice` without `--deterministic` subsetting). Additionally, `4/17` cases had `same_text_by_page: false` and `11/17` exceeded `1.0pt` p95 displacement / `0.02` pixel diff; paired comparison remains `inconclusive` (non-strict diagnostic verify), and **#39 and #5 remain open** pending a dedicated runner and M8 JavaScript runtime (`#36`).
+
+## Calibrated reference cost policy
+
+The archived [static-native/cost-policy.json](static-native/cost-policy.json) is retained unmodified to preserve the SHA-256 integrity of [static-native-index.json](static-native-index.json). Its illustrative storage rate (`$1e-8/byte`) corresponds to `$10.00/GB`, which overweights raw PDF bytes by ~`435×` relative to typical object-storage pricing.
+
+For future dedicated-runner M5 gating, [dedicated-gate-template.json](dedicated-gate-template.json) references [calibrated-cost-policy.json](calibrated-cost-policy.json), calibrated to published on-demand reference rates (USD, **must be frozen before the dedicated run** and are not an invoice guarantee):
+
+| Component | Rate | Unit | Basis / assumption |
+|---|---:|---|---|
+| `processing` | `0.0000112444` | `cpu-second` | On-demand container vCPU rate (`$0.04048 / 3600` per vCPU-second, AWS Fargate `us-east-1` reference) |
+| `storage` | `0.000000000023` | `byte` | Object storage with 1-month retention (`$0.023 / 1,000,000,000` per byte-month, AWS S3 Standard `us-east-1` reference) |
+| `startup` | `0.000001` | `job` | Amortized container/worker initialization allowance |
+| `idle` | `0.000003` | `second` | Allocated idle capacity allowance |
+| `queue` | `0.000003` | `second` | Queue residency allowance |
+| `other` | `0.0` | `job` | No additional surcharge in reference model |
+
+These rates remain subject to final pinning on the dedicated runner environment before closing `#39` and `#5`.
+

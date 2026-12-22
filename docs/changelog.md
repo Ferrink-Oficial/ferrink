@@ -3,6 +3,8 @@
 
 ## Não lançado
 
+- Adiciona `bench/baseline/calibrated-cost-policy.json` (taxas USD de 6 componentes calibradas com preços públicos de referência sob demanda, incluindo S3 Standard `$0,023/GB-mês` = `$2,3e-11/byte` frente ao valor ilustrativo `$1e-8/byte` em `static-native/cost-policy.json` arquivado) e aponta `bench/baseline/dedicated-gate-template.json` para ela sem alterar o baseline arquivado indexado por SHA-256. O gate em runner dedicado e o escopo completo de M8 permanecem abertos (`#39`, `#5`).
+
 - Flex horizontal (#35) · `flex-direction: row`, `flex-wrap: wrap`, `gap`.
 - Em cabeçalhos e rodapés, os contadores de página e total aceitam formatos decimais, romanos e alfabéticos. (#9)
 

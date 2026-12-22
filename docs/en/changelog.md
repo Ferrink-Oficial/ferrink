@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- Add `bench/baseline/calibrated-cost-policy.json` (6-component USD rates calibrated to published on-demand cloud reference pricing, including S3 Standard `$0.023/GB-month` = `$2.3e-11/byte` vs the illustrative `$1e-8/byte` in archived `static-native/cost-policy.json`) and point `bench/baseline/dedicated-gate-template.json` to it without modifying the archived SHA-256-indexed baseline. Dedicated-runner gating and full M8 scope remain open (`#39`, `#5`).
+
 - Horizontal flex (#35) · `flex-direction: row`, `flex-wrap: wrap`, `gap`.
 - In headers and footers, page and total counters accept decimal, Roman and alphabetic formats. (#9)
 
