@@ -1112,6 +1112,23 @@ pub fn resolve_styles_with_cache(
         )?;
     }
 
+    if doc.root_direction.as_deref() == Some("rtl")
+        && (page_style.left_page.is_some() || page_style.right_page.is_some())
+    {
+        diagnostics.push(
+            Diagnostic::new(
+                DiagnosticKind::Unsupported,
+                "unsupported-rtl-facing-pages",
+                PipelineStage::Styles,
+                "@page",
+                "Facing pages with an RTL root direction are unsupported",
+            )
+            .with_affects_layout(true),
+        );
+        page_style.left_page = None;
+        page_style.right_page = None;
+    }
+
     // Validate after all stylesheets, including a later unqualified @page.
     let margins = page_style.margins.unwrap_or(page.margins);
     for (selector, pair) in [
@@ -2046,7 +2063,7 @@ fn parse_page_at_rule(
                     "unsupported-css-page-margins",
                     PipelineStage::Styles,
                     prelude,
-                    "Facing pages require only margin-left and margin-right with absolute lengths",
+                    "Facing pages require only margin-left and margin-right with absolute lengths; !important is unsupported",
                 )
                 .with_location(Some(loc))
                 .with_affects_layout(true),

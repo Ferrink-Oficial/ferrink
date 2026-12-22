@@ -49,6 +49,7 @@ pub struct NormalizedDocument {
     pub subject: Option<String>,
     pub keywords: Vec<String>,
     pub lang: Option<String>,
+    pub root_direction: Option<String>,
     pub stylesheets: Vec<StyleSheetBlock>,
     pub body: Vec<NormalizedNode>,
     pub source_label: Option<String>,
@@ -157,6 +158,7 @@ pub fn normalize_dom_with_cache(
         subject: None,
         keywords: Vec::new(),
         lang: None,
+        root_direction: None,
         stylesheets: Vec::new(),
         body: Vec::new(),
         source_label: parsed.source_label.clone(),
@@ -227,6 +229,9 @@ fn normalize_children(
 
                 if tag == "html" {
                     for attr in attrs {
+                        if attr.name == "dir" {
+                            doc.root_direction = Some(attr.value.trim().to_ascii_lowercase());
+                        }
                         if attr.name == "lang" && !attr.value.trim().is_empty() {
                             doc.lang = Some(attr.value.trim().to_string());
                         }

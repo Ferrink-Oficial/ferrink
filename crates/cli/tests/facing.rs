@@ -139,3 +139,27 @@ fn single_side_uses_final_base_and_leaves_other_pages_unchanged() {
     assert_eq!(x(&fallback["pages"][0]["elements"][0]), 20.);
     assert!(!fallback["diagnostics"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn rtl_root_facing_pages_are_diagnosed_and_fall_back() {
+    let html = format!(
+        "<html dir='rtl'><style>{PAGE} body {{ text-align:left }}</style><body><div>Text</div></body></html>"
+    );
+    assert!(inspect(&html, "--strict").is_err());
+    let result = inspect(&html, "--compatible").unwrap();
+    assert!(
+        result["diagnostics"]
+            .to_string()
+            .contains("unsupported-rtl-facing-pages")
+    );
+    assert_eq!(x(&result["pages"][0]["elements"][0]), 20.);
+}
+
+#[test]
+fn important_in_facing_rule_is_explicitly_unsupported() {
+    let html = "<style>@page { margin:20pt } @page :right { margin-left:10pt !important; margin-right:30pt }</style><div>Text</div>";
+    assert!(inspect(html, "--strict").is_err());
+    let result = inspect(html, "--compatible").unwrap();
+    assert!(result["diagnostics"].to_string().contains("!important"));
+    assert_eq!(x(&result["pages"][0]["elements"][0]), 20.);
+}
