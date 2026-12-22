@@ -302,6 +302,7 @@ pub struct PageBoxOverrides {
     left: BoxContents,
     right: BoxContents,
     important: [bool; 6],
+    provisional: [bool; 6],
 }
 
 impl PageBoxOverrides {
@@ -2436,10 +2437,13 @@ fn parse_page_at_rule(
                         &mut overrides.right
                     };
                     slots[slot] = Some(content);
-                    target.get_or_insert_with(|| PageMarginBoxStyle {
-                        content: Vec::new(),
-                        style,
-                    });
+                    if target.is_none() {
+                        page_style.overrides.provisional[slot] = true;
+                        *target = Some(PageMarginBoxStyle {
+                            content: Vec::new(),
+                            style,
+                        });
+                    }
                 }
                 Err(msg) => diagnostics.push(
                     Diagnostic::new(
@@ -2455,9 +2459,12 @@ fn parse_page_at_rule(
             }
             continue;
         }
-        if let Some(previous) = target.as_ref() {
+        if !page_style.overrides.provisional[slot]
+            && let Some(previous) = target.as_ref()
+        {
             style = previous.style.clone();
         }
+        page_style.overrides.provisional[slot] = false;
         let mut content = target
             .as_ref()
             .map(|b| b.content.clone())

@@ -197,3 +197,26 @@ fn important_style_is_diagnosed() {
     );
     assert!(texts(&out["pages"][0]).contains(&"A"));
 }
+
+#[test]
+fn selected_content_inherits_later_base_page_style() {
+    for selector in [":first", ":left", ":right"] {
+        let selected = format!("@page {selector} {{ @top-left {{ content:'A' }} }}");
+        let base = "@page { margin:40pt; font-size:20pt; @top-left { content:'B'; font-weight:bold; color:red } }";
+        for rules in [format!("{selected} {base}"), format!("{base} {selected}")] {
+            let html = format!(
+                "<style>{rules} p.next {{break-before:page}}</style><p>One</p><p class='next'>Two</p>"
+            );
+            let out = inspect(&html, "--strict").unwrap();
+            let page = if selector == ":left" { 1 } else { 0 };
+            let item = out["pages"][page]["elements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["text"] == "A")
+                .unwrap();
+            assert_eq!(item["bbox_pt"][3], 28.0, "{selector}: {rules}");
+            assert_eq!(item["font_size_pt"], 20.0);
+        }
+    }
+}
