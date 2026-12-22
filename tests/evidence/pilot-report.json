@@ -1,0 +1,486 @@
+{
+  "schema_version": 1,
+  "pilot_id": "m6-controlled-real-corpus-pilot",
+  "timestamp_unix": 1797939726,
+  "seed": 42,
+  "slo_policy_id": "pdf-render-pilot-slo-v1",
+  "slo_policy_sha256": "e93429f51ff9615e3d70a2840f63532930af383c0fcda10977b8de04db7e5cb3",
+  "catalog_sha256": "e1f638087f7bb591f0607465beca77792efbb70f83ed1bbad6edabf3af616bbd",
+  "worker_sha256": "ccf9cb85c9917c183a854e47bce6cb3dcc43e8ffce84b6ff12b60dc005165925",
+  "workload_summary": {
+    "total_documents": 10,
+    "real_corpus_templates": 6,
+    "deterministic_fixtures": 4,
+    "note": "Local controlled Linux pilot exercising real catalog templates and deterministic fixtures; Azure cloud deployment remains an optional scenario when a target subscription exists.",
+    "pilot_scope_notes": [
+      "Single-binary local exercise: shadow baseline, canary candidate, and rollback target invoke the same release pdf-worker binary (manifest rollback_target.sha256 defaults to self).",
+      "With 10 total documents and min_samples_per_step=5, the 10% canary step backfills to 5 documents (50% of the workload), and the seeded 50% step may omit a latency class.",
+      "Real-corpus visual/link/bookmark/image/SVG/metadata checks are enforced separately by tests/real_document_validation.py (recorded in tests/evidence/real-document-evals.json)."
+    ]
+  },
+  "supply_chain": {
+    "sbom_format": "CycloneDX",
+    "sbom_spec_version": "1.5",
+    "sbom_components": 105,
+    "manifest_verified": true,
+    "tampered_manifest_rejected": true,
+    "passed": true
+  },
+  "shadow": {
+    "jobs": 10,
+    "all_valid_pdfs": true,
+    "full_baseline_p95_ms": 52.0,
+    "byte_parity_mismatches": [],
+    "passed": true
+  },
+  "canary_steps": [
+    {
+      "percent": 10,
+      "candidate_jobs": 5,
+      "valid_pdf_count": 5,
+      "invalid_pdf_count": 0,
+      "valid_pdf_rate": 1.0,
+      "error_rate": 0.0,
+      "candidate_p95_ms": 49.0,
+      "baseline_p95_ms": 52.0,
+      "p95_ratio": 0.942,
+      "class_p95_checks": {
+        "graphical": {
+          "samples": 2,
+          "p95_ms": 37.0,
+          "ceiling_ms": 1500.0,
+          "passed": true
+        },
+        "long": {
+          "samples": 2,
+          "p95_ms": 49.0,
+          "ceiling_ms": 2500.0,
+          "passed": true
+        },
+        "short": {
+          "samples": 1,
+          "p95_ms": 34.0,
+          "ceiling_ms": 250.0,
+          "passed": true
+        }
+      },
+      "rollback_triggered": false,
+      "breaches": [],
+      "slo_passed": true
+    },
+    {
+      "percent": 50,
+      "candidate_jobs": 5,
+      "valid_pdf_count": 5,
+      "invalid_pdf_count": 0,
+      "valid_pdf_rate": 1.0,
+      "error_rate": 0.0,
+      "candidate_p95_ms": 40.0,
+      "baseline_p95_ms": 37.0,
+      "p95_ratio": 1.081,
+      "class_p95_checks": {
+        "graphical": {
+          "samples": 1,
+          "p95_ms": 40.0,
+          "ceiling_ms": 1500.0,
+          "passed": true
+        },
+        "short": {
+          "samples": 4,
+          "p95_ms": 25.0,
+          "ceiling_ms": 250.0,
+          "passed": true
+        }
+      },
+      "rollback_triggered": false,
+      "breaches": [],
+      "slo_passed": true
+    },
+    {
+      "percent": 100,
+      "candidate_jobs": 10,
+      "valid_pdf_count": 10,
+      "invalid_pdf_count": 0,
+      "valid_pdf_rate": 1.0,
+      "error_rate": 0.0,
+      "candidate_p95_ms": 49.0,
+      "baseline_p95_ms": 52.0,
+      "p95_ratio": 0.942,
+      "class_p95_checks": {
+        "graphical": {
+          "samples": 2,
+          "p95_ms": 40.0,
+          "ceiling_ms": 1500.0,
+          "passed": true
+        },
+        "long": {
+          "samples": 3,
+          "p95_ms": 49.0,
+          "ceiling_ms": 2500.0,
+          "passed": true
+        },
+        "short": {
+          "samples": 5,
+          "p95_ms": 31.0,
+          "ceiling_ms": 250.0,
+          "passed": true
+        }
+      },
+      "rollback_triggered": false,
+      "breaches": [],
+      "slo_passed": true
+    }
+  ],
+  "fault_injection_rollback": {
+    "faulty_jobs": 10,
+    "faulty_invalid_count": 10,
+    "faulty_error_rate": 1.0,
+    "rollback_triggered": true,
+    "recovery_jobs": 10,
+    "recovery_valid_count": 10,
+    "recovery_all_valid": true,
+    "passed": true,
+    "recovery_structurally_valid": true
+  },
+  "observability_and_privacy": {
+    "json_log_entries": 10,
+    "required_log_fields_ok": true,
+    "tenant_hashes_present": true,
+    "raw_tenants_leaked": [],
+    "metrics_json_jobs_ok": 10,
+    "metrics_json_pdf_bytes_total": 1204962,
+    "metrics_prometheus_verified": true,
+    "pii_probes_triggered": true,
+    "pii_probe_statuses": {
+      "pii-probe-1": {
+        "status": "error",
+        "error_code": "resource_denied",
+        "diagnostics_count": 0
+      },
+      "pii-probe-2": {
+        "status": "error",
+        "error_code": "io_error",
+        "diagnostics_count": 0
+      }
+    },
+    "pii_probe_leaks": [],
+    "passed": true
+  },
+  "separate_fidelity_verification": {
+    "byte_parity_vs_fidelity_note": "SHA-256 byte-parity proves bit-reproducibility across runs/targets only. In this pilot report, all 6 real-corpus templates and all 4 deterministic fixtures are audited for strict pypdf + pypdfium2 text extraction and ferrink ISO 32000 + mandatory qpdf structural validity; WeasyPrint 150 DPI visual comparison (max_allowed_diff_fraction=0.05, pixel_delta=16) is run here on the 4 deterministic fixtures. Full real-corpus visual, link, bookmark, image, SVG, and metadata checks are enforced separately by tests/real_document_validation.py (tests/evidence/real-document-evals.json).",
+    "real_corpus_templates": [
+      {
+        "id": "real:business-letter",
+        "sha256": "07d29551bee1d6492750001c725e68aa40aaaeafc7de3997826ea05831b54e6f",
+        "pdf_bytes": 123758,
+        "volatile_dates_absent": true,
+        "structural": {
+          "iso32000_cli_passed": true,
+          "iso32000_error_count": 0,
+          "qpdf_checked": true,
+          "qpdf_passed": true,
+          "passed": true
+        },
+        "textual": {
+          "pypdf_pages": 1,
+          "pdfium_pages": 1,
+          "pypdf_text_chars": 1008,
+          "pdfium_text_chars": 1008,
+          "page_bounds_ok": true,
+          "missing_required_text_pypdf": [],
+          "missing_required_text_pdfium": [],
+          "ordered_ids_ok": true,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "id": "real:technical-report",
+        "sha256": "cdcfe5ffc602509b1cfc44c0bef2f32f06370ba040fd107fb3c771979bc6220b",
+        "pdf_bytes": 137395,
+        "volatile_dates_absent": true,
+        "structural": {
+          "iso32000_cli_passed": true,
+          "iso32000_error_count": 0,
+          "qpdf_checked": true,
+          "qpdf_passed": true,
+          "passed": true
+        },
+        "textual": {
+          "pypdf_pages": 4,
+          "pdfium_pages": 4,
+          "pypdf_text_chars": 3443,
+          "pdfium_text_chars": 3442,
+          "page_bounds_ok": true,
+          "missing_required_text_pypdf": [],
+          "missing_required_text_pdfium": [],
+          "ordered_ids_ok": true,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "id": "real:product-brochure",
+        "sha256": "e998c35aacd76512e8054211e2ac754e58ecb885d2fb6f2cf29e699c5318af20",
+        "pdf_bytes": 135678,
+        "volatile_dates_absent": true,
+        "structural": {
+          "iso32000_cli_passed": true,
+          "iso32000_error_count": 0,
+          "qpdf_checked": true,
+          "qpdf_passed": true,
+          "passed": true
+        },
+        "textual": {
+          "pypdf_pages": 1,
+          "pdfium_pages": 1,
+          "pypdf_text_chars": 1133,
+          "pdfium_text_chars": 1133,
+          "page_bounds_ok": true,
+          "missing_required_text_pypdf": [],
+          "missing_required_text_pdfium": [],
+          "ordered_ids_ok": true,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "id": "real:inventory-labels",
+        "sha256": "6198ec4edd78271b4dd13d891d642787027bca366472e6c85ca2ac0fca427c22",
+        "pdf_bytes": 127049,
+        "volatile_dates_absent": true,
+        "structural": {
+          "iso32000_cli_passed": true,
+          "iso32000_error_count": 0,
+          "qpdf_checked": true,
+          "qpdf_passed": true,
+          "passed": true
+        },
+        "textual": {
+          "pypdf_pages": 3,
+          "pdfium_pages": 3,
+          "pypdf_text_chars": 2088,
+          "pdfium_text_chars": 2088,
+          "page_bounds_ok": true,
+          "missing_required_text_pypdf": [],
+          "missing_required_text_pdfium": [],
+          "ordered_ids_ok": true,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "id": "real:multipage-invoice",
+        "sha256": "ef4e43ad6a3e762eddbb9ce41ac2fce7fdc562771d68cc3cfe7bb03c18fb1004",
+        "pdf_bytes": 140714,
+        "volatile_dates_absent": true,
+        "structural": {
+          "iso32000_cli_passed": true,
+          "iso32000_error_count": 0,
+          "qpdf_checked": true,
+          "qpdf_passed": true,
+          "passed": true
+        },
+        "textual": {
+          "pypdf_pages": 3,
+          "pdfium_pages": 3,
+          "pypdf_text_chars": 4505,
+          "pdfium_text_chars": 4504,
+          "page_bounds_ok": true,
+          "missing_required_text_pypdf": [],
+          "missing_required_text_pdfium": [],
+          "ordered_ids_ok": true,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "id": "real:enterprise-statement",
+        "sha256": "7e9e580a59fb0234935bfee51962b80520f4e9a4bc885928849a9d459d3175f8",
+        "pdf_bytes": 149281,
+        "volatile_dates_absent": true,
+        "structural": {
+          "iso32000_cli_passed": true,
+          "iso32000_error_count": 0,
+          "qpdf_checked": true,
+          "qpdf_passed": true,
+          "passed": true
+        },
+        "textual": {
+          "pypdf_pages": 4,
+          "pdfium_pages": 4,
+          "pypdf_text_chars": 4470,
+          "pdfium_text_chars": 4470,
+          "page_bounds_ok": true,
+          "missing_required_text_pypdf": [],
+          "missing_required_text_pdfium": [],
+          "ordered_ids_ok": true,
+          "passed": true
+        },
+        "passed": true
+      }
+    ],
+    "deterministic_fixtures": [
+      {
+        "id": "det:links_bookmarks",
+        "sha256": "cce7c930186e0748e7f8b021fc4b5512079a234ef964ce17a852bf764503e424",
+        "pdf_bytes": 111819,
+        "volatile_dates_absent": true,
+        "structural": {
+          "iso32000_cli_passed": true,
+          "iso32000_error_count": 0,
+          "qpdf_checked": true,
+          "qpdf_passed": true,
+          "passed": true
+        },
+        "textual": {
+          "pypdf_pages": 2,
+          "pdfium_pages": 2,
+          "pypdf_text_chars": 42,
+          "pdfium_text_chars": 42,
+          "page_bounds_ok": true,
+          "missing_required_text_pypdf": [],
+          "missing_required_text_pdfium": [],
+          "ordered_ids_ok": true,
+          "passed": true
+        },
+        "visual": {
+          "reference": "weasyprint-70.0",
+          "dpi": 150,
+          "pixel_delta": 16,
+          "max_allowed_diff_fraction": 0.05,
+          "ferrink_pages": 2,
+          "reference_pages": 2,
+          "page_count_match": true,
+          "per_page_diff_fraction": [
+            0.004842,
+            0.002704
+          ],
+          "max_page_diff_fraction": 0.004842,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "id": "det:svg_and_image",
+        "sha256": "be9a2824223045ad6395790438cddeadf4a4bc04041fccf29cc963c236709c45",
+        "pdf_bytes": 55690,
+        "volatile_dates_absent": true,
+        "structural": {
+          "iso32000_cli_passed": true,
+          "iso32000_error_count": 0,
+          "qpdf_checked": true,
+          "qpdf_passed": true,
+          "passed": true
+        },
+        "textual": {
+          "pypdf_pages": 1,
+          "pdfium_pages": 1,
+          "pypdf_text_chars": 8,
+          "pdfium_text_chars": 8,
+          "page_bounds_ok": true,
+          "missing_required_text_pypdf": [],
+          "missing_required_text_pdfium": [],
+          "ordered_ids_ok": true,
+          "passed": true
+        },
+        "visual": {
+          "reference": "weasyprint-70.0",
+          "dpi": 150,
+          "pixel_delta": 16,
+          "max_allowed_diff_fraction": 0.05,
+          "ferrink_pages": 1,
+          "reference_pages": 1,
+          "page_count_match": true,
+          "per_page_diff_fraction": [
+            0.00924
+          ],
+          "max_page_diff_fraction": 0.00924,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "id": "det:table_spans",
+        "sha256": "0b8eb59a245142d4a514839160b33c6013b7a43d0ef163edac0e5fa1db10a0f0",
+        "pdf_bytes": 109880,
+        "volatile_dates_absent": true,
+        "structural": {
+          "iso32000_cli_passed": true,
+          "iso32000_error_count": 0,
+          "qpdf_checked": true,
+          "qpdf_passed": true,
+          "passed": true
+        },
+        "textual": {
+          "pypdf_pages": 1,
+          "pdfium_pages": 1,
+          "pypdf_text_chars": 47,
+          "pdfium_text_chars": 47,
+          "page_bounds_ok": true,
+          "missing_required_text_pypdf": [],
+          "missing_required_text_pdfium": [],
+          "ordered_ids_ok": true,
+          "passed": true
+        },
+        "visual": {
+          "reference": "weasyprint-70.0",
+          "dpi": 150,
+          "pixel_delta": 16,
+          "max_allowed_diff_fraction": 0.05,
+          "ferrink_pages": 1,
+          "reference_pages": 1,
+          "page_count_match": true,
+          "per_page_diff_fraction": [
+            0.018742
+          ],
+          "max_page_diff_fraction": 0.018742,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "id": "det:text_unicode",
+        "sha256": "28e4774f1361e99cc52c3e8df12e25d42a9f3dc95b5fef55041e8c4c709b8fb7",
+        "pdf_bytes": 113698,
+        "volatile_dates_absent": true,
+        "structural": {
+          "iso32000_cli_passed": true,
+          "iso32000_error_count": 0,
+          "qpdf_checked": true,
+          "qpdf_passed": true,
+          "passed": true
+        },
+        "textual": {
+          "pypdf_pages": 1,
+          "pdfium_pages": 1,
+          "pypdf_text_chars": 79,
+          "pdfium_text_chars": 79,
+          "page_bounds_ok": true,
+          "missing_required_text_pypdf": [],
+          "missing_required_text_pdfium": [],
+          "ordered_ids_ok": true,
+          "passed": true
+        },
+        "visual": {
+          "reference": "weasyprint-70.0",
+          "dpi": 150,
+          "pixel_delta": 16,
+          "max_allowed_diff_fraction": 0.05,
+          "ferrink_pages": 1,
+          "reference_pages": 1,
+          "page_count_match": true,
+          "per_page_diff_fraction": [
+            0.011086
+          ],
+          "max_page_diff_fraction": 0.011086,
+          "passed": true
+        },
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  "passed": true,
+  "evidence_sha256": "d4ae0a1aec4be604c76911cb0807be92c339dd8157bf6f4c5085c916908121d7"
+}

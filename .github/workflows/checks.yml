@@ -111,8 +111,11 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-      - name: Install Python dependencies
-        run: python -m pip install pypdf==7.3.1 psutil==7.2.2 Pillow==13.0.0
+      - name: Install qpdf and Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qpdf
+          python -m pip install pypdf==7.3.1 pypdfium2==5.15.2 psutil==7.2.2 Pillow==13.0.0
       - name: Resilience validation (all sections)
         timeout-minutes: 3
         run: |

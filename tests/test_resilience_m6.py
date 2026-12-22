@@ -156,5 +156,199 @@ class DeterminismCompareTests(unittest.TestCase):
             compare_digests([base, missing])
 
 
+class PilotAndEvidenceTests(unittest.TestCase):
+    @staticmethod
+    def _load_policy() -> dict:
+        return json.loads((ROOT / "release" / "slo-policy.json").read_text(encoding="utf-8"))
+
+    def test_evaluate_canary_step_accepts_compliant_and_rejects_breaches(self) -> None:
+        from tools.validation.pilot import evaluate_canary_step
+
+        policy = self._load_policy()
+        ok_jobs = [{"status": "ok", "_valid_pdf": True, "duration_ms": 20.0} for _ in range(5)]
+        passed = evaluate_canary_step(
+            percent=10,
+            candidate_results=ok_jobs,
+            baseline_p95_ms=25.0,
+            slo_policy=policy,
+            candidate_class_durations_ms={"short": [20.0] * 5},
+        )
+        self.assertTrue(passed["slo_passed"])
+        self.assertFalse(passed["rollback_triggered"])
+        self.assertEqual(passed["breaches"], [])
+
+        # Too few samples -> fail closed
+        too_few = evaluate_canary_step(
+            percent=10,
+            candidate_results=ok_jobs[:2],
+            baseline_p95_ms=25.0,
+            slo_policy=policy,
+        )
+        self.assertFalse(too_few["slo_passed"])
+        self.assertTrue(too_few["rollback_triggered"])
+
+        # Invalid PDF count > 0 -> fail closed
+        invalid_jobs = list(ok_jobs)
+        invalid_jobs[0] = {"status": "ok", "_valid_pdf": False, "duration_ms": 20.0}
+        invalid_res = evaluate_canary_step(
+            percent=50,
+            candidate_results=invalid_jobs,
+            baseline_p95_ms=25.0,
+            slo_policy=policy,
+        )
+        self.assertFalse(invalid_res["slo_passed"])
+        self.assertTrue(invalid_res["rollback_triggered"])
+        self.assertTrue(any("invalid_pdf_count" in b for b in invalid_res["breaches"]))
+
+        # p95 regression > 1.25x -> fail closed
+        slow_jobs = [{"status": "ok", "_valid_pdf": True, "duration_ms": 100.0} for _ in range(5)]
+        slow_res = evaluate_canary_step(
+            percent=100,
+            candidate_results=slow_jobs,
+            baseline_p95_ms=50.0,
+            slo_policy=policy,
+        )
+        self.assertFalse(slow_res["slo_passed"])
+        self.assertTrue(any("p95_regression_ratio" in b for b in slow_res["breaches"]))
+
+        # Class p95 ceiling breach -> fail closed
+        ceiling_res = evaluate_canary_step(
+            percent=100,
+            candidate_results=ok_jobs,
+            baseline_p95_ms=25.0,
+            slo_policy=policy,
+            candidate_class_durations_ms={"short": [300.0] * 5},
+        )
+        self.assertFalse(ceiling_res["slo_passed"])
+        self.assertIn("class_p95_ceiling_exceeded", ceiling_res["breaches"])
+
+    def test_evaluate_rollback_fails_closed_on_missing_trigger_or_bad_recovery(self) -> None:
+        from tools.validation.pilot import evaluate_rollback
+
+        policy = self._load_policy()
+        faulty = [{"status": "error", "_valid_pdf": False} for _ in range(5)]
+        healthy = [{"status": "ok", "_valid_pdf": True} for _ in range(5)]
+
+        ok_rb = evaluate_rollback(faulty_results=faulty, recovery_results=healthy, slo_policy=policy)
+        self.assertTrue(ok_rb["passed"])
+        self.assertTrue(ok_rb["rollback_triggered"])
+
+        no_trigger = evaluate_rollback(
+            faulty_results=healthy, recovery_results=healthy, slo_policy=policy
+        )
+        self.assertFalse(no_trigger["passed"])
+        self.assertFalse(no_trigger["rollback_triggered"])
+
+        bad_recovery = evaluate_rollback(
+            faulty_results=faulty, recovery_results=faulty, slo_policy=policy
+        )
+        self.assertFalse(bad_recovery["passed"])
+        self.assertFalse(bad_recovery["recovery_all_valid"])
+
+    def test_p95_uses_nearest_rank_without_dropping_outliers(self) -> None:
+        from tools.validation.pilot import _p95_ms
+
+        self.assertEqual(_p95_ms([10.0, 20.0, 30.0, 40.0, 100.0]), 100.0)
+        self.assertEqual(_p95_ms([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 99.0]), 99.0)
+
+    def test_structural_check_fails_closed_when_qpdf_missing(self) -> None:
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from tools.validation.pilot import _verify_structural
+
+        fake_ok = SimpleNamespace(returncode=0, stdout=b'{"errors": []}', stderr=b"")
+        with patch("tools.validation.pilot.subprocess.run", return_value=fake_ok):
+            res = _verify_structural(ROOT / "target" / "release" / "ferrink", None, Path("dummy.pdf"))
+        self.assertFalse(res["qpdf_checked"])
+        self.assertIsNone(res["qpdf_passed"])
+        self.assertFalse(res["passed"])
+
+    def test_visual_check_fails_closed_above_threshold(self) -> None:
+        from unittest.mock import patch
+        from PIL import Image
+        from tools.validation.pilot import _verify_visual_vs_weasyprint
+
+        white = Image.new("RGB", (20, 20), "white")
+        black = Image.new("RGB", (20, 20), "black")
+        with (
+            patch("tools.validation.pilot.weasyprint.HTML") as mock_html,
+            patch("tools.validation.pilot._render_pdf_pages_pil", side_effect=[[black], [white]]),
+        ):
+            mock_html.return_value.write_pdf.return_value = b"%PDF-1.7"
+            res = _verify_visual_vs_weasyprint(
+                b"%PDF-1.7", b"<p>x</p>", max_visual_diff=0.05
+            )
+        self.assertTrue(res["page_count_match"])
+        self.assertEqual(res["max_page_diff_fraction"], 1.0)
+        self.assertFalse(res["passed"])
+
+    def test_pilot_and_evidence_reports_are_consistent_and_hashed(self) -> None:
+        import hashlib
+
+        pilot_path = ROOT / "tests" / "evidence" / "pilot-report.json"
+        evidence_path = ROOT / "tests" / "evidence" / "resilience-verification.json"
+        local_res_path = ROOT / "tests" / "evidence" / "resilience-local.json"
+        reg_path = ROOT / "fuzz" / "regressions" / "fuzz_asset_decoders" / "crash-data-uri-utf8-boundary"
+
+        pilot = json.loads(pilot_path.read_text(encoding="utf-8"))
+        self.assertTrue(pilot["passed"])
+        expected_pilot_sha = pilot["evidence_sha256"]
+        pilot_unsigned = {k: v for k, v in pilot.items() if k != "evidence_sha256"}
+        computed_pilot_sha = hashlib.sha256(
+            json.dumps(pilot_unsigned, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        self.assertEqual(computed_pilot_sha, expected_pilot_sha)
+        self.assertEqual(
+            pilot["slo_policy_sha256"],
+            hashlib.sha256((ROOT / "release" / "slo-policy.json").read_bytes()).hexdigest(),
+        )
+        self.assertEqual(
+            pilot["catalog_sha256"],
+            hashlib.sha256((ROOT / "tests" / "corpus" / "real" / "catalog.json").read_bytes()).hexdigest(),
+        )
+        self.assertEqual(pilot["workload_summary"]["real_corpus_templates"], 6)
+        self.assertEqual(pilot["workload_summary"]["deterministic_fixtures"], 4)
+        self.assertTrue(pilot["observability_and_privacy"]["pii_probes_triggered"])
+        self.assertEqual(pilot["observability_and_privacy"]["pii_probe_leaks"], [])
+        self.assertTrue(pilot["fault_injection_rollback"]["recovery_structurally_valid"])
+        self.assertTrue(pilot["separate_fidelity_verification"]["passed"])
+        for fixture in pilot["separate_fidelity_verification"]["deterministic_fixtures"]:
+            self.assertTrue(fixture["visual"]["passed"])
+
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        self.assertTrue(evidence["passed"])
+        self.assertTrue(evidence["determinism"]["all_targets_matched"])
+        self.assertEqual(evidence["determinism"]["divergences"], [])
+        targets = evidence["determinism"]["targets"]
+        self.assertEqual(len(targets), 4)
+        fixture_sets = [t["fixtures"] for t in targets.values()]
+        for fs in fixture_sets[1:]:
+            self.assertEqual(fs, fixture_sets[0])
+        self.assertTrue(len(evidence["determinism"]["artifacts"]) == 5)
+        self.assertTrue(evidence["fuzzing"]["post_fix_run"]["all_targets_passed"])
+        self.assertEqual(evidence["fuzzing"]["post_fix_run"]["target_count"], 5)
+        self.assertEqual(len(evidence["fuzzing"]["post_fix_run"]["head_sha"]), 40)
+        self.assertEqual(
+            evidence["fuzzing"]["initial_run"]["regression_input_sha256"],
+            hashlib.sha256(reg_path.read_bytes()).hexdigest(),
+        )
+        self.assertTrue(evidence["resilience"]["local_namespace_verified"]["net_ns_available"])
+        self.assertTrue(evidence["resilience"]["local_namespace_verified"]["mount_ns_verified"])
+        self.assertTrue(evidence["resilience"]["local_namespace_verified"]["qpdf_checked"])
+        self.assertTrue(evidence["resilience"]["local_namespace_verified"]["pdfium_checked"])
+        self.assertEqual(
+            evidence["resilience"]["local_namespace_verified"]["report_sha256"],
+            hashlib.sha256(local_res_path.read_bytes()).hexdigest(),
+        )
+        pilot_file_sha = hashlib.sha256(pilot_path.read_bytes()).hexdigest()
+        self.assertEqual(evidence["pilot"]["report_sha256"], pilot_file_sha)
+        self.assertEqual(
+            evidence["determinism"]["separate_fidelity_source"]["report_sha256"], pilot_file_sha
+        )
+        self.assertEqual(evidence["pilot"]["evidence_sha256"], pilot["evidence_sha256"])
+        self.assertTrue(len(evidence["gaps_and_limitations"]) >= 5)
+
+
 if __name__ == "__main__":
     unittest.main()
+

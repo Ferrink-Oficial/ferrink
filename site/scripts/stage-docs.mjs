@@ -47,14 +47,6 @@ const DOCS = [
     },
   },
   {
-    id: 'm4-evidence',
-    sources: {
-      en: 'docs/en/m4-evidence.md',
-      'pt-BR': 'docs/m4-evidence.md',
-      es: 'docs/es/m4-evidence.md',
-    },
-  },
-  {
     id: 'worker-protocol',
     sources: {
       en: 'docs/en/worker-protocol.md',
