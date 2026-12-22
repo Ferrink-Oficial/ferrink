@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "worker": "target/release/pdf-worker",
+  "sandbox_isolation": {
+    "passed": true,
+    "net_ns_available": true,
+    "mount_ns_verified": true,
+    "canary_hits": 0,
+    "ok_pdf_pages": 1
+  },
+  "external_limits_recovery": {
+    "passed": true,
+    "timeout_kill_elapsed_s": 0.448,
+    "oom_killed": true,
+    "bomb_error_codes": {
+      "bomb-svg": "limit_exceeded",
+      "bomb-png": "limit_exceeded",
+      "bomb-table": "limit_exceeded"
+    },
+    "recovered_after_bombs": true
+  },
+  "session_ordering": {
+    "passed": true,
+    "frames": 6,
+    "valid_pdfs": 2,
+    "metrics_jobs_ok": 2
+  },
+  "operations_crash_pii": {
+    "passed": true,
+    "pii_leaks": 0,
+    "sigkill_before_write_recovered": true,
+    "sigkill_after_commit_hit": true,
+    "cross_tenant_isolated": true,
+    "prometheus_metrics_verified": true
+  },
+  "release_sbom_rollout": {
+    "passed": true,
+    "sbom_components": 105,
+    "rollout_evidence_sha256": "d079796277d3d016ddfe5793eb8e23662b438217b29760bcefa75ab76b87668d"
+  },
+  "determinism_privacy": {
+    "passed": true,
+    "fixture_digests": {
+      "links_bookmarks": "cce7c930186e0748e7f8b021fc4b5512079a234ef964ce17a852bf764503e424",
+      "svg_and_image": "be9a2824223045ad6395790438cddeadf4a4bc04041fccf29cc963c236709c45",
+      "table_spans": "0b8eb59a245142d4a514839160b33c6013b7a43d0ef163edac0e5fa1db10a0f0",
+      "text_unicode": "28e4774f1361e99cc52c3e8df12e25d42a9f3dc95b5fef55041e8c4c709b8fb7"
+    },
+    "qpdf_checked": true,
+    "pdfium_checked": true,
+    "network_hits": 0,
+    "pii_leaks": 0
+  },
+  "passed": true,
+  "command": "python3 tests/resilience_validation.py --output runs/m6/resilience-local.json --require-net-ns",
+  "environment": {
+    "os": "Ubuntu 24.04",
+    "kernel": "Linux 6.18.65",
+    "rustc": "1.91.1",
+    "bubblewrap": "0.9.0",
+    "qpdf": "11.9.0",
+    "pypdf": "7.3.1",
+    "pypdfium2": "5.15.2"
+  }
+}

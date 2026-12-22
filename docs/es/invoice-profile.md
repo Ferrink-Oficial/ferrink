@@ -45,7 +45,7 @@ python3 tests/iso32000_validation.py --output runs/m4-pr1/iso32000.json --requir
 python3 -m unittest tests/test_real_document_evidence.py -v
 ```
 
-Las evidencias reproducibles (versiones de herramientas, hashes, resultados estructurales, textuales y visuales por plantilla, cribado ISO 32000 y verificaciones negativas) se almacenan en [tests/evidence/m4-invoice-profile-evidence.json](../../tests/evidence/m4-invoice-profile-evidence.json).
+Las evidencias reproducibles (versiones de herramientas, hashes, resultados estructurales, textuales y visuales por plantilla, cribado ISO 32000 y verificaciones negativas) se almacenan en [tests/evidence/invoice-profile.json](../../tests/evidence/invoice-profile.json).
 
 ## Limitaciones y dependencias de M8
 

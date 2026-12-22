@@ -535,7 +535,11 @@ pub fn sanitize_uri_for_log(uri: &str) -> String {
         .chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
         .collect();
-    if cleaned.len() >= 5 && cleaned[..5].eq_ignore_ascii_case("data:") {
+    if cleaned
+        .as_bytes()
+        .get(..5)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"data:"))
+    {
         let rest = &cleaned[5..];
         let end = rest.find([',', ';']).unwrap_or(rest.len());
         let mime_raw = rest[..end].trim();
