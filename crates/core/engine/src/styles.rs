@@ -1137,8 +1137,7 @@ pub fn resolve_styles_with_cache(
         // Unsupported selectors or direction values could affect the root cascade.
         // In compatible mode, do not silently assume they are irrelevant.
         let uncertain = diagnostics.iter().any(|d| {
-            d.code == "unsupported-css-selector"
-                || (d.code == "css-invalid-value" && d.feature == "direction")
+            d.code == "unsupported-css-selector" || d.feature.eq_ignore_ascii_case("direction")
         });
         if root_direction != TextDirection::Ltr || uncertain {
             diagnostics.push(Diagnostic::new(

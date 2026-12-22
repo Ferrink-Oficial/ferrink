@@ -224,3 +224,29 @@ fn unknown_selector_cannot_silently_choose_page_progression() {
     );
     assert_eq!(x(&result["pages"][0]["elements"][0]), 20.);
 }
+
+#[test]
+fn unresolved_direction_values_keep_base_margins() {
+    for (attrs, css) in [
+        ("", "html { --d:rtl; direction:var(--d) }"),
+        ("style='direction:var(--d)'", "html { --d:rtl }"),
+        ("", "html { direction:var(--missing, rtl) }"),
+        ("", "html { direction:inherit }"),
+    ] {
+        let html = format!(
+            "<html {attrs}><style>{PAGE} {css} body {{text-align:left}}</style><body>Text</body></html>"
+        );
+        assert!(inspect(&html, "--strict").is_err(), "{attrs} {css}");
+        let result = inspect(&html, "--compatible").unwrap();
+        assert!(
+            result["diagnostics"]
+                .to_string()
+                .contains("unsupported-rtl-facing-pages"),
+            "{attrs} {css}"
+        );
+        assert_eq!(x(&result["pages"][0]["elements"][0]), 20.);
+    }
+    let html = format!("<style>{PAGE} html {{ direction:ltr }}</style><div>Text</div>");
+    let result = inspect(&html, "--strict").unwrap();
+    assert_eq!(x(&result["pages"][0]["elements"][0]), 10.);
+}
