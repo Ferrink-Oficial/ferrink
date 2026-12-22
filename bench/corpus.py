@@ -192,7 +192,7 @@ def generate(directory, *, extended=False, real_catalog=None):
             required_text=["PORTUGUÊS", "中文", "日本語", "한국어", "😀"],
             tags=["extended", "fonts", "bidi"])
         # Keep the dynamic input versioned independently of the generator.
-        dynamic = Path(__file__).resolve().parent.parent / "tests/corpus/dynamic/scripted-summary.html"
+        dynamic = Path(__file__).resolve().parent.parent / "tests/fixtures/dynamic/scripted-summary.html"
         (directory / "scripted-summary.html").write_bytes(dynamic.read_bytes())
         definitions.append(dict(name="scripted-summary", description="Script-generated summary",
                                 html="scripted-summary.html", max_pages=1, page_counter=False,

@@ -12,7 +12,7 @@ class DynamicChromiumTests(unittest.TestCase):
     def test_dynamic_fixture_and_isolation_and_failure(self):
         from pypdf import PdfReader
 
-        source = Path("tests/corpus/dynamic/scripted-summary.html").resolve()
+        source = Path("tests/fixtures/dynamic/scripted-summary.html").resolve()
         def text(pdf):
             return " ".join(page.extract_text() for page in PdfReader(BytesIO(pdf)).pages)
 
