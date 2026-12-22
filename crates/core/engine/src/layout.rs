@@ -321,6 +321,7 @@ struct ResolvedReplacedBox {
     border_radius_pt: f32,
     opacity: f32,
     is_block: bool,
+    vertical_align: VerticalAlign,
 }
 
 impl ResolvedReplacedBox {
@@ -3589,6 +3590,7 @@ fn resolve_replaced_box(
         border_radius_pt: style.border_radius_pt,
         opacity: style.opacity,
         is_block: style.display.is_block_like(),
+        vertical_align: style.vertical_align,
     }
 }
 
@@ -4362,6 +4364,7 @@ fn build_shaped_line(
     let mut descent_pt = 0.0f32;
     let mut max_rep_outer_h = 0.0f32;
     let mut has_replaced = false;
+    let mut max_baseline_replaced_h = 0.0f32;
     let text_align = bidi.align;
     for (seg, is_rtl) in bidi.segments(units, start) {
         match seg {
@@ -4392,8 +4395,14 @@ fn build_shaped_line(
                 runs.push(run);
             }
             GroupedSegment::Replaced(rep) => {
-                if !rep.is_block {
+                if !rep.is_block
+                    && !matches!(
+                        rep.vertical_align,
+                        VerticalAlign::Top | VerticalAlign::Bottom
+                    )
+                {
                     has_replaced = true;
+                    max_baseline_replaced_h = max_baseline_replaced_h.max(rep.outer_height_pt());
                 }
                 let outer_h = rep.outer_height_pt();
                 max_rep_outer_h = max_rep_outer_h.max(outer_h);
@@ -4428,11 +4437,14 @@ fn build_shaped_line(
             let strut_half_leading = (s.line_height_pt - strut_content_h) * 0.5;
             let strut_above = s.ascent_pt + strut_half_leading;
             let strut_below = (-s.descent_pt + strut_half_leading).max(0.0);
-            let max_above = strut_above.max(max_rep_outer_h);
+            let max_above = strut_above.max(max_baseline_replaced_h);
             ascent_pt = ascent_pt.max(s.ascent_pt);
             descent_pt = descent_pt.min(s.descent_pt);
             (
-                (max_above + strut_below).max(s.line_height_pt).max(1.0),
+                (max_above + strut_below)
+                    .max(s.line_height_pt)
+                    .max(max_rep_outer_h)
+                    .max(1.0),
                 max_above,
             )
         } else {
@@ -4465,7 +4477,11 @@ fn build_shaped_line(
     let mut svgs = Vec::new();
     for (outer_x, rep) in raw_replaced {
         let outer_h = rep.outer_height_pt();
-        let outer_top = (baseline_from_top - outer_h).max(0.0);
+        let outer_top = match rep.vertical_align {
+            VerticalAlign::Top => 0.0,
+            VerticalAlign::Bottom => (line_height_pt - outer_h).max(0.0),
+            _ => (baseline_from_top - outer_h).max(0.0),
+        };
         let border_box_x_offset_pt = outer_x + rep.margin_left_pt;
         let border_box_y_offset_pt = outer_top + rep.margin_top_pt;
         let x_offset_pt = border_box_x_offset_pt + rep.borders.left.width_pt + rep.pad_left_pt;
