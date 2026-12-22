@@ -220,3 +220,60 @@ fn selected_content_inherits_later_base_page_style() {
         }
     }
 }
+
+#[test]
+fn styled_folios_follow_final_page_count_and_selector_priority() {
+    let selected = "@page :first{@top-left{content:counter(page,upper-roman)}} @page :right{@top-left{content:counter(page,lower-roman)}} @page :left{@top-left{content:counter(page,upper-latin)}}";
+    let base = "@page{size:300pt 200pt;margin:30pt;@top-left{content:'Base'}@bottom-center{content:counter(page, decimal-leading-zero) '/' counter( pages , lower-alpha )}}";
+    let body = (1..=27)
+        .map(|i| format!("<p>Body{i}</p>"))
+        .collect::<String>();
+    for rules in [format!("{base}{selected}"), format!("{selected}{base}")] {
+        let out = inspect(
+            &format!("<style>{rules}p{{break-after:page}}</style>{body}"),
+            "--strict",
+        )
+        .unwrap();
+        assert_eq!(out["page_count"], 27);
+        for (index, label) in [
+            (0, "I"),
+            (1, "B"),
+            (3, "D"),
+            (8, "ix"),
+            (25, "Z"),
+            (26, "xxvii"),
+        ] {
+            let t = texts(&out["pages"][index]);
+            assert!(t.contains(&label), "{t:?}");
+            assert!(
+                t.contains(&format!("{:02}/aa", index + 1).as_str()),
+                "{t:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn malformed_folios_do_not_silently_replace_base_content() {
+    for value in [
+        "counter(page,)",
+        "counter(page,roman)",
+        "counter(page,decimal,upper-alpha)",
+        "counter(chapter,upper-roman)",
+        "counter(pages,lower-alpha",
+    ] {
+        let html = format!(
+            "<style>@page{{margin:30pt;@top-left{{content:'Base';content:{value}}}}}</style><p>Body</p>"
+        );
+        assert!(inspect(&html, "--strict").is_err(), "{value}");
+        let out = inspect(&html, "--compatible").unwrap();
+        assert!(texts(&out["pages"][0]).contains(&"Base"));
+        assert!(
+            out["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["code"] == "unsupported-css-content")
+        );
+    }
+}

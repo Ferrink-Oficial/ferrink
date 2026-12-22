@@ -2818,6 +2818,21 @@ fn evaluate_margin_content(
     let mut out = String::new();
     for part in parts {
         match part {
+            PageMarginContentPart::StyledCounter { total, format } => {
+                use crate::styles::PageNumberFormat;
+                let n = if *total { total_pages } else { page_num };
+                let label = match (format, i32::try_from(n)) {
+                    (PageNumberFormat::LeadingZero, _) => format!("{n:02}"),
+                    (PageNumberFormat::Roman { upper }, Ok(value)) => {
+                        crate::layout::encode_roman(value, *upper)
+                    }
+                    (PageNumberFormat::Alpha { upper }, Ok(value)) => {
+                        crate::layout::encode_alpha(value, *upper)
+                    }
+                    (_, Err(_)) => n.to_string(),
+                };
+                out.push_str(&label);
+            }
             PageMarginContentPart::Text(t) => out.push_str(t),
             PageMarginContentPart::CounterPage => out.push_str(&page_num.to_string()),
             PageMarginContentPart::CounterPages => out.push_str(&total_pages.to_string()),
