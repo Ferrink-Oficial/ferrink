@@ -43,8 +43,8 @@ pub use layout::{LayoutDocument, TextMetrics};
 pub use normalize::NormalizedDocument;
 pub use options::{
     AuthorizedFileResolver, CancelToken, DenyAllResolver, InputEncoding, Margins, MemoryResolver,
-    PageOptions, PageSize, PdfTimestamp, RenderInput, RenderLimits, RenderOptions, ResourceError,
-    ResourceResolver,
+    PageOptions, PageSize, PdfTimestamp, PrintOptions, RenderInput, RenderLimits, RenderOptions,
+    ResourceError, ResourceResolver, XmlAttachment, XmlRelationship,
 };
 pub use parse::ParsedDom;
 pub use pdf_structure::{
@@ -533,12 +533,13 @@ impl Engine {
             stages_executed.push(PipelineStage::Serialization);
         }
         let pdf = timed(profile, PipelineStage::Serialization, || {
-            pdf::serialize_pdf(
+            pdf::serialize_pdf_with_options(
                 &display_list,
                 &effective_fonts,
                 options.clock,
                 &options.limits,
                 options.deterministic,
+                Some(options),
             )
         })?;
 

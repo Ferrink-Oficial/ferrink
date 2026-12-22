@@ -42,3 +42,15 @@ As capacidades nativas são verificadas por dois leitores PDF independentes (`py
 - `python tests/real_document_validation.py --output runs/real-documents/report.json`
 
 O catálogo versionado de documentos reais fica em [tests/corpus/real/catalog.json](../tests/corpus/real/catalog.json) com os limites diferenciais e verificações negativas congelados em [tests/real_document_thresholds.json](../tests/real_document_thresholds.json).
+
+## Tamanho da página
+
+O `@page size` nativo aceita `auto`, `portrait` ou `landscape` usando o tamanho configurado; um comprimento positivo produz um quadrado e dois definem largura e altura. Os tamanhos nomeados são `A3`, `A4`, `A5`, `B4`, `B5`, `JIS-B4`, `JIS-B5`, `letter`, `legal` e `ledger`; a orientação pode vir antes ou depois do nome. Valores inválidos são ignorados com diagnóstico. Seletores de página nomeada continuam não suportados. Veja o [exemplo executável](https://github.com/Ferrink-Oficial/ferrink/blob/main/crates/core/engine/examples/publishing/page-size.html).
+
+## Geometria de impressão (API Rust)
+
+Configure `options.page.print` com `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (importe `ferrink::options::PrintOptions`). O tamanho da página é o tamanho de corte. Uma sangria uniforme de 0–144 pt amplia `/BleedBox`; as marcas de corte adicionam 18,125 pt fora da sangria, com linhas pretas de 12 pt separadas 6 pt da borda da sangria. Aplica-se a todas as páginas sem alterar a paginação nem as coordenadas dos links. Sangria inválida ou não finita causa erro. O motor não estende a arte além da borda de corte; não se deve supor que isso crie sangria imprimível. CSS `bleed` e `marks`, conversão por ICC, conversão CMYK, separações e preflight profissional continuam sem suporte. Isso não declara conformidade com PDF/X ou produção gráfica.
+
+Defina `RenderOptions::xml_attachment` como um `XmlAttachment` com nome ASCII simples terminado em `.xml`, bytes não vazios e um `XmlRelationship` (`Source`, `Data`, `Alternative` ou `Supplement`). O nome deve conter apenas letras ASCII, dígitos, `.`, `_` ou `-` e ter no máximo 255 bytes. Os bytes são limitados por `max_resource_bytes` e `max_pdf_bytes`. O emissor preserva os bytes, adiciona uma árvore de nomes de arquivos incorporados e `/AF` no catálogo, e mantém os destinos nomeados. O chamador deve validar XML, esquema, semântica fiscal e a relação exigida. Isto não implementa um perfil Factur-X/ZUGFeRD. Ainda faltam verificações de perfil e evidências independentes com veraPDF e validador fiscal. Não há alegação de conformidade.
+
+Para um candidato experimental PDF/A-3b, defina `RenderOptions::pdfa3b_rgb_icc` com bytes ICC RGB fornecidos pelo chamador. Isso emite XMP básico e uma intenção de saída ICC, mas omite deliberadamente a identificação PDF/A. Apenas o cabeçalho ICC é verificado; valide o perfil e cada documento independentemente. O documento não declara conformidade PDF/A. Exemplo executável: `cargo run -p render-core --example pdfa3b_candidate -- RGB.icc invoice.xml output.pdf`.

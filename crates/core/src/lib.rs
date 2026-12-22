@@ -39,8 +39,9 @@ pub mod options {
     pub use render_core::fonts::{FontCatalog, FontStyle, FontWeight};
     pub use render_core::options::{
         AuthorizedFileResolver, CancelToken, DenyAllResolver, InputEncoding, Margins,
-        MemoryResolver, PageOptions, PageSize, PdfTimestamp, RenderInput, RenderLimits,
-        RenderOptions, ResourceError, ResourceResolver,
+        MemoryResolver, PageOptions, PageSize, PdfTimestamp, PrintOptions, RenderInput,
+        RenderLimits, RenderOptions, ResourceError, ResourceResolver, XmlAttachment,
+        XmlRelationship,
     };
 }
 

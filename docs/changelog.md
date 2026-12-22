@@ -1,8 +1,12 @@
 # Registro de alterações
 
+
 ## Não lançado
 
 - Adiciona um [inventário semântico da fonte](source-semantics.md) provisório como base para PDF/UA; ele não emite PDFs marcados nem valida conformidade.
+- Amplia o `@page size` nativo com tamanhos de papel nomeados, orientação e comprimentos quadrados; seletores de página nomeada continuam não suportados.
+
+- Bloco de anexo XML; perfis PDF/A e fiscais continuam não implementados. Para um candidato experimental PDF/A-3b, defina `RenderOptions::pdfa3b_rgb_icc` com bytes ICC RGB fornecidos pelo chamador. Isso emite XMP básico e uma intenção de saída ICC, mas omite deliberadamente a identificação PDF/A. Apenas o cabeçalho ICC é verificado; valide o perfil e cada documento independentemente. O documento não declara conformidade PDF/A. Exemplo executável: `cargo run -p render-core --example pdfa3b_candidate -- RGB.icc invoice.xml output.pdf`.
 
 - Avança os controles de resiliência e produção de M6: consolida a interface prematura pré-`v0.1` `protocol_v2` / `--protocol v2` do worker em `session` (`--session`, `version: 1`, `crates/worker/src/session.rs`); conecta `--ops-max-attempts`, `--metrics-prometheus-file`, ganchos `PublishStage` de consistência após queda, limpeza de locks zumbis e isolamento de idempotência entre tenants; adiciona `RenderLimits::max_table_cells` (padrão `200_000`) e verificações `CancelToken` em layout/paginação; adiciona o alvo `fuzz_asset_decoders`, corpus semente, regressões minimizadas reproduzidas em Rust estável (`crates/core/engine/tests/fuzz_regressions.rs`), configuração OSS-Fuzz (`fuzz/oss-fuzz/`) e `.github/workflows/fuzz.yml`; adiciona `RenderOptions::deterministic` / `ferrink render --deterministic` opcional com subsetting TrueType determinístico em Rust puro (`render_core::font_subset`), ordenação canônica `BTreeMap`, remoção de timestamps voláteis e `/ID` via SHA-256; compartilha a redação LGPD/GDPR (`render_core::security::{sanitize_for_log, sanitize_uri_for_log}`) entre core, CLI e worker; e adiciona a matriz CI multiplataforma de 4 alvos (`.github/workflows/determinism.yml` para Linux, Windows, macOS e `wasm32-wasip1`, pendente de execução remota antes de fechar a Issue #6).
 
@@ -33,3 +37,7 @@
 - Repete cabeçalhos de tabela e divide linhas altas do corpo entre linhas de texto das células. Informa erro de recurso não suportado quando o cabeçalho ou uma linha de texto indivisível não cabe.
 - Blocos e limites entre linhas do corpo aceitam `break-before` e `break-after` com `page`, `avoid` ou `avoid-page`. Blocos e tabelas aceitam `break-inside: avoid`. Também são aceitos os aliases legados `page-break-*` e um único combinador de irmãos adjacentes (`A + B`).
 - A biblioteca Rust oferece `Engine::render_profiled` para medir as etapas e o processamento de texto do documento. O argumento `measurement_cache` ativa ou desativa, para comparação, o cache de largura limitado a cada renderização. Renderizações normais usam o cache.
+
+## Geometria de impressão (API Rust)
+
+Configure `options.page.print` com `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (importe `ferrink::options::PrintOptions`). O tamanho da página é o tamanho de corte. Uma sangria uniforme de 0–144 pt amplia `/BleedBox`; as marcas de corte adicionam 18,125 pt fora da sangria, com linhas pretas de 12 pt separadas 6 pt da borda da sangria. Aplica-se a todas as páginas sem alterar a paginação nem as coordenadas dos links. Sangria inválida ou não finita causa erro. O motor não estende a arte além da borda de corte; não se deve supor que isso crie sangria imprimível. CSS `bleed` e `marks`, conversão por ICC, conversão CMYK, separações e preflight profissional continuam sem suporte. Isso não declara conformidade com PDF/X ou produção gráfica.
