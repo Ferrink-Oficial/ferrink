@@ -43,7 +43,7 @@ Consulte [worker-protocol.md](worker-protocol.md) para detalhes do framing.
 
 - **Modo determinístico opcional (`RenderOptions::deterministic = true` / `--deterministic`):** remove `/CreationDate` e `/ModDate` voláteis, normaliza `/Producer` e `/Creator` para `(Ferrink)` (preservando `/Title`, `/Author`, `/Subject`, `/Keywords` declarados no documento), atribui nomes de recursos PDF (`F0..`, `Im0..`, `GS0..`) em ordem canônica de chaves `BTreeMap`, incorpora subsets TrueType determinísticos em Rust puro (`crates/core/engine/src/font_subset.rs`, prefixo ISO 32000-1 §9.6.4 `[A-Z]{6}+` derivado do SHA-256 dos bytes da fonte e GIDs retidos) e deriva `/ID` do SHA-256 do corpo do PDF.
 - **Privacidade por design e execução offline padrão:** zero acesso de rede ou telemetria por padrão; erros/logs padrão do motor, da CLI e do worker redigem credenciais, URIs e PII comum via `render_core::security::sanitize_for_log` e `sanitize_uri_for_log`.
-- **Verificação multiplataforma:** [determinism.yml](../.github/workflows/determinism.yml) compara digests SHA-256 de fixtures fixadas entre Linux (`ubuntu-24.04`), Windows (`windows-latest`), macOS (`macos-latest`) e WebAssembly (`wasm32-wasip1`). A verificação local no Linux passa via `tests/determinism_privacy_validation.py`; a aprovação multiplataforma requer CI verde nos 4 alvos.
+- **Verificação multiplataforma:** [determinism.yml](../.github/workflows/determinism.yml) compara digests SHA-256 de fixtures fixadas entre Linux (`ubuntu-24.04`), Windows (`windows-latest`), macOS (`macos-latest`) e WebAssembly (`wasm32-wasip1`). A execução [`51025106528`](https://github.com/Ferrink-Oficial/ferrink/actions/runs/51025106528) verificou digests SHA-256 idênticos nos 4 alvos; a fidelidade textual/estrutural/visual é auditada separadamente em `tests/evidence/m6-pilot-report.json`.
 
 ## Controles de Release, SLOs e Rollout
 
@@ -52,6 +52,8 @@ Consulte [worker-protocol.md](worker-protocol.md) para detalhes do framing.
   - `generate-sbom`: gera SBOM CycloneDX 1.5 JSON a partir de `Cargo.lock`, `requirements.txt`, `rust-toolchain.toml` e `deny.toml`.
   - `generate-manifest` / `verify-manifest`: vincula SHA-256 do binário `pdf-worker`, SBOM, `Cargo.lock`, `deny.toml`, `slo-policy.json`, commit git e digest `rollback_target`, falhando fechado em qualquer divergência.
   - `rollout`: executa exercício auditado de sombra, canário e rollback automático com injeção de falhas contra subprocessos reais `pdf-worker --session`.
+- **Piloto controlado do corpus real (`tools/validation/m6_pilot.py`):** exercita os 6 templates de `tests/corpus/real/catalog.json` mais as 4 fixtures determinísticas em sombra, canário (`10%`, `50%`, `100%`), rollback por injeção de falhas, logs JSON sanitizados, métricas Prometheus/JSON, sondas de redação PII e verificações separadas textuais (`pypdf` strict + `pypdfium2`), estruturais (`ferrink validate --iso32000 --json` + `qpdf --check`) e visuais (WeasyPrint 70.0 150 DPI).
+- **Evidências consolidadas de M6 e escopo honesto:** `tests/evidence/m6-evidence-report.json` e `tests/evidence/m6-pilot-report.json` registram a execução CI de determinismo [`51025106528`](https://github.com/Ferrink-Oficial/ferrink/actions/runs/51025106528), a execução `Checks` de resiliência [`51025106473`](https://github.com/Ferrink-Oficial/ferrink/actions/runs/51025106473), a execução inicial de fuzzing [`50947471721`](https://github.com/Ferrink-Oficial/ferrink/actions/runs/50947471721) (correção do pânico de limite UTF-8 em `data:`) e a execução 5/5 verde pós-correção [`51046253886`](https://github.com/Ferrink-Oficial/ferrink/actions/runs/51046253886), além da correção `nix::sys::signal::killpg` em `supervisor.rs` para `procps-ng 4.0.4` no Ubuntu 24.04. Os runners Ubuntu 24.04 hospedados no GitHub restringem namespaces de usuário sem privilégio via AppArmor, então `--require-net-ns` fica desligado no CI enquanto o isolamento completo de rede/montagem via `bwrap` é verificado localmente; `qpdf` e `pypdfium2` foram habilitados em `.github/workflows/checks.yml`.
 - **Cenário opcional Azure:** a validação do núcleo independe de provedor; quando houver ambiente Azure, os workers executam em sandboxes efêmeros sem credenciais, com escrita condicional e identidade gerenciada restrita conforme [ADR 003 (em inglês)](en/architecture/003-service-and-sdks.md).
 
 ## Verificação
@@ -59,6 +61,7 @@ Consulte [worker-protocol.md](worker-protocol.md) para detalhes do framing.
 ```bash
 cargo test --locked --workspace
 cargo build --locked --release -p ferrink-worker -p ferrink-cli
-python tests/resilience_validation.py --output runs/ci/resilience/report.json
-python tests/determinism_privacy_validation.py --mode verify-local --output runs/ci/determinism/report.json
+python3 tests/resilience_validation.py --output runs/m6/resilience-local.json --require-net-ns
+python3 tools/validation/m6_pilot.py --output tests/evidence/m6-pilot-report.json
+python3 tests/determinism_privacy_validation.py --mode verify-local --output runs/ci/determinism/report.json
 ```

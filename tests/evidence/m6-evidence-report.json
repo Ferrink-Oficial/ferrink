@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "milestone": "M6",
+  "generated_at_unix": 1797939340,
+  "base_main_commit": "3d674138d34bcb7e6ec347dc0399be00a1efa4f5",
+  "determinism": {
+    "ci_run_id": 51025106528,
+    "ci_run_url": "https://github.com/Ferrink-Oficial/ferrink/actions/runs/51025106528",
+    "prior_matching_ci_run_id": 50865510716,
+    "prior_matching_ci_run_url": "https://github.com/Ferrink-Oficial/ferrink/actions/runs/50865510716",
+    "all_targets_matched": true,
+    "fixture_count": 4,
+    "targets": {
+      "ubuntu-24.04": {
+        "schema_version": 1,
+        "target": "ubuntu-24.04",
+        "fixtures": {
+          "links_bookmarks": {
+            "sha256": "cce7c930186e0748e7f8b021fc4b5512079a234ef964ce17a852bf764503e424",
+            "bytes": 111819
+          },
+          "svg_and_image": {
+            "sha256": "be9a2824223045ad6395790438cddeadf4a4bc04041fccf29cc963c236709c45",
+            "bytes": 55690
+          },
+          "table_spans": {
+            "sha256": "0b8eb59a245142d4a514839160b33c6013b7a43d0ef163edac0e5fa1db10a0f0",
+            "bytes": 109880
+          },
+          "text_unicode": {
+            "sha256": "28e4774f1361e99cc52c3e8df12e25d42a9f3dc95b5fef55041e8c4c709b8fb7",
+            "bytes": 113698
+          }
+        }
+      },
+      "windows-latest": {
+        "schema_version": 1,
+        "target": "windows-latest",
+        "fixtures": {
+          "links_bookmarks": {
+            "sha256": "cce7c930186e0748e7f8b021fc4b5512079a234ef964ce17a852bf764503e424",
+            "bytes": 111819
+          },
+          "svg_and_image": {
+            "sha256": "be9a2824223045ad6395790438cddeadf4a4bc04041fccf29cc963c236709c45",
+            "bytes": 55690
+          },
+          "table_spans": {
+            "sha256": "0b8eb59a245142d4a514839160b33c6013b7a43d0ef163edac0e5fa1db10a0f0",
+            "bytes": 109880
+          },
+          "text_unicode": {
+            "sha256": "28e4774f1361e99cc52c3e8df12e25d42a9f3dc95b5fef55041e8c4c709b8fb7",
+            "bytes": 113698
+          }
+        }
+      },
+      "macos-latest": {
+        "schema_version": 1,
+        "target": "macos-latest",
+        "fixtures": {
+          "links_bookmarks": {
+            "sha256": "cce7c930186e0748e7f8b021fc4b5512079a234ef964ce17a852bf764503e424",
+            "bytes": 111819
+          },
+          "svg_and_image": {
+            "sha256": "be9a2824223045ad6395790438cddeadf4a4bc04041fccf29cc963c236709c45",
+            "bytes": 55690
+          },
+          "table_spans": {
+            "sha256": "0b8eb59a245142d4a514839160b33c6013b7a43d0ef163edac0e5fa1db10a0f0",
+            "bytes": 109880
+          },
+          "text_unicode": {
+            "sha256": "28e4774f1361e99cc52c3e8df12e25d42a9f3dc95b5fef55041e8c4c709b8fb7",
+            "bytes": 113698
+          }
+        }
+      },
+      "wasm32-wasip1": {
+        "schema_version": 1,
+        "target": "wasm32-wasip1",
+        "fixtures": {
+          "links_bookmarks": {
+            "sha256": "cce7c930186e0748e7f8b021fc4b5512079a234ef964ce17a852bf764503e424",
+            "bytes": 111819
+          },
+          "svg_and_image": {
+            "sha256": "be9a2824223045ad6395790438cddeadf4a4bc04041fccf29cc963c236709c45",
+            "bytes": 55690
+          },
+          "table_spans": {
+            "sha256": "0b8eb59a245142d4a514839160b33c6013b7a43d0ef163edac0e5fa1db10a0f0",
+            "bytes": 109880
+          },
+          "text_unicode": {
+            "sha256": "28e4774f1361e99cc52c3e8df12e25d42a9f3dc95b5fef55041e8c4c709b8fb7",
+            "bytes": 113698
+          }
+        }
+      }
+    },
+    "separate_fidelity_source": {
+      "report_path": "tests/evidence/m6-pilot-report.json",
+      "report_sha256": "4e8658ef1def5c82dcc385a8447d78b042df217bfd09e0870db37641d56b0071",
+      "byte_parity_vs_fidelity_note": "SHA-256 byte-parity proves bit-reproducibility across runs/targets only. Document fidelity is evaluated separately below via strict pypdf + pypdfium2 text extraction, ferrink ISO 32000 + qpdf structural validation, and WeasyPrint 150 DPI visual comparison.",
+      "real_corpus_templates_passed": true,
+      "deterministic_fixtures_passed": true
+    }
+  },
+  "fuzzing": {
+    "initial_run": {
+      "ci_run_id": 50947471721,
+      "ci_run_url": "https://github.com/Ferrink-Oficial/ferrink/actions/runs/50947471721",
+      "passed_targets": 4,
+      "failed_targets": [
+        "fuzz_asset_decoders"
+      ],
+      "finding": "24-byte UTF-8 input triggered char-boundary slice panic (&s[..5]) in data: URI scheme checks when byte 4..5 was U+0187.",
+      "fixed_sites": [
+        "crates/core/engine/src/assets.rs:parse_data_uri",
+        "crates/core/engine/src/assets.rs:resolve_asset_uri",
+        "crates/core/engine/src/security.rs:sanitize_uri_for_log"
+      ],
+      "regression_input_path": "fuzz/regressions/fuzz_asset_decoders/crash-data-uri-utf8-boundary",
+      "regression_input_bytes": 24,
+      "regression_input_sha256": "d466a49a1283427230e789a5cb60c222ae6c542ce79fd916a69cdedf3a035833",
+      "stable_rust_replay_test": "crates/core/engine/tests/fuzz_regressions.rs::data_uri_utf8_boundary_does_not_panic"
+    },
+    "post_fix_run": {
+      "ci_run_id": 51046253886,
+      "ci_run_url": "https://github.com/Ferrink-Oficial/ferrink/actions/runs/51046253886",
+      "ref": "feat/m6-evidence-and-pilot",
+      "seconds_per_target": 30,
+      "target_count": 5,
+      "targets": [
+        "fuzz_html_render",
+        "fuzz_css_styles",
+        "fuzz_svg_vector",
+        "fuzz_table_pagination",
+        "fuzz_asset_decoders"
+      ],
+      "all_targets_passed": true
+    }
+  },
+  "resilience": {
+    "gha_checks_run": {
+      "ci_run_id": 51025106473,
+      "ci_run_url": "https://github.com/Ferrink-Oficial/ferrink/actions/runs/51025106473",
+      "passed": true,
+      "net_ns_available": false,
+      "mount_ns_verified": false,
+      "qpdf_checked": false,
+      "pdfium_checked": false,
+      "note": "Prior to this PR, checks.yml did not install qpdf or pypdfium2; this PR enables both in the resilience CI job."
+    },
+    "local_namespace_verified": {
+      "command": "python3 tests/resilience_validation.py --output runs/m6/resilience-local.json --require-net-ns",
+      "passed": true,
+      "net_ns_available": true,
+      "mount_ns_verified": true,
+      "canary_hits": 0,
+      "timeout_kill_elapsed_s": 0.448,
+      "oom_killed": true,
+      "recovered_after_bombs": true,
+      "pii_leaks": 0,
+      "qpdf_checked": true,
+      "pdfium_checked": true,
+      "network_hits": 0
+    },
+    "supervisor_killpg_fix": {
+      "file": "crates/worker/src/supervisor.rs",
+      "issue": "procps-ng 4.0.4 `/usr/bin/kill -9 -PGID` on Ubuntu 24.04 called kill(-1, SIGKILL) during external wall-timeout enforcement.",
+      "fix": "Replaced Command::new(\"kill\") with direct nix::sys::signal::killpg guarded on pgid > 0 (matching crates/worker/src/session.rs).",
+      "regression_test": "crates/worker/src/supervisor.rs::tests::wall_timeout_kills_child_group_without_signalling_caller"
+    }
+  },
+  "pilot": {
+    "report_path": "tests/evidence/m6-pilot-report.json",
+    "report_sha256": "4e8658ef1def5c82dcc385a8447d78b042df217bfd09e0870db37641d56b0071",
+    "evidence_sha256": "2df0e312180db3a54302e8d4716c9512cec173e607e769f475a5f397ae4e6c55",
+    "slo_policy_id": "pdf-render-pilot-slo-v1",
+    "slo_policy_sha256": "e93429f51ff9615e3d70a2840f63532930af383c0fcda10977b8de04db7e5cb3",
+    "real_corpus_templates": 6,
+    "deterministic_fixtures": 4,
+    "supply_chain_passed": true,
+    "shadow_passed": true,
+    "canary_steps_passed": true,
+    "rollback_passed": true,
+    "observability_privacy_passed": true,
+    "pii_probe_leaks": [],
+    "separate_fidelity_passed": true,
+    "passed": true
+  },
+  "gaps_and_limitations": [
+    "GitHub-hosted ubuntu-24.04 runners restrict unprivileged user namespaces via AppArmor, so --require-net-ns stays off in .github/workflows/checks.yml while full bwrap network and mount namespace isolation is verified locally via runs/m6/resilience-local.json.",
+    "The controlled M6 pilot (tools/validation/m6_pilot.py) executes local Linux pdf-worker --session subprocesses over the 6 anonymized real-corpus templates and 4 deterministic fixtures rather than production customer traffic.",
+    "Azure cloud deployment (ephemeral sandboxes, managed identities, conditional writes) remains an optional additional scenario to validate when a target subscription exists; core M6 validation is provider-independent.",
+    "Cross-platform SHA-256 parity proves bit-reproducibility across the 4 pinned fixtures only; document fidelity is audited separately in tests/evidence/m6-pilot-report.json.",
+    "Fuzzing run 51046253886 ran 30 seconds per target (5 targets); continuous longer-horizon OSS-Fuzz execution remains ongoing operational hygiene."
+  ],
+  "passed": true
+}
