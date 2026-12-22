@@ -10,6 +10,15 @@ Adds `position: relative` on direct children of `body` that are blocks with inli
 echo '<div style="position:relative;left:16px;top:6pt">A</div><div>B</div>' | ferrink inspect - --strict
 ```
 
+## Page-specific margin-box content
+
+Rules `@page :first`, `@page :left` and `@page :right` can override only `content` in six boxes: `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`. Literals and `counter(page)`/`counter(pages)` are accepted; `none` and `normal` suppress the box. Style comes from the base box. Precedence is `:first` > side > base; the last rule wins within a selector. Use separate rules from facing margins. Sides require an LTR root (#49); `!important` on overrides is unsupported. Important style declarations inside base margin boxes are unsupported and diagnosed.
+
+```sh
+echo '<style>@page {margin:30pt; @bottom-center {content:counter(page)}} @page :first {@bottom-center {content:none}} @page :left {@top-left {content:"Book"}} @page :right {@top-right {content:"Chapter"}} p {break-before:page}</style><p>A</p><p>B</p><p>C</p>' | ferrink render - -o book.pdf --strict --deterministic
+
+```
+
 ## Opt-in inline JavaScript
 
 Build with `cargo build --locked -p ferrink-cli --features javascript` and pass `--javascript` to `render` or `inspect`; for the library, build with the feature and set `RenderOptions.javascript = true`. Use trusted inputs only. After parsing, embedded QuickJS runs classic inline scripts in document order and drains microtasks after each script. `document.getElementById` can change `textContent` only on existing `div`, `span` or `p` elements with zero children or one text node. Local events use `new Event(type)`, `addEventListener(type, callback)` and `dispatchEvent` without propagation. External scripts are rejected. Network, files, timers, modules, `Date` and `Math.random` are unavailable. A promise rejection without an immediate handler fails the job. Each document gets a fresh runtime with a 250 ms cooperative interrupt, 16 MiB JS heap and 256 KiB stack. This is not a production sandbox; the worker does not run JavaScript.
@@ -129,7 +138,7 @@ See [Resilience and Production Integration](resilience-production.md) for securi
 
 ## Facing pages
 
-The `@page :left` and `@page :right` subset accepts an explicit `margin-left` and `margin-right` pair in each rule, using nonnegative absolute lengths. Each rule’s horizontal total must equal the base margin total. With LTR progression, odd pages are `:right` and even pages are `:left`. Base-rule counters and margin boxes continue to apply. Vertical margin or size overrides, nested margin boxes in side rules, and named pages are unsupported. This does not complete M9 (#9).
+The `@page :left` and `@page :right` subset accepts an explicit `margin-left` and `margin-right` pair in each rule, using nonnegative absolute lengths. Each rule’s horizontal total must equal the base margin total. With LTR progression, odd pages are `:right` and even pages are `:left`. Base-rule counters and margin boxes continue to apply. Vertical margin or size overrides, other styles in side margin boxes, and named pages are unsupported. This does not complete M9 (#9).
 
 Side rules with `!important` are diagnosed as unsupported. With RTL root direction, `dir="auto"` or an uncertain cascade, strict mode fails and compatible mode uses base margins with a diagnostic.
 

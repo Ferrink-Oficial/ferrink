@@ -2693,14 +2693,18 @@ fn render_page_margin_boxes(
         ];
 
         let mut occupied = [Vec::<(f32, f32)>::new(), Vec::new()];
-        for (box_opt, is_top) in boxes {
+        for (slot, (box_opt, is_top)) in boxes.into_iter().enumerate() {
             let Some(box_style) = box_opt else {
                 continue;
             };
-            if box_style.content.is_empty() {
+            let content = ps
+                .overrides
+                .content(page_num, slot)
+                .unwrap_or(&box_style.content);
+            if content.is_empty() {
                 continue;
             }
-            let text = evaluate_margin_content(&box_style.content, page_num, total_pages);
+            let text = evaluate_margin_content(content, page_num, total_pages);
             if text.is_empty() {
                 continue;
             }

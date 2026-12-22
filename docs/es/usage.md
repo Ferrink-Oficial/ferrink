@@ -10,6 +10,15 @@ Añade `position: relative` en bloques hijos directos de `body` con contenido en
 echo '<div style="position:relative;left:16px;top:6pt">A</div><div>B</div>' | ferrink inspect - --strict
 ```
 
+## Contenido de cajas por página
+
+Las reglas `@page :first`, `@page :left` y `@page :right` permiten cambiar solo `content` en seis cajas: `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` y `@bottom-right`. Se admiten literales y `counter(page)`/`counter(pages)`; `none` y `normal` suprimen la caja. El estilo procede de la caja base. La precedencia es `:first` > lado > base; dentro del mismo selector prevalece la última regla. Use reglas separadas de las de márgenes enfrentados. Los lados requieren raíz LTR (#49); no se admite `!important` en los cambios. Las declaraciones de estilo con !important en cajas de margen base no están soportadas y se diagnostican.
+
+```sh
+echo '<style>@page {margin:30pt; @bottom-center {content:counter(page)}} @page :first {@bottom-center {content:none}} @page :left {@top-left {content:"Book"}} @page :right {@top-right {content:"Chapter"}} p {break-before:page}</style><p>A</p><p>B</p><p>C</p>' | ferrink render - -o book.pdf --strict --deterministic
+
+```
+
 ## JavaScript inline opt-in
 
 Compile con `cargo build --locked -p ferrink-cli --features javascript` y use `--javascript` con `render` o `inspect`; en la biblioteca compile con la feature y configure `RenderOptions.javascript = true`. Use solo entradas confiables. Tras el parseo, QuickJS integrado ejecuta scripts clásicos inline en orden del documento y vacía las microtareas tras cada script. `document.getElementById` permite cambiar `textContent` solo en elementos existentes `div`, `span` o `p` vacíos o con un nodo de texto. Los eventos locales usan `new Event(tipo)`, `addEventListener(tipo, función)` y `dispatchEvent` sin propagación. Se rechazan scripts externos. No hay red, archivos, temporizadores, módulos, `Date` ni `Math.random`. El rechazo de una promesa sin manejo inmediato detiene el trabajo. Cada documento recibe un runtime nuevo, con interrupción cooperativa de 250 ms, heap JS de 16 MiB y stack de 256 KiB. Esto no es una sandbox de producción; el worker no ejecuta JavaScript.
@@ -130,7 +139,7 @@ Consulte [Resiliencia e Integración de Producción](resilience-production.md) p
 
 ## Páginas enfrentadas
 
-El subconjunto de `@page :left` y `@page :right` admite un par explícito de `margin-left` y `margin-right` en cada regla, con longitudes absolutas no negativas. La suma horizontal de cada regla debe ser igual a la de la regla base. En progresión LTR, las páginas impares son `:right` y las pares son `:left`. Los contadores y cajas de margen de la regla base siguen aplicándose. No se admiten cambios de margen vertical o tamaño, cajas de margen anidadas en reglas laterales ni páginas con nombre. Esto no completa M9 (#9).
+El subconjunto de `@page :left` y `@page :right` admite un par explícito de `margin-left` y `margin-right` en cada regla, con longitudes absolutas no negativas. La suma horizontal de cada regla debe ser igual a la de la regla base. En progresión LTR, las páginas impares son `:right` y las pares son `:left`. Los contadores y cajas de margen de la regla base siguen aplicándose. No se admiten cambios de margen vertical o tamaño, otros estilos en cajas de margen laterales ni páginas con nombre. Esto no completa M9 (#9).
 
 Las reglas laterales con `!important` se diagnostican como no admitidas. Con dirección raíz RTL, `dir="auto"` o cascada indeterminada, el modo estricto falla y el compatible usa márgenes base con diagnóstico.
 

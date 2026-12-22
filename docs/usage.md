@@ -10,6 +10,15 @@ Adiciona `position: relative` em blocos filhos diretos de `body` com conteúdo e
 echo '<div style="position:relative;left:16px;top:6pt">A</div><div>B</div>' | ferrink inspect - --strict
 ```
 
+## Conteúdo de caixas por página
+
+Regras `@page :first`, `@page :left` e `@page :right` permitem sobrescrever somente `content` nas seis caixas `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` e `@bottom-right`: literais e `counter(page)`/`counter(pages)` são aceitos; `none` e `normal` suprimem a caixa. O estilo vem da caixa base. A precedência é `:first` > lado > base; dentro do mesmo seletor prevalece a última regra. Use regras separadas das regras de margens espelhadas. Os lados exigem raiz LTR (#49); `!important` nos overrides não é suportado. Declarações de estilo com !important em caixas de margem base não são suportadas e são diagnosticadas.
+
+```sh
+echo '<style>@page {margin:30pt; @bottom-center {content:counter(page)}} @page :first {@bottom-center {content:none}} @page :left {@top-left {content:"Book"}} @page :right {@top-right {content:"Chapter"}} p {break-before:page}</style><p>A</p><p>B</p><p>C</p>' | ferrink render - -o book.pdf --strict --deterministic
+
+```
+
 ## JavaScript inline opt-in
 
 Compile com `cargo build --locked -p ferrink-cli --features javascript` e use `render` ou `inspect` com `--javascript`; na biblioteca, compile com a feature e defina `RenderOptions.javascript = true`. Use apenas entradas confiáveis. Após o parse, QuickJS embutido executa scripts clássicos inline na ordem do documento e drena microtarefas após cada script. `document.getElementById` permite alterar `textContent` somente em elementos existentes `div`, `span` ou `p` vazios ou com um nó de texto. Eventos locais usam `new Event(tipo)`, `addEventListener(tipo, função)` e `dispatchEvent`, sem propagação. Scripts externos são rejeitados. Rede, arquivos, timers, módulos, `Date` e `Math.random` ficam indisponíveis. Uma rejeição de promessa sem tratamento imediato interrompe o trabalho. Cada documento recebe um runtime novo, com interrupção cooperativa de 250 ms, heap JS de 16 MiB e stack de 256 KiB. Isso não é uma sandbox de produção; o worker não executa JavaScript.
@@ -129,7 +138,7 @@ Consulte [Resiliência e Integração de Produção](resilience-production.md) p
 
 ## Páginas espelhadas
 
-O subconjunto de `@page :left` e `@page :right` permite definir `margin-left` e `margin-right` explicitamente em cada regra, com comprimentos absolutos não negativos. A soma horizontal de cada regra deve ser igual à da margem base. Na progressão LTR, páginas ímpares são `:right` e pares são `:left`. Os contadores e caixas de margem da regra base continuam em uso. Sobrescritas de margem vertical ou tamanho, caixas de margem aninhadas nas regras laterais e páginas nomeadas não são suportadas. Isso não conclui o M9 (#9).
+O subconjunto de `@page :left` e `@page :right` permite definir `margin-left` e `margin-right` explicitamente em cada regra, com comprimentos absolutos não negativos. A soma horizontal de cada regra deve ser igual à da margem base. Na progressão LTR, páginas ímpares são `:right` e pares são `:left`. Os contadores e caixas de margem da regra base continuam em uso. Sobrescritas de margem vertical ou tamanho, outros estilos nas caixas de margem das regras laterais e páginas nomeadas não são suportadas. Isso não conclui o M9 (#9).
 
 Regras laterais com `!important` são diagnosticadas como não suportadas. Com direção raiz RTL, `dir="auto"` ou cascata indeterminada, o modo estrito falha e o compatível usa as margens base com diagnóstico.
 
