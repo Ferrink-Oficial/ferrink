@@ -1,0 +1,483 @@
+{
+  "comparisons": [
+    {
+      "case": "columns",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "columns",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "contract",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "contract",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "images",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "images",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "invoice",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "invoice",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "labels",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "labels",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "page-breaks",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "page-breaks",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-business-letter",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-business-letter",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-enterprise-statement",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-enterprise-statement",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-inventory-labels",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-inventory-labels",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-multipage-invoice",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-multipage-invoice",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-product-brochure",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-product-brochure",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-technical-report",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "real-technical-report",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "svg",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "svg",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "table-1200",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "table-1200",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "table-240",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "table-240",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "table-spans",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "table-spans",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "typography",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "weasyprint",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    },
+    {
+      "case": "typography",
+      "workers": 1,
+      "candidate": "candidate",
+      "reference": "chromium",
+      "repetitions": [
+        1,
+        2
+      ],
+      "reasons": [
+        "coverage is unknown"
+      ],
+      "status": "inconclusive"
+    }
+  ],
+  "missing_cases": [],
+  "note": "Coverage and cost inputs are caller supplied; no milestone approval is implied.",
+  "plan_sha256": "4d37dc2f1409be659af73557089170f634f9e44158bc39ed094ff4feea252e09"
+}

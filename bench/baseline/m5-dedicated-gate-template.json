@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "template_id": "m5-dedicated-gate-v1",
+  "status": "pending_dedicated_runner_and_m8_js_runtime",
+  "blocks_issues": ["#39", "#5"],
+  "external_dependencies": [
+    {
+      "issue": "#36",
+      "milestone": "M8",
+      "reason": "JavaScript DOM runtime required for scripted-summary dynamic corpus case"
+    },
+    {
+      "requirement": "dedicated_controlled_linux_runner",
+      "source": "docs/en/roadmap/validation.md",
+      "reason": "Pinned CPU/cgroup isolation, memory/CPU quotas, zero noisy neighbors, full-population audit"
+    }
+  ],
+  "acceptance_criteria": {
+    "cost_ratio_upper_bound": 0.8,
+    "p95_ratio_upper_bound": 1.0,
+    "confidence": 0.95,
+    "resamples": 10000,
+    "seed": 31,
+    "audit_mode": "full",
+    "audit_sampling_rule": "100% of attempted jobs",
+    "require_both_compatible_references": true,
+    "references": ["weasyprint", "chromium"],
+    "candidate": "candidate",
+    "exclude_failures_from_denominator": false
+  },
+  "required_workload_dimensions": {
+    "workload_classes": ["short", "long", "graphical", "real", "javascript"],
+    "load_modes": ["closed", "open", "ramp", "burst", "saturation", "sustained"],
+    "temperatures": ["cold", "warm"],
+    "concurrency_workers": [1, 2, 4]
+  },
+  "population": {
+    "static_cases": [
+      "invoice", "table-240", "table-1200", "contract", "page-breaks", "table-spans",
+      "columns", "svg", "images", "typography", "labels",
+      "real-business-letter", "real-technical-report", "real-product-brochure",
+      "real-inventory-labels", "real-multipage-invoice", "real-enterprise-statement"
+    ],
+    "dynamic_cases_pending_m8": ["scripted-summary"],
+    "extended_static_optional": ["table-10000", "dense-text", "modern-layout", "mixed-scripts"]
+  },
+  "execution_commands": [
+    "python3 -m bench corpus --extended --real-catalog tests/corpus/real/catalog.json --output runs/m5-gate/corpus",
+    "python3 -m bench verify --corpus runs/m5-gate/corpus --engine candidate --engine weasyprint --engine chromium --candidate './target/release/pdf-worker --native --allow-asset-dir runs/m5-gate/corpus/real' --strict --dpi 72 --pixel-delta 16 --max-displacement-pt 1.0 --max-pixel-fraction 0.26 --min-word-coverage 0.99 --evidence --output runs/m5-gate/fidelity",
+    "python3 -m bench run --write-plan runs/m5-gate/plan.json --corpus runs/m5-gate/corpus --engine candidate --engine weasyprint --engine chromium --candidate './target/release/pdf-worker --native --allow-asset-dir runs/m5-gate/corpus/real' --cost-policy bench/baseline/static-native/cost-policy.json --fidelity-contract bench/baseline/static-native/fidelity-contract.json --workers 1 2 4 --jobs 20 --repeat 5 --warmup 1 --audit --output runs/m5-gate/run",
+    "python3 -m bench run --plan runs/m5-gate/plan.json --corpus runs/m5-gate/corpus --engine candidate --engine weasyprint --engine chromium --candidate './target/release/pdf-worker --native --allow-asset-dir runs/m5-gate/corpus/real' --cost-policy bench/baseline/static-native/cost-policy.json --fidelity-contract bench/baseline/static-native/fidelity-contract.json --workers 1 2 4 --jobs 20 --repeat 5 --warmup 1 --audit --output runs/m5-gate/run",
+    "python3 -m bench ledger runs/m5-gate/run/results.json runs/m5-gate/usage.json --usage --fidelity-report static-weasyprint-ref=runs/m5-gate/fidelity/fidelity.json --output runs/m5-gate/ledger-weasyprint.json",
+    "python3 -m bench select-reference runs/m5-gate/campaign.json runs/m5-gate/ledger-weasyprint.json --output runs/m5-gate/references",
+    "python3 -m bench readiness runs/m5-gate/campaign.json runs/m5-gate/ledger-weasyprint.json --output runs/m5-gate/readiness",
+    "python3 -m bench archive runs/m5-gate --output runs/m5-gate-index.json"
+  ]
+}
