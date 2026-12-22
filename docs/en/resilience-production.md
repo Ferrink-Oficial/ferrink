@@ -65,3 +65,8 @@ python3 tests/resilience_validation.py --output runs/m6/resilience-local.json --
 python3 tools/validation/pilot.py --output tests/evidence/pilot-report.json
 python3 tests/determinism_privacy_validation.py --mode verify-local --output runs/ci/determinism/report.json
 ```
+
+
+The historical `tests/evidence/pilot-report.json` remains unchanged. The new pilot requires samples from every latency class and records the actual sampled fraction. With 10 documents and a minimum of 5, the requested 10% step samples 50%, without representing real traffic. `--baseline-worker` permits comparing a different local binary and using it for recovery, with a generated and verified manifest for each binary. Equal hashes indicate a same-binary exercise. Even distinct hashes do not establish deployment, traffic, production isolation or the full M6 gate. Locally generated manifests are not external attestations. Human review and deployment evidence remain pending.
+
+Local reproduction recorded in `tests/evidence/pilot-report-stratified.json`: `python tools/validation/pilot.py --worker target/debug/pdf-worker --cli target/debug/ferrink --output tests/evidence/pilot-report-stratified.json`. This run lacked `qpdf` and failed overall.

@@ -65,3 +65,8 @@ python3 tests/resilience_validation.py --output runs/m6/resilience-local.json --
 python3 tools/validation/pilot.py --output tests/evidence/pilot-report.json
 python3 tests/determinism_privacy_validation.py --mode verify-local --output runs/ci/determinism/report.json
 ```
+
+
+El informe histórico `tests/evidence/pilot-report.json` permanece intacto. El nuevo piloto exige muestras de todas las clases de latencia y registra la fracción realmente muestreada. Con 10 documentos y un mínimo de 5, la etapa solicitada del 10% muestrea el 50%, sin representar tráfico real. `--baseline-worker` permite comparar otro binario local y usarlo para recuperación, con un manifiesto generado y verificado para cada binario. Hashes iguales indican un ejercicio con el mismo binario. Incluso hashes distintos no demuestran despliegue, tráfico, aislamiento de producción ni el gate completo de M6. Los manifiestos generados localmente no son atestaciones externas. Quedan pendientes la revisión humana y la evidencia de despliegue.
+
+Reproducción local registrada en `tests/evidence/pilot-report-stratified.json`: `python tools/validation/pilot.py --worker target/debug/pdf-worker --cli target/debug/ferrink --output tests/evidence/pilot-report-stratified.json`. En esta ejecución faltó `qpdf` y el resultado general falló.
