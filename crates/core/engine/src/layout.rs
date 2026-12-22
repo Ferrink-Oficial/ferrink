@@ -1496,7 +1496,7 @@ fn format_list_marker(style: &ComputedStyle, index: i32) -> Option<String> {
     }
 }
 
-fn encode_alpha(mut n: i32, upper: bool) -> String {
+pub(crate) fn encode_alpha(mut n: i32, upper: bool) -> String {
     if n <= 0 {
         return n.to_string();
     }
@@ -1510,7 +1510,7 @@ fn encode_alpha(mut n: i32, upper: bool) -> String {
     chars.into_iter().rev().collect()
 }
 
-fn encode_roman(n: i32, upper: bool) -> String {
+pub(crate) fn encode_roman(n: i32, upper: bool) -> String {
     if !(1..=3999).contains(&n) {
         return n.to_string();
     }

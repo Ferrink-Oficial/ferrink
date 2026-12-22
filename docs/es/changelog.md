@@ -3,6 +3,8 @@
 
 ## Sin publicar
 
+- En encabezados y pies, los contadores de página y total admiten formatos decimales, romanos y alfabéticos. (#9)
+
 - El subconjunto `display: grid; grid-template-columns: 1fr 1fr` admite de 2 a 8 pistas literales `1fr` y `gap` de longitud absoluta, por ejemplo `gap: 10pt`. El contenedor debe ser hijo directo de `body`, con elementos de tamaño automático que sean bloques hoja. Los elementos fluyen en filas normales en LTR y RTL. Las filas son atómicas en saltos de página; una fila demasiado alta causa error. Cada elemento requiere texto en línea. No se admiten fondos ni bordes de los elementos, posicionamiento explícito ni spans. El contenido que exceda el ancho de la pista puede causar un error.
 
 - Activa el subsetting TrueType determinista por defecto mediante `RenderOptions::subset_fonts` (predeterminado: `true`; obligatorio cuando `RenderOptions::deterministic` es `true`; defina `subset_fonts = false` para incrustar fuentes completas). Las fuentes no TrueType o malformadas siguen recurriendo a la incrustación completa. Reduce el tamaño de los PDF nativos en un `48,5%`–`84,8%` en los 17 casos estáticos del corpus M5 (`invoice`: `747.855 B` → `118.183 B`, `svg`: `748.245 B` → `113.764 B`, `table-1200`: `846.356 B` → `216.817 B`, `images`: `1.307.946 B` → `673.413 B`); la compactación completa de GID y la eliminación de entradas no usadas en `post`/`name`/`hmtx`/`loca` siguen siendo optimizaciones futuras hacia los tamaños de stream de WeasyPrint/Chromium (`#39`, `#5`).

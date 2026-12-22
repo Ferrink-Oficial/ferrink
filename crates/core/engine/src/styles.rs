@@ -284,6 +284,17 @@ pub enum PageMarginContentPart {
     Text(String),
     CounterPage,
     CounterPages,
+    StyledCounter {
+        total: bool,
+        format: PageNumberFormat,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum PageNumberFormat {
+    LeadingZero,
+    Roman { upper: bool },
+    Alpha { upper: bool },
 }
 
 /// Computed style and content for one `@page` margin box.
@@ -3030,13 +3041,38 @@ fn parse_margin_box_content(val: &str) -> Result<Vec<PageMarginContentPart>, Str
                 i += 1;
             }
             let tok = trimmed[start..i].trim().to_ascii_lowercase();
-            if tok == "counter(page)" {
-                parts.push(PageMarginContentPart::CounterPage);
-            } else if tok == "counter(pages)" {
-                parts.push(PageMarginContentPart::CounterPages);
-            } else {
-                return Err(format!("unsupported CSS content token '{tok}'"));
+            let unsupported = || format!("unsupported CSS content token '{tok}'");
+            let args = tok
+                .strip_prefix("counter(")
+                .and_then(|v| v.strip_suffix(')'))
+                .ok_or_else(unsupported)?;
+            let mut args = args.split(',').map(str::trim);
+            let total = match args.next() {
+                Some("page") => false,
+                Some("pages") => true,
+                _ => return Err(unsupported()),
+            };
+            let format = match args.next() {
+                None | Some("decimal") => None,
+                Some("decimal-leading-zero") => Some(PageNumberFormat::LeadingZero),
+                Some("lower-roman") => Some(PageNumberFormat::Roman { upper: false }),
+                Some("upper-roman") => Some(PageNumberFormat::Roman { upper: true }),
+                Some("lower-alpha" | "lower-latin") => {
+                    Some(PageNumberFormat::Alpha { upper: false })
+                }
+                Some("upper-alpha" | "upper-latin") => {
+                    Some(PageNumberFormat::Alpha { upper: true })
+                }
+                _ => return Err(unsupported()),
+            };
+            if args.next().is_some() {
+                return Err(unsupported());
             }
+            parts.push(match format {
+                Some(format) => PageMarginContentPart::StyledCounter { total, format },
+                None if total => PageMarginContentPart::CounterPages,
+                None => PageMarginContentPart::CounterPage,
+            });
         }
     }
     Ok(parts)
