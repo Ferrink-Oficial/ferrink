@@ -392,6 +392,19 @@ pub(crate) fn paginate_document_with_cancel(
         &mut glyphs_remaining,
     )?;
 
+    // All fragments, including the margin boxes and annotations, share one
+    // coordinate system. Side rules preserve width, so line breaks stay valid.
+    for (index, page) in pages.iter_mut().enumerate() {
+        let side = if index % 2 == 0 {
+            layout.page_style.right_page
+        } else {
+            layout.page_style.left_page
+        };
+        if let Some((left, _)) = side {
+            page.translate_x(left - layout.content_left_pt);
+        }
+    }
+
     let mut broken_first: Option<String> = None;
     for page in &mut pages {
         let mut keep = Vec::with_capacity(page.links.len());
@@ -824,6 +837,33 @@ fn flush_container_slice_chrome(
         block.border_radius_pt,
         block.opacity,
     );
+}
+
+impl PageFragment {
+    fn translate_x(&mut self, dx: f32) {
+        for line in &mut self.lines {
+            line.x_pt += dx;
+        }
+        for rect in &mut self.fills {
+            rect.x_pt += dx;
+        }
+        for stroke in &mut self.strokes {
+            stroke.x1_pt += dx;
+            stroke.x2_pt += dx;
+        }
+        for border in &mut self.rounded_borders {
+            border.x_pt += dx;
+        }
+        for image in &mut self.images {
+            image.x_pt += dx;
+        }
+        for svg in &mut self.svgs {
+            svg.x_pt += dx;
+        }
+        for link in &mut self.links {
+            link.x_pt += dx;
+        }
+    }
 }
 
 struct NavBlockSnapshot {

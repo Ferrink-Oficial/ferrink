@@ -3,6 +3,8 @@
 
 ## Sin publicar
 
+- Añade un subconjunto de márgenes horizontales para `@page :left` y `@page :right` (#9); véanse los límites y un ejemplo en la [guía CLI](usage.md).
+
 - Añade `position: relative` en bloques hijos directos de `body` con contenido en línea (#35). [CLI](usage.md)
 
 - Añade el baseline diagnóstico nativo estático intermedio de 17 casos (`bench/baseline/static-native/`, índice SHA-256 verificado `bench/baseline/static-native-index.json`, auditoría separada textual/estructural/visual `fidelity-audit.json`, `ledger.json`, `comparison/comparison.json`, `readiness/readiness.json`, `m5-dedicated-gate-template.json` y `tests/test_m5_static_baseline.py`; `102/102` lotes auditados entre `candidate`, WeasyPrint `70.0` y Chromium `158.0.8127.36`, `0` fallos). Los resultados en VM compartida siguen siendo diagnósticos e `inconclusive`; los Issues `#39` y `#5` permanecen abiertos pendientes de runner dedicado y runtime JS de M8 (`#36`).

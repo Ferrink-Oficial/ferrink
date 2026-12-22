@@ -368,6 +368,13 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
         },
         CoverageEntry {
             category: "css",
+            feature: "facing-page-margins",
+            status: CoverageStatus::Supported,
+            milestone: "M9",
+            notes: "@page :left (even) and :right (odd) with explicit absolute margin-left and margin-right preserving the base width, LTR page progression only",
+        },
+        CoverageEntry {
+            category: "css",
             feature: "page-break-boundaries-and-adjacent-selector",
             status: CoverageStatus::Supported,
             milestone: "Native engine",
