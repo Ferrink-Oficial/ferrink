@@ -3,6 +3,8 @@
 
 ## Não lançado
 
+- Flex horizontal (#35) · `flex-direction: row`, `flex-wrap: wrap`, `gap`.
+
 - O subconjunto `display: grid; grid-template-columns: 1fr 1fr` aceita de 2 a 8 trilhas literais `1fr` e `gap` em comprimento absoluto, por exemplo `gap: 10pt`. O contêiner deve ser filho direto de `body`, com itens de tamanho automático que sejam blocos folha. Itens fluem em linhas na ordem normal, com suporte a LTR e RTL. Linhas são atômicas nas quebras de página; uma linha maior que a área disponível causa erro. Cada item exige texto em linha. Fundos e bordas dos itens, posicionamento explícito e spans ficam fora do recorte. Conteúdo que excede a largura da trilha pode causar erro.
 
 - Ativa o subsetting TrueType determinístico por padrão via `RenderOptions::subset_fonts` (padrão: `true`; obrigatório quando `RenderOptions::deterministic` é `true`; defina `subset_fonts = false` para incorporar fontes completas). Fontes não-TrueType ou malformadas continuam usando incorporação completa como fallback. Reduz o tamanho dos PDFs nativos em `48,5%`–`84,8%` nos 17 casos estáticos do corpus M5 (`invoice`: `747.855 B` → `118.183 B`, `svg`: `748.245 B` → `113.764 B`, `table-1200`: `846.356 B` → `216.817 B`, `images`: `1.307.946 B` → `673.413 B`); compactação total de GIDs e remoção de entradas não usadas em `post`/`name`/`hmtx`/`loca` permanecem otimizações futuras em direção aos tamanhos de stream do WeasyPrint/Chromium (`#39`, `#5`).

@@ -2,6 +2,18 @@
 
 A **engine** é o motor de renderização; a **biblioteca** é a interface Rust que o incorpora; o **worker** é o executável com protocolo de entrada e saída. Este guia descreve o motor nativo e seus limites atuais. Os recursos planejados estão no [roadmap](roadmap.md).
 
+## Flex horizontal
+
+Use as declarações de exibição e direção na mesma regra. O contêiner de tamanho automático deve ser filho direto de body. Os itens são blocos folha com texto, largura fixa de pelo menos 1pt, content-box, sem padding, fundo ou bordas. Larguras diferentes, margens, direção LTR/RTL e gap absoluto são aceitos. wrap inicia uma linha quando o próximo item não cabe. A quebra de página move a linha inteira e descarta o intervalo entre linhas. A redução de largura, o conteúdo que excede a largura medida e as linhas maiores que a página causam erro. Crescimento, alinhamento personalizado e tamanhos intrínsecos ficam fora do recorte.
+
+```html
+<style>
+.cards { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10pt }
+.cards div { width: 125pt }
+</style>
+<section class="cards"><div>Alpha</div><div>Beta</div><div>Gamma</div></section>
+```
+
 ## Grid estático
 
 O subconjunto `display: grid; grid-template-columns: 1fr 1fr` aceita de 2 a 8 trilhas literais `1fr` e `gap` em comprimento absoluto, por exemplo `gap: 10pt`. O contêiner deve ser filho direto de `body`, com itens de tamanho automático que sejam blocos folha. Itens fluem em linhas na ordem normal, com suporte a LTR e RTL. Linhas são atômicas nas quebras de página; uma linha maior que a área disponível causa erro. Cada item exige texto em linha. Fundos e bordas dos itens, posicionamento explícito e spans ficam fora do recorte. Conteúdo que excede a largura da trilha pode causar erro.

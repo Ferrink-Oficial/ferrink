@@ -412,6 +412,9 @@ pub struct ComputedStyle {
     pub min_height: Dimension,
     pub max_height: Dimension,
     pub flex_column: bool,
+    pub flex_row: bool,
+    pub row_direction: bool,
+    pub flex_wrap: bool,
     pub grid: bool,
     pub grid_tracks: usize,
     pub row_gap_pt: f32,
@@ -487,6 +490,9 @@ impl ComputedStyle {
             min_height: Dimension::Auto,
             max_height: Dimension::Auto,
             flex_column: false,
+            flex_row: false,
+            row_direction: false,
+            flex_wrap: false,
             grid: false,
             grid_tracks: 0,
             row_gap_pt: 0.,
@@ -558,6 +564,9 @@ impl ComputedStyle {
             min_height: Dimension::Auto,
             max_height: Dimension::Auto,
             flex_column: false,
+            flex_row: false,
+            row_direction: false,
+            flex_wrap: false,
             grid: false,
             grid_tracks: 0,
             row_gap_pt: 0.,
@@ -1040,7 +1049,9 @@ enum CssPropertyValue {
     MaxWidth(DimensionSpec),
     MinHeight(DimensionSpec),
     MaxHeight(DimensionSpec),
-    FlexColumn,
+    FlexDisplay,
+    FlexDirection(bool),
+    FlexWrap(bool),
     Grid,
     GridTracks(usize),
     Gap(f32),
@@ -1434,8 +1445,13 @@ fn style_node(
                 diagnostics,
             )?;
 
-            if (computed.flex_column || computed.grid)
-                && ((computed.grid && computed.grid_tracks == 0)
+            if computed.flex_column && computed.row_direction {
+                computed.flex_row = true;
+                computed.flex_column = false;
+            }
+            if (computed.flex_column || computed.flex_row || computed.grid)
+                && ((computed.flex_column && computed.flex_wrap)
+                    || (computed.grid && computed.grid_tracks == 0)
                     || ancestors.last().is_none_or(|a| a.element.tag != "body")
                     || parent_style.column_count.is_some()
                     || parent_style.column_width_pt.is_some()
@@ -1450,8 +1466,13 @@ fn style_node(
                                 && (style.display != Display::Block
                                     || style.grid
                                     || style.flex_column
-                                    || !auto_column_box(style)
-                                    || (computed.grid
+                                    || style.flex_row
+                                    || if computed.flex_row {
+                                        !fixed_row_item(style)
+                                    } else {
+                                        !auto_column_box(style)
+                                    }
+                                    || ((computed.grid || computed.flex_row)
                                         && (!has_grid_text(children)
                                             || style.background_color.is_some()
                                             || [
@@ -1475,7 +1496,7 @@ fn style_node(
                         "unsupported-css-value",
                         PipelineStage::Styles,
                         "display",
-                        if computed.grid {
+                        if computed.flex_row {"Flex rows require fixed-width undecorated leaf text blocks in an auto-sized body child"} else if computed.grid {
                             "Grid requires 2–8 equal 1fr tracks on an auto-sized body child with undecorated leaf text blocks"
                         } else {
                             "Flex columns require an auto-sized body child with leaf block items"
@@ -1484,6 +1505,7 @@ fn style_node(
                     .with_affects_layout(true),
                 );
                 computed.flex_column = false;
+                computed.flex_row = false;
                 computed.grid = false;
             }
 
@@ -1525,11 +1547,26 @@ fn style_node(
     }
 }
 
+fn fixed_row_item(style: &ComputedStyle) -> bool {
+    matches!(style.width,Dimension::Pt(w) if w>=1. && w.is_finite())
+        && style.box_sizing == BoxSizing::ContentBox
+        && [
+            style.padding_left,
+            style.padding_right,
+            style.padding_top,
+            style.padding_bottom,
+        ]
+        .iter()
+        .all(|v| matches!(v,LengthOrPercent::Pt(n) if *n==0.))
+        && unconstrained_box(style)
+}
 fn auto_column_box(style: &ComputedStyle) -> bool {
+    style.width == Dimension::Auto && unconstrained_box(style)
+}
+fn unconstrained_box(style: &ComputedStyle) -> bool {
     style.column_count.is_none()
         && style.column_width_pt.is_none()
         && [
-            style.width,
             style.height,
             style.min_width,
             style.min_height,
@@ -1810,7 +1847,9 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
             style.column_gap_pt = Some(*g);
             style.row_gap_pt = *g;
         }
-        CssPropertyValue::FlexColumn => {
+        CssPropertyValue::FlexDirection(row) => style.row_direction = *row,
+        CssPropertyValue::FlexWrap(wrap) => style.flex_wrap = *wrap,
+        CssPropertyValue::FlexDisplay => {
             style.grid = false;
             style.display = Display::Block;
             style.flex_column = true;
@@ -3474,17 +3513,21 @@ fn parse_declaration_block(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<Vec<ParsedDeclaration>, RenderError> {
     let cleaned = strip_css_comments(block);
-    // Keep the existing strict diagnostic for implicit row layout, even
-    // on unused selectors. Only an explicit column in this block opts in.
-    let has_column = cleaned
+    // Require explicit direction alongside display, even on unused selectors.
+    let has_direction = cleaned
         .split(';')
         .filter_map(|d| d.split_once(':'))
         .any(|(p, v)| {
             p.trim().eq_ignore_ascii_case("flex-direction")
-                && v.trim()
-                    .trim_end_matches("!important")
-                    .trim()
-                    .eq_ignore_ascii_case("column")
+                && matches!(
+                    v.split('!')
+                        .next()
+                        .unwrap()
+                        .trim()
+                        .to_ascii_lowercase()
+                        .as_str(),
+                    "column" | "row"
+                )
         });
     let mut result = Vec::new();
     let mut cur_line = base_line;
@@ -3591,10 +3634,23 @@ fn parse_declaration_block(
                     )
                 }
             }
-            "display" if has_column && val_no_imp.eq_ignore_ascii_case("flex") => {
-                PropertyParse::Supported(CssPropertyValue::FlexColumn)
+            "display" if has_direction && val_no_imp.eq_ignore_ascii_case("flex") => {
+                PropertyParse::Supported(CssPropertyValue::FlexDisplay)
             }
-            "flex-direction" if val_no_imp.eq_ignore_ascii_case("column") => continue,
+            "flex-direction"
+                if matches!(val_no_imp.to_ascii_lowercase().as_str(), "column" | "row") =>
+            {
+                PropertyParse::Supported(CssPropertyValue::FlexDirection(
+                    val_no_imp.eq_ignore_ascii_case("row"),
+                ))
+            }
+            "flex-wrap"
+                if matches!(val_no_imp.to_ascii_lowercase().as_str(), "wrap" | "nowrap") =>
+            {
+                PropertyParse::Supported(CssPropertyValue::FlexWrap(
+                    val_no_imp.eq_ignore_ascii_case("wrap"),
+                ))
+            }
             "gap" | "row-gap" => parse_nonneg_length_pt(&val_no_imp.to_ascii_lowercase())
                 .map(|v| {
                     PropertyParse::Supported(if prop == "gap" {

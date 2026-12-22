@@ -603,7 +603,7 @@ fn paginate_block(
         if *y + box_height > bottom + 1e-4 {
             return Err(indivisible_error(
                 diagnostics,
-                "Grid row cannot fit on one page",
+                "Horizontal row cannot fit on one page",
             ));
         }
         for child in &block.children {
@@ -626,7 +626,7 @@ fn paginate_block(
             if pages.len() != page + 1 {
                 return Err(indivisible_error(
                     diagnostics,
-                    "Grid items cannot cross a page boundary",
+                    "Horizontal items cannot cross a page boundary",
                 ));
             }
         }

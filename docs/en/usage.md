@@ -2,6 +2,18 @@
 
 The **engine** is the rendering motor; the **library** exposes it to Rust programs; the **worker** is a process using a framed input/output protocol. This guide describes the native engine and its current limits. Planned features are tracked in the [roadmap](roadmap.md).
 
+## Horizontal flex
+
+Declare display and direction in the same rule. The auto-sized container must be a direct child of body. Items are leaf text blocks with fixed widths of at least 1pt, content-box sizing and no padding, background or borders. Unequal widths, margins, LTR/RTL direction and absolute gaps are supported. wrap starts a line when the next item does not fit. Page breaks move the whole line and discard the inter-line gap. Required shrinking, measured horizontal overflow and lines taller than a page cause errors. Growth, custom alignment and intrinsic sizing are outside this subset.
+
+```html
+<style>
+.cards { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10pt }
+.cards div { width: 125pt }
+</style>
+<section class="cards"><div>Alpha</div><div>Beta</div><div>Gamma</div></section>
+```
+
 ## Static Grid
 
 The `display: grid; grid-template-columns: 1fr 1fr` subset accepts 2–8 literal `1fr` tracks and an absolute-length `gap`, for example `gap: 10pt`. The container must be a direct child of `body`, with auto-sized leaf block items. Items flow in normal rows in LTR and RTL. Rows are atomic across page breaks; an oversized row fails. Each item requires inline text. Item backgrounds and borders, explicit placement and spans are unsupported. Content exceeding the track width can cause an error.
