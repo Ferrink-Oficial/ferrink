@@ -156,13 +156,13 @@ class DeterminismCompareTests(unittest.TestCase):
             compare_digests([base, missing])
 
 
-class M6PilotAndEvidenceTests(unittest.TestCase):
+class PilotAndEvidenceTests(unittest.TestCase):
     @staticmethod
     def _load_policy() -> dict:
         return json.loads((ROOT / "release" / "slo-policy.json").read_text(encoding="utf-8"))
 
     def test_evaluate_canary_step_accepts_compliant_and_rejects_breaches(self) -> None:
-        from tools.validation.m6_pilot import evaluate_canary_step
+        from tools.validation.pilot import evaluate_canary_step
 
         policy = self._load_policy()
         ok_jobs = [{"status": "ok", "_valid_pdf": True, "duration_ms": 20.0} for _ in range(5)]
@@ -223,7 +223,7 @@ class M6PilotAndEvidenceTests(unittest.TestCase):
         self.assertIn("class_p95_ceiling_exceeded", ceiling_res["breaches"])
 
     def test_evaluate_rollback_fails_closed_on_missing_trigger_or_bad_recovery(self) -> None:
-        from tools.validation.m6_pilot import evaluate_rollback
+        from tools.validation.pilot import evaluate_rollback
 
         policy = self._load_policy()
         faulty = [{"status": "error", "_valid_pdf": False} for _ in range(5)]
@@ -246,7 +246,7 @@ class M6PilotAndEvidenceTests(unittest.TestCase):
         self.assertFalse(bad_recovery["recovery_all_valid"])
 
     def test_p95_uses_nearest_rank_without_dropping_outliers(self) -> None:
-        from tools.validation.m6_pilot import _p95_ms
+        from tools.validation.pilot import _p95_ms
 
         self.assertEqual(_p95_ms([10.0, 20.0, 30.0, 40.0, 100.0]), 100.0)
         self.assertEqual(_p95_ms([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 99.0]), 99.0)
@@ -254,10 +254,10 @@ class M6PilotAndEvidenceTests(unittest.TestCase):
     def test_structural_check_fails_closed_when_qpdf_missing(self) -> None:
         from unittest.mock import patch
         from types import SimpleNamespace
-        from tools.validation.m6_pilot import _verify_structural
+        from tools.validation.pilot import _verify_structural
 
         fake_ok = SimpleNamespace(returncode=0, stdout=b'{"errors": []}', stderr=b"")
-        with patch("tools.validation.m6_pilot.subprocess.run", return_value=fake_ok):
+        with patch("tools.validation.pilot.subprocess.run", return_value=fake_ok):
             res = _verify_structural(ROOT / "target" / "release" / "ferrink", None, Path("dummy.pdf"))
         self.assertFalse(res["qpdf_checked"])
         self.assertIsNone(res["qpdf_passed"])
@@ -266,13 +266,13 @@ class M6PilotAndEvidenceTests(unittest.TestCase):
     def test_visual_check_fails_closed_above_threshold(self) -> None:
         from unittest.mock import patch
         from PIL import Image
-        from tools.validation.m6_pilot import _verify_visual_vs_weasyprint
+        from tools.validation.pilot import _verify_visual_vs_weasyprint
 
         white = Image.new("RGB", (20, 20), "white")
         black = Image.new("RGB", (20, 20), "black")
         with (
-            patch("tools.validation.m6_pilot.weasyprint.HTML") as mock_html,
-            patch("tools.validation.m6_pilot._render_pdf_pages_pil", side_effect=[[black], [white]]),
+            patch("tools.validation.pilot.weasyprint.HTML") as mock_html,
+            patch("tools.validation.pilot._render_pdf_pages_pil", side_effect=[[black], [white]]),
         ):
             mock_html.return_value.write_pdf.return_value = b"%PDF-1.7"
             res = _verify_visual_vs_weasyprint(
@@ -282,12 +282,12 @@ class M6PilotAndEvidenceTests(unittest.TestCase):
         self.assertEqual(res["max_page_diff_fraction"], 1.0)
         self.assertFalse(res["passed"])
 
-    def test_m6_pilot_and_evidence_reports_are_consistent_and_hashed(self) -> None:
+    def test_pilot_and_evidence_reports_are_consistent_and_hashed(self) -> None:
         import hashlib
 
-        pilot_path = ROOT / "tests" / "evidence" / "m6-pilot-report.json"
-        evidence_path = ROOT / "tests" / "evidence" / "m6-evidence-report.json"
-        local_res_path = ROOT / "tests" / "evidence" / "m6-resilience-local.json"
+        pilot_path = ROOT / "tests" / "evidence" / "pilot-report.json"
+        evidence_path = ROOT / "tests" / "evidence" / "resilience-verification.json"
+        local_res_path = ROOT / "tests" / "evidence" / "resilience-local.json"
         reg_path = ROOT / "fuzz" / "regressions" / "fuzz_asset_decoders" / "crash-data-uri-utf8-boundary"
 
         pilot = json.loads(pilot_path.read_text(encoding="utf-8"))

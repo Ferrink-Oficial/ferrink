@@ -13,7 +13,7 @@ from bench import archive
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_DIR = ROOT / "bench/baseline/static-native"
 INDEX_PATH = ROOT / "bench/baseline/static-native-index.json"
-GATE_TEMPLATE_PATH = ROOT / "bench/baseline/m5-dedicated-gate-template.json"
+GATE_TEMPLATE_PATH = ROOT / "bench/baseline/dedicated-gate-template.json"
 
 
 class M5StaticBaselineTests(unittest.TestCase):

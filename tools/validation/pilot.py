@@ -15,7 +15,7 @@ subprocesses against `release/slo-policy.json`:
    byte-parity from document fidelity.
 
 Usage:
-    python3 tools/validation/m6_pilot.py --output tests/evidence/m6-pilot-report.json
+    python3 tools/validation/pilot.py --output tests/evidence/pilot-report.json
 """
 
 from __future__ import annotations
@@ -532,7 +532,7 @@ def run_pilot(
     qpdf_bin = shutil.which("qpdf")
     workload = _build_workload(catalog, real_dir)
 
-    with tempfile.TemporaryDirectory(prefix="m6_pilot_") as td:
+    with tempfile.TemporaryDirectory(prefix="pilot_") as td:
         tmp = Path(td)
 
         # 1. Release engineering: CycloneDX 1.5 SBOM + SHA-256 provenance manifest + tamper test
@@ -843,7 +843,7 @@ def run_pilot(
             "pilot_scope_notes": [
                 "Single-binary local exercise: shadow baseline, canary candidate, and rollback target invoke the same release pdf-worker binary (manifest rollback_target.sha256 defaults to self).",
                 "With 10 total documents and min_samples_per_step=5, the 10% canary step backfills to 5 documents (50% of the workload), and the seeded 50% step may omit a latency class.",
-                "Real-corpus visual/link/bookmark/image/SVG/metadata checks are enforced separately by tests/real_document_validation.py (recorded in tests/evidence/m4-evals-and-benchmarks.json).",
+                "Real-corpus visual/link/bookmark/image/SVG/metadata checks are enforced separately by tests/real_document_validation.py (recorded in tests/evidence/real-document-evals.json).",
             ],
         },
         "supply_chain": {
@@ -888,7 +888,7 @@ def run_pilot(
                 "for strict pypdf + pypdfium2 text extraction and ferrink ISO 32000 + mandatory qpdf structural validity; "
                 "WeasyPrint 150 DPI visual comparison (max_allowed_diff_fraction=0.05, pixel_delta=16) is run here on "
                 "the 4 deterministic fixtures. Full real-corpus visual, link, bookmark, image, SVG, and metadata checks "
-                "are enforced separately by tests/real_document_validation.py (tests/evidence/m4-evals-and-benchmarks.json)."
+                "are enforced separately by tests/real_document_validation.py (tests/evidence/real-document-evals.json)."
             ),
             "real_corpus_templates": real_fidelity,
             "deterministic_fixtures": deterministic_fidelity,

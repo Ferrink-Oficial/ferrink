@@ -15,7 +15,7 @@
     "pilot_scope_notes": [
       "Single-binary local exercise: shadow baseline, canary candidate, and rollback target invoke the same release pdf-worker binary (manifest rollback_target.sha256 defaults to self).",
       "With 10 total documents and min_samples_per_step=5, the 10% canary step backfills to 5 documents (50% of the workload), and the seeded 50% step may omit a latency class.",
-      "Real-corpus visual/link/bookmark/image/SVG/metadata checks are enforced separately by tests/real_document_validation.py (recorded in tests/evidence/m4-evals-and-benchmarks.json)."
+      "Real-corpus visual/link/bookmark/image/SVG/metadata checks are enforced separately by tests/real_document_validation.py (recorded in tests/evidence/real-document-evals.json)."
     ]
   },
   "supply_chain": {
@@ -167,7 +167,7 @@
     "passed": true
   },
   "separate_fidelity_verification": {
-    "byte_parity_vs_fidelity_note": "SHA-256 byte-parity proves bit-reproducibility across runs/targets only. In this pilot report, all 6 real-corpus templates and all 4 deterministic fixtures are audited for strict pypdf + pypdfium2 text extraction and ferrink ISO 32000 + mandatory qpdf structural validity; WeasyPrint 150 DPI visual comparison (max_allowed_diff_fraction=0.05, pixel_delta=16) is run here on the 4 deterministic fixtures. Full real-corpus visual, link, bookmark, image, SVG, and metadata checks are enforced separately by tests/real_document_validation.py (tests/evidence/m4-evals-and-benchmarks.json).",
+    "byte_parity_vs_fidelity_note": "SHA-256 byte-parity proves bit-reproducibility across runs/targets only. In this pilot report, all 6 real-corpus templates and all 4 deterministic fixtures are audited for strict pypdf + pypdfium2 text extraction and ferrink ISO 32000 + mandatory qpdf structural validity; WeasyPrint 150 DPI visual comparison (max_allowed_diff_fraction=0.05, pixel_delta=16) is run here on the 4 deterministic fixtures. Full real-corpus visual, link, bookmark, image, SVG, and metadata checks are enforced separately by tests/real_document_validation.py (tests/evidence/real-document-evals.json).",
     "real_corpus_templates": [
       {
         "id": "real:business-letter",
@@ -482,5 +482,5 @@
     "passed": true
   },
   "passed": true,
-  "evidence_sha256": "07ff6b727a3174e250b2489900066e61e79a0742b7bc93fdd6c1653e6f5a1213"
+  "evidence_sha256": "d4ae0a1aec4be604c76911cb0807be92c339dd8157bf6f4c5085c916908121d7"
 }

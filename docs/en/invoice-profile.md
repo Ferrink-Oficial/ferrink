@@ -45,7 +45,7 @@ python3 tests/iso32000_validation.py --output runs/m4-pr1/iso32000.json --requir
 python3 -m unittest tests/test_real_document_evidence.py -v
 ```
 
-Reproducible verification evidence (tool versions, hashes, per-template structural, textual, and visual results, ISO 32000 screening, and negative checks) is stored in [tests/evidence/m4-invoice-profile-evidence.json](../../tests/evidence/m4-invoice-profile-evidence.json).
+Reproducible verification evidence (tool versions, hashes, per-template structural, textual, and visual results, ISO 32000 screening, and negative checks) is stored in [tests/evidence/invoice-profile.json](../../tests/evidence/invoice-profile.json).
 
 ## Limitations and M8 dependencies
 
