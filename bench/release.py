@@ -279,6 +279,9 @@ def _run_session_batch(
                 proc.kill()
             except OSError:
                 pass
+        proc.wait()
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            stream.close()
 
     def fill() -> bool:
         nonlocal eof
