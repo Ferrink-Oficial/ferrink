@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<report>
+  <buildInformation>
+    <releaseDetails id="core" version="1.30.4" buildDate="2026-11-09T13:08:00Z"></releaseDetails>
+    <releaseDetails id="validation-model" version="1.30.4" buildDate="2026-11-09T13:11:00Z"></releaseDetails>
+    <releaseDetails id="apps" version="1.30.4" buildDate="2026-11-09T13:40:00Z"></releaseDetails>
+  </buildInformation>
+  <jobs>
+    <job>
+      <item size="123459">
+        <name>/tmp/tmp9pg8aa81/archive.pdf</name>
+      </item>
+      <validationReport jobEndStatus="normal" profileName="PDF/A-3b validation profile" statement="PDF file is not compliant with Validation Profile requirements." isCompliant="false">
+        <details passedRules="145" failedRules="1" passedChecks="1300" failedChecks="1">
+          <rule specification="ISO 19005-3:2012" clause="6.6.4" testNumber="2" status="failed" failedChecks="1">
+            <description>The value of "pdfaid:part" shall be the part number of ISO 19005 to which the file conforms</description>
+            <object>PDFAIdentification</object>
+            <test>part == 3</test>
+            <check status="failed">
+              <context>root/document[0]/metadata[0](27 0 obj PDMetadata)/XMPPackage[0]/PDFAIdentification[0]</context>
+              <errorMessage>The "part" property of the PDF/A Identification Schema is 2 instead of 3 for PDF/A-3 conforming file</errorMessage>
+            </check>
+          </rule>
+        </details>
+      </validationReport>
+      <duration start="1797929586522" finish="1797929587345">00:00:00.823</duration>
+    </job>
+  </jobs>
+  <batchSummary totalJobs="1" failedToParse="0" encrypted="0" outOfMemory="0" veraExceptions="0">
+    <validationReports compliant="0" nonCompliant="1" failedJobs="0">1</validationReports>
+    <featureReports failedJobs="0">0</featureReports>
+    <repairReports failedJobs="0">0</repairReports>
+    <duration start="1797929586447" finish="1797929587401">00:00:00.954</duration>
+  </batchSummary>
+</report>

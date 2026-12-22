@@ -1,0 +1,32 @@
+{
+  "sha256": "f843052496ade4419cf271d3d2ef4fa30465c8889b371e875e47342e345dabd4",
+  "profiles": {
+    "3b": {
+      "command": [
+        "verapdf",
+        "-f",
+        "3b",
+        "--format",
+        "xml",
+        "/tmp/tmp9pg8aa81/archive.pdf"
+      ],
+      "status": "failed",
+      "counts": {
+        "passedRules": "145",
+        "failedRules": "1",
+        "passedChecks": "1300",
+        "failedChecks": "1"
+      },
+      "failures": [
+        {
+          "specification": "ISO 19005-3:2012",
+          "clause": "6.6.4",
+          "testNumber": "2",
+          "status": "failed",
+          "failedChecks": "1"
+        }
+      ]
+    }
+  },
+  "human_review": "not_executed"
+}

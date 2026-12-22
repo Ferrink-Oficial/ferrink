@@ -97,3 +97,28 @@ fn candidate_checks_icc_header_and_size() {
         ErrorCode::LimitExceeded
     );
 }
+
+#[test]
+fn identification_requires_a_profile_with_bounded_tags() {
+    let engine = Engine::default();
+    let input = RenderInput::from_bytes(b"<p>Archive</p>");
+    let mut opts = options();
+    opts.pdfa3b_identification = true;
+    assert_eq!(
+        engine.render(&input, &opts).unwrap_err().code,
+        ErrorCode::InvalidInput
+    );
+    let mut profile = vec![0; 144];
+    profile[..4].copy_from_slice(&144u32.to_be_bytes());
+    profile[8] = 2;
+    profile[16..20].copy_from_slice(b"RGB ");
+    profile[36..40].copy_from_slice(b"acsp");
+    profile[128..132].copy_from_slice(&1u32.to_be_bytes());
+    profile[136..140].copy_from_slice(&144u32.to_be_bytes());
+    profile[140..].copy_from_slice(&8u32.to_be_bytes());
+    opts.pdfa3b_rgb_icc = Some(profile);
+    assert_eq!(
+        engine.render(&input, &opts).unwrap_err().code,
+        ErrorCode::InvalidInput
+    );
+}

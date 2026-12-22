@@ -1,0 +1,24 @@
+{
+  "sha256": "0bb9f79d39f19208f8216a0b83760274a88c5e56077d8104ba36dee9f9cb7c1a",
+  "profiles": {
+    "3b": {
+      "command": [
+        "verapdf",
+        "-f",
+        "3b",
+        "--format",
+        "xml",
+        "/tmp/tmp9pg8aa81/archive.pdf"
+      ],
+      "status": "passed",
+      "counts": {
+        "passedRules": "146",
+        "failedRules": "0",
+        "passedChecks": "1321",
+        "failedChecks": "0"
+      },
+      "failures": []
+    }
+  },
+  "human_review": "not_executed"
+}
