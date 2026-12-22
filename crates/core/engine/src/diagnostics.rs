@@ -350,7 +350,7 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
             feature: "box-model-tables-columns-and-paged-media",
             status: CoverageStatus::Supported,
             milestone: "Native engine",
-            notes: "box-sizing, display: block|inline|inline-block|list-item|table|none, width, height, padding*, background/background-color, solid/dashed/dotted/double borders, border-radius, border-collapse, border-spacing, table-layout, vertical-align, orphans/widows, column-count/column-width/column-gap/column-rule, break-before/after/inside:auto|avoid|page, @page size/margin/@top-*/@bottom-* with counter(page)/counter(pages)",
+            notes: "box-sizing, display: block|inline|inline-block|list-item|table|none, width, height, padding*, background/background-color, solid/dashed/dotted/double borders, border-radius, border-collapse, border-spacing, table-layout, vertical-align, orphans/widows, column-count/column-width/column-gap/column-rule, break-before/after/inside:auto|avoid|page, @page size/margin/@top-*/@bottom-* with counter(page)/counter(pages) and @page :first counter-reset: page (0..2147483647)",
         },
         CoverageEntry {
             category: "css",

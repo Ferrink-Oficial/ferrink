@@ -25,7 +25,9 @@ Use as declarações de exibição e direção na mesma regra. O contêiner de t
 
 ## Numeração de páginas
 
-Em cabeçalhos e rodapés, os contadores de página e total aceitam formatos decimais, romanos e alfabéticos. A contagem é contínua. Acima de 3999, os romanos usam decimal. Páginas nomeadas, mudanças de dimensão por seção e reinício da contagem continuam pendentes.
+Em cabeçalhos e rodapés, os contadores de página e total aceitam formatos decimais, romanos e alfabéticos. A contagem é contínua. Acima de 3999, os romanos usam decimal. Páginas nomeadas, mudanças de dimensão por seção e reinício por seção continuam pendentes.
+
+Use `@page :first { counter-reset: page 8 }` para imprimir a primeira página como 8. O valor aceito vai de 0 a 2147483647. Omitir o inteiro na declaração define zero. Sem a declaração, a numeração começa em 1. Apenas `counter(page)` nas caixas de margem muda. O total, os lados físicos e os destinos de links permanecem iguais.
 
 ```css
 @page {

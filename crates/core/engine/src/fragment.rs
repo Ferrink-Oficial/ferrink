@@ -2761,7 +2761,20 @@ fn render_page_margin_boxes(
             if content.is_empty() {
                 continue;
             }
-            let text = evaluate_margin_content(content, page_num, total_pages);
+            // Selectors and destinations use the physical page, even when folios start at zero.
+            let folio = ps
+                .overrides
+                .first_number()
+                .checked_add(idx)
+                .ok_or_else(|| {
+                    RenderError::new(
+                        ErrorCode::LimitExceeded,
+                        PipelineStage::Fragmentation,
+                        "Page counter overflow",
+                        diagnostics.clone(),
+                    )
+                })?;
+            let text = evaluate_margin_content(content, folio, total_pages);
             if text.is_empty() {
                 continue;
             }

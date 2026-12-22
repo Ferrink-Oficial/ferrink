@@ -16,7 +16,9 @@ Declare display and direction in the same rule. The auto-sized container must be
 
 ## Page numbering
 
-In headers and footers, page and total counters accept decimal, Roman and alphabetic formats. Numbering is continuous. Roman numerals fall back to decimal above 3999. Named pages, per-section size changes and counter resets remain pending.
+In headers and footers, page and total counters accept decimal, Roman and alphabetic formats. Numbering is continuous. Roman numerals fall back to decimal above 3999. Named pages, per-section size changes and per-section counter resets remain pending.
+
+Use `@page :first { counter-reset: page 8 }` to print 8 on the first page. Values range from 0 to 2147483647. Omitting the integer in the declaration sets zero. Without the declaration, numbering starts at 1. Only `counter(page)` in margin boxes changes. The total, physical sides and link destinations stay the same.
 
 ```css
 @page {
