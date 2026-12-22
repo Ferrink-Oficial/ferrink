@@ -23,6 +23,19 @@ Declare display y dirección en la misma regla. El contenedor de tamaño automá
 <section class="cards"><div>Alpha</div><div>Beta</div><div>Gamma</div></section>
 ```
 
+## Numeración de páginas
+
+En encabezados y pies, los contadores de página y total admiten formatos decimales, romanos y alfabéticos. La numeración es continua. Por encima de 3999 se usa decimal en vez de números romanos. Quedan pendientes las páginas con nombre, los cambios de tamaño por sección y el reinicio de la cuenta.
+
+```css
+@page {
+  margin: 30pt;
+  @bottom-center { content: counter(page, upper-roman) "/" counter(pages, decimal-leading-zero); }
+}
+```
+
+`decimal`, `decimal-leading-zero`, `lower-roman`, `upper-roman`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`.
+
 ## Grid estático
 
 El subconjunto `display: grid; grid-template-columns: 1fr 1fr` admite de 2 a 8 pistas literales `1fr` y `gap` de longitud absoluta, por ejemplo `gap: 10pt`. El contenedor debe ser hijo directo de `body`, con elementos de tamaño automático que sean bloques hoja. Los elementos fluyen en filas normales en LTR y RTL. Las filas son atómicas en saltos de página; una fila demasiado alta causa error. Cada elemento requiere texto en línea. No se admiten fondos ni bordes de los elementos, posicionamiento explícito ni spans. El contenido que exceda el ancho de la pista puede causar un error.

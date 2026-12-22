@@ -4,6 +4,7 @@
 ## Sin publicar
 
 - Flex horizontal (#35) · `flex-direction: row`, `flex-wrap: wrap`, `gap`.
+- En encabezados y pies, los contadores de página y total admiten formatos decimales, romanos y alfabéticos. (#9)
 
 - El subconjunto `display: grid; grid-template-columns: 1fr 1fr` admite de 2 a 8 pistas literales `1fr` y `gap` de longitud absoluta, por ejemplo `gap: 10pt`. El contenedor debe ser hijo directo de `body`, con elementos de tamaño automático que sean bloques hoja. Los elementos fluyen en filas normales en LTR y RTL. Las filas son atómicas en saltos de página; una fila demasiado alta causa error. Cada elemento requiere texto en línea. No se admiten fondos ni bordes de los elementos, posicionamiento explícito ni spans. El contenido que exceda el ancho de la pista puede causar un error.
 

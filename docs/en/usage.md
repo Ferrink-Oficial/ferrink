@@ -14,6 +14,19 @@ Declare display and direction in the same rule. The auto-sized container must be
 <section class="cards"><div>Alpha</div><div>Beta</div><div>Gamma</div></section>
 ```
 
+## Page numbering
+
+In headers and footers, page and total counters accept decimal, Roman and alphabetic formats. Numbering is continuous. Roman numerals fall back to decimal above 3999. Named pages, per-section size changes and counter resets remain pending.
+
+```css
+@page {
+  margin: 30pt;
+  @bottom-center { content: counter(page, upper-roman) "/" counter(pages, decimal-leading-zero); }
+}
+```
+
+`decimal`, `decimal-leading-zero`, `lower-roman`, `upper-roman`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`.
+
 ## Static Grid
 
 The `display: grid; grid-template-columns: 1fr 1fr` subset accepts 2–8 literal `1fr` tracks and an absolute-length `gap`, for example `gap: 10pt`. The container must be a direct child of `body`, with auto-sized leaf block items. Items flow in normal rows in LTR and RTL. Rows are atomic across page breaks; an oversized row fails. Each item requires inline text. Item backgrounds and borders, explicit placement and spans are unsupported. Content exceeding the track width can cause an error.
