@@ -111,3 +111,26 @@ fn visit(node: &DomNode, inherited: Option<&str>) -> Option<SemanticNode> {
 pub fn source_semantics(dom: &ParsedDom) -> SemanticNode {
     visit(&dom.root, None).expect("a parsed document has a document root")
 }
+
+/// Bound inherited language copies and reject semantics this subset cannot represent.
+pub(crate) fn tagged_source(dom: &ParsedDom) -> Result<SemanticNode, crate::RenderError> {
+    let mut pending = vec![&dom.root];
+    while let Some(node) = pending.pop() {
+        if let DomNodeKind::Element { attrs, .. } = &node.kind
+            && attrs.iter().any(|attr| {
+                matches!(attr.name.as_str(), "role" | "hidden" | "inert")
+                    || attr.name.starts_with("aria-")
+                    || (attr.name == "lang" && attr.value.len() > 63)
+            })
+        {
+            return Err(crate::RenderError::new(
+                crate::ErrorCode::UnsupportedFeature,
+                crate::PipelineStage::Normalization,
+                "Tagged text excludes ARIA, role, hidden, inert and language tags over 63 bytes",
+                vec![],
+            ));
+        }
+        pending.extend(&node.children);
+    }
+    Ok(source_semantics(dom))
+}

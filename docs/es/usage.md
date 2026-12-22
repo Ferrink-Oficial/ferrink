@@ -2,6 +2,10 @@
 
 La **engine** es el motor de renderización; la **biblioteca** lo expone a programas Rust; el **worker** es un proceso con protocolo de entrada y salida enmarcado. Esta guía describe el motor nativo y sus límites actuales. Las funciones planeadas se siguen en la [hoja de ruta](roadmap.md).
 
+## Candidato PDF/UA-1
+
+Use `ferrink render input.html -o output.pdf --pdfua1-candidate` o configure `RenderOptions::pdfua1_candidate = true`. Este subconjunto acepta solo elementos `h1`–`h6` y `p` hijos directos de `body` que contengan únicamente texto. Exige título y `lang` en `html`, considera el idioma de cada bloque y rechaza secuencias de texto incompatibles o no admitidas, enlaces, imágenes, tablas, listas y contenido generado. Emite un árbol marcado `Document` e identificación PDF/UA-1 para validación. Esto no establece conformidad; la revisión técnica humana sigue pendiente. Solo se acepta texto negro sobre una página blanca sin pintura. Cada documento requiere validación externa y revisión humana con lector de pantalla y teclado. Esta restricción no verifica el contraste general ni el significado. Este subconjunto exige al menos 6 pt. Las comprobaciones de avance y bandas rechazan superposiciones y posiciones fuera de página, pero no miden los contornos ni garantizan legibilidad. Cada bloque debe contener al menos un glifo con caja de contorno no vacía asociado a contenido distinto de controles o caracteres ignorables. Esto no demuestra tinta rasterizada ni extracción completa.
+
 ## Identificación candidata PDF/A-3b
 
 Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` para activar explícitamente el candidato. La opción configura `RenderOptions::pdfa3b_rgb_icc` y `RenderOptions::pdfa3b_identification = true`. El XMP refleja los metadatos `/Info` e incluye `pdfaid:part` 3 y `pdfaid:conformance` B solo con identificación explícita. ICC por sí solo no añade identificación. Esto no garantiza conformidad; las validaciones y la revisión especializada siguen pendientes.

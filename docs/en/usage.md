@@ -2,6 +2,10 @@
 
 The **engine** is the rendering motor; the **library** exposes it to Rust programs; the **worker** is a process using a framed input/output protocol. This guide describes the native engine and its current limits. Planned features are tracked in the [roadmap](roadmap.md).
 
+## PDF/UA-1 candidate
+
+Use `ferrink render input.html -o output.pdf --pdfua1-candidate` or set `RenderOptions::pdfua1_candidate = true`. This subset accepts only text-only `h1`–`h6` and `p` elements directly under `body`. It requires a title and `html` `lang`, considers each block’s language, and rejects unsupported or mismatched text runs, links, images, tables, lists and generated content. It emits a marked `Document` tree and PDF/UA-1 identification for validation. This does not establish conformance; human technical review remains pending. Only black text on an unpainted white page is accepted. Each document requires external validation and human review with a screen reader and keyboard. This restriction does not verify general contrast or meaning. This subset requires at least 6 pt. Advance and line-band checks reject overlap and off-page positions, but do not measure glyph outlines or guarantee legibility. Each block must contain at least one glyph with a nonempty outline box associated with content other than controls or default-ignorable characters. This does not prove rasterized ink or complete extraction.
+
 ## PDF/A-3b candidate identification
 
 Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` to explicitly enable the candidate. The option sets `RenderOptions::pdfa3b_rgb_icc` and `RenderOptions::pdfa3b_identification = true`. XMP mirrors `/Info` metadata and includes `pdfaid:part` 3 and `pdfaid:conformance` B only with explicit identification. ICC alone adds no identification. This does not guarantee conformance; validation and specialist review gates remain open.

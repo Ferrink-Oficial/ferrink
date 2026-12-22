@@ -3,6 +3,8 @@
 
 ## Sin publicar
 
+- Use `ferrink render input.html -o output.pdf --pdfua1-candidate` o configure `RenderOptions::pdfua1_candidate = true`. Este subconjunto acepta solo elementos `h1`–`h6` y `p` hijos directos de `body` que contengan únicamente texto. Exige título y `lang` en `html`, considera el idioma de cada bloque y rechaza secuencias de texto incompatibles o no admitidas, enlaces, imágenes, tablas, listas y contenido generado. Emite un árbol marcado `Document` e identificación PDF/UA-1 para validación. Esto no establece conformidad; la revisión técnica humana sigue pendiente.
+
 - Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` para activar explícitamente el candidato. La opción configura `RenderOptions::pdfa3b_rgb_icc` y `RenderOptions::pdfa3b_identification = true`. El XMP refleja los metadatos `/Info` e incluye `pdfaid:part` 3 y `pdfaid:conformance` B solo con identificación explícita. ICC por sí solo no añade identificación. Esto no garantiza conformidad; las validaciones y la revisión especializada siguen pendientes.
 
 - Compile con `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /ruta/absoluta/archivo.html`. La opción autoriza solo la ruta absoluta exacta aprobada por el operador, con bytes fijados al inicio; se rechazan bytes modificados. Las demás rutas siguen estáticas. La opción no admite assets, perfil, sesión ni delegación. Funciona con los protocolos clásico y `--job-protocol`. Use solo archivos locales confiables; use un supervisor de proceso para la cancelación.
