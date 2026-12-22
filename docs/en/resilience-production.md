@@ -43,7 +43,7 @@ See [worker-protocol.md](worker-protocol.md) for framing details.
 
 - **Opt-in deterministic mode (`RenderOptions::deterministic = true` / `--deterministic`):** strips volatile `/CreationDate` and `/ModDate` entries, normalizes `/Producer` and `/Creator` to `(Ferrink)` (preserving document-declared `/Title`, `/Author`, `/Subject`, `/Keywords`), assigns PDF resource names (`F0..`, `Im0..`, `GS0..`) in canonical `BTreeMap` key order, embeds deterministic pure-Rust TrueType subsets (`crates/core/engine/src/font_subset.rs`, ISO 32000-1 §9.6.4 `[A-Z]{6}+` prefix derived from SHA-256 of font bytes and retained GIDs), and derives `/ID` from SHA-256 of the PDF body.
 - **Privacy by design and offline default:** zero outbound network access or telemetry by default; default engine, CLI, and worker error/log paths redact credentials, URIs, and common PII via `render_core::security::sanitize_for_log` and `sanitize_uri_for_log`.
-- **Cross-platform verification:** [determinism.yml](../../.github/workflows/determinism.yml) compares SHA-256 digests of pinned fixtures across Linux (`ubuntu-24.04`), Windows (`windows-latest`), macOS (`macos-latest`), and WebAssembly (`wasm32-wasip1`). Local Linux verification passes via `tests/determinism_privacy_validation.py`; cross-platform approval requires green CI on all 4 targets.
+- **Cross-platform verification:** [determinism.yml](../../.github/workflows/determinism.yml) compares SHA-256 digests of pinned fixtures across Linux (`ubuntu-24.04`), Windows (`windows-latest`), macOS (`macos-latest`), and WebAssembly (`wasm32-wasip1`). Run [`51025106528`](https://github.com/Ferrink-Oficial/ferrink/actions/runs/51025106528) verified identical SHA-256 digests across all 4 targets; separate textual/structural/visual fidelity is audited in `tests/evidence/pilot-report.json`.
 
 ## Release Controls, SLOs, and Rollout
 
@@ -52,6 +52,8 @@ See [worker-protocol.md](worker-protocol.md) for framing details.
   - `generate-sbom`: generates a CycloneDX 1.5 JSON SBOM from `Cargo.lock`, `requirements.txt`, `rust-toolchain.toml`, and `deny.toml`.
   - `generate-manifest` / `verify-manifest`: binds the `pdf-worker` binary SHA-256, SBOM, `Cargo.lock`, `deny.toml`, `slo-policy.json`, git commit, and `rollback_target` digest, failing closed on any mismatch.
   - `rollout`: runs an audited shadow, canary, and fault-injection automatic rollback exercise against real `pdf-worker --session` subprocesses.
+- **Controlled real-corpus pilot (`tools/validation/pilot.py`):** exercises all 6 templates in `tests/corpus/real/catalog.json` plus the 4 deterministic fixtures across shadow, canary (`10%`, `50%`, `100%`), fault-injection rollback (with structural recovery checks), sanitized JSON logs, Prometheus/JSON metrics, PII redaction probes, textual (`pypdf` strict + `pypdfium2`) and structural (`ferrink validate --iso32000 --json` + mandatory `qpdf --check`) validation, plus WeasyPrint 70.0 150 DPI visual comparison (`<= 0.05`, `delta=16`) on the 4 deterministic fixtures. Full real-corpus visual, link, bookmark, image, SVG, and metadata checks live in `tests/real_document_validation.py` (`tests/evidence/real-document-evals.json`).
+- **Consolidated M6 evidence and honest scope:** `tests/evidence/resilience-verification.json`, `tests/evidence/pilot-report.json`, and `tests/evidence/resilience-local.json` record CI determinism run [`51025106528`](https://github.com/Ferrink-Oficial/ferrink/actions/runs/51025106528), pre-PR `Checks` resilience run [`51025106473`](https://github.com/Ferrink-Oficial/ferrink/actions/runs/51025106473), initial fuzzing crash run [`50947471721`](https://github.com/Ferrink-Oficial/ferrink/actions/runs/50947471721) (fixed `data:` UTF-8 char-boundary panic) and post-fix 5/5 green run [`51046253886`](https://github.com/Ferrink-Oficial/ferrink/actions/runs/51046253886), plus the `supervisor.rs` `nix::sys::signal::killpg` fix for Ubuntu 24.04 `procps-ng 4.0.4`. GitHub-hosted Ubuntu 24.04 runners restrict unprivileged user namespaces via AppArmor, so `--require-net-ns` stays off in CI while full `bwrap` network/mount namespace isolation is verified locally in `tests/evidence/resilience-local.json`; `qpdf` and `pypdfium2` are enabled in `.github/workflows/checks.yml`.
 - **Optional Azure scenario:** core validation is provider-independent; when an Azure environment exists, workers run in ephemeral credential-free sandboxes with conditional writes and scoped managed identities as documented in [ADR 003](architecture/003-service-and-sdks.md).
 
 ## Verification
@@ -59,6 +61,7 @@ See [worker-protocol.md](worker-protocol.md) for framing details.
 ```bash
 cargo test --locked --workspace
 cargo build --locked --release -p ferrink-worker -p ferrink-cli
-python tests/resilience_validation.py --output runs/ci/resilience/report.json
-python tests/determinism_privacy_validation.py --mode verify-local --output runs/ci/determinism/report.json
+python3 tests/resilience_validation.py --output runs/m6/resilience-local.json --require-net-ns
+python3 tools/validation/pilot.py --output tests/evidence/pilot-report.json
+python3 tests/determinism_privacy_validation.py --mode verify-local --output runs/ci/determinism/report.json
 ```

@@ -1,6 +1,7 @@
 //! Stage 7: Deterministic PDF 1.7 serialization with embedded TrueType fonts,
 //! `/FlateDecode` streams, `/ToUnicode` CMaps, metadata escaping, and exact xref offsets.
 
+mod ua;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -33,7 +34,15 @@ pub fn serialize_pdf(
     limits: &RenderLimits,
     deterministic: bool,
 ) -> Result<Pdf, RenderError> {
-    serialize_pdf_with_options(display_list, fonts, clock, limits, deterministic, None)
+    serialize_pdf_with_options(
+        display_list,
+        fonts,
+        clock,
+        limits,
+        deterministic,
+        None,
+        None,
+    )
 }
 
 pub(crate) fn serialize_pdf_with_options(
@@ -43,6 +52,7 @@ pub(crate) fn serialize_pdf_with_options(
     limits: &RenderLimits,
     deterministic: bool,
     options: Option<&crate::RenderOptions>,
+    source: Option<&crate::semantics::SemanticNode>,
 ) -> Result<Pdf, RenderError> {
     let attachment = options.and_then(|o| o.xml_attachment.as_ref());
     let pdfa3b_rgb_icc = options.and_then(|o| o.pdfa3b_rgb_icc.as_deref());
@@ -194,7 +204,8 @@ pub(crate) fn serialize_pdf_with_options(
         let tounicode_stream = build_tounicode_stream(&info.used_gids);
         let w_array = build_widths_array(face, &info.used_gids);
 
-        let (ps_name, font_bytes) = if deterministic {
+        let subset_fonts = deterministic || options.is_none_or(|o| o.subset_fonts);
+        let (ps_name, font_bytes) = if subset_fonts {
             let gid_set: BTreeSet<u16> = info.used_gids.keys().copied().collect();
             if let Some(subset) = crate::font_subset::subset_truetype_deterministic(face, &gid_set)
             {
@@ -324,6 +335,11 @@ pub(crate) fn serialize_pdf_with_options(
         page_obj_ids.push(page_id);
     }
 
+    let tags = if let Some(source) = source {
+        ua::build(source, display_list, fonts, &page_obj_ids, &mut objects)?
+    } else {
+        String::new()
+    };
     let dest_lookup: BTreeMap<&str, (usize, f32)> = display_list
         .destinations
         .iter()
@@ -336,6 +352,11 @@ pub(crate) fn serialize_pdf_with_options(
 
     for (page_idx, page) in display_list.pages.iter().enumerate() {
         let page_id = page_obj_ids[page_idx];
+        let struct_parent = if source.is_some() {
+            format!(" /StructParents {page_idx} /Tabs /S")
+        } else {
+            String::new()
+        };
         let mut page_shadings: Vec<(String, usize)> = Vec::new();
         let mut op_shading_names: Vec<Option<String>> = vec![None; page.ops.len()];
         for (op_idx, op) in page.ops.iter().enumerate() {
@@ -396,6 +417,7 @@ pub(crate) fn serialize_pdf_with_options(
             &image_obj_ids,
             &ext_gstate_obj_ids,
             &op_shading_names,
+            source.is_some(),
         );
         if print.crop_marks {
             // Each line ends 6 pt beyond the bleed edge; marks are 12 pt long.
@@ -534,7 +556,7 @@ pub(crate) fn serialize_pdf_with_options(
             String::new()
         };
         let page_dict = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [{} {} {} {}]{boxes} /Resources << /Font << {font_res}>>{xobject_entry}{gs_entry}{sh_entry} >>{annots_entry} /Contents {content_id} 0 R >>",
+            "<< /Type /Page{struct_parent} /Parent 2 0 R /MediaBox [{} {} {} {}]{boxes} /Resources << /Font << {font_res}>>{xobject_entry}{gs_entry}{sh_entry} >>{annots_entry} /Contents {content_id} 0 R >>",
             fmt_f32(-extra),
             fmt_f32(-extra),
             fmt_f32(page.width_pt + extra),
@@ -629,7 +651,7 @@ pub(crate) fn serialize_pdf_with_options(
         .map(|id| format!(" /Outlines {id} 0 R /PageMode /UseOutlines"))
         .unwrap_or_default();
     objects[0] = format!(
-        "<< /Type /Catalog /Pages 2 0 R{lang_entry}{names_entry}{outlines_entry}{af_entry}{archival_entries} >>"
+        "<< /Type /Catalog /Pages 2 0 R{lang_entry}{names_entry}{outlines_entry}{af_entry}{archival_entries}{tags} >>"
     )
     .into_bytes();
 
@@ -995,6 +1017,7 @@ fn build_page_content(
     image_obj_ids: &BTreeMap<ContentHash, (usize, String)>,
     ext_gstate_obj_ids: &BTreeMap<(u16, u16), (usize, String)>,
     op_shading_names: &[Option<String>],
+    tagged: bool,
 ) -> Vec<u8> {
     let mut out = String::new();
     let mut current_fill_color: Option<(f32, f32, f32)> = None;
@@ -1181,6 +1204,9 @@ fn build_page_content(
                 let Some((_, pdf_font_name)) = font_obj_ids.get(font_id) else {
                     continue;
                 };
+                if tagged {
+                    let _ = writeln!(out, "/Span << /MCID {op_idx} >> BDC");
+                }
                 let face = fonts.get(*font_id);
                 let units_per_em = face.map(|f| f.units_per_em).unwrap_or(1000);
 
@@ -1280,6 +1306,9 @@ fn build_page_content(
                     }
                 }
                 out.push_str("ET\n");
+                if tagged {
+                    out.push_str("EMC\n");
+                }
             }
         }
     }

@@ -6,6 +6,10 @@ A **engine** é o motor de renderização; a **biblioteca** é a interface Rust 
 
 O subconjunto `display: grid; grid-template-columns: 1fr 1fr` aceita de 2 a 8 trilhas literais `1fr` e `gap` em comprimento absoluto, por exemplo `gap: 10pt`. O contêiner deve ser filho direto de `body`, com itens de tamanho automático que sejam blocos folha. Itens fluem em linhas na ordem normal, com suporte a LTR e RTL. Linhas são atômicas nas quebras de página; uma linha maior que a área disponível causa erro. Cada item exige texto em linha. Fundos e bordas dos itens, posicionamento explícito e spans ficam fora do recorte. Conteúdo que excede a largura da trilha pode causar erro.
 
+## Candidato PDF/UA-1
+
+Use `ferrink render input.html -o output.pdf --pdfua1-candidate` ou defina `RenderOptions::pdfua1_candidate = true`. Este recorte aceita apenas `h1`–`h6` e `p` filhos diretos de `body`, contendo somente texto. Exige título e `lang` em `html`, considera o idioma de cada bloco e rejeita sequências de texto incompatíveis ou não suportadas, links, imagens, tabelas, listas e conteúdo gerado. Emite uma árvore marcada `Document` e identificação PDF/UA-1 para validação. Isso não estabelece conformidade; a revisão técnica humana permanece pendente. Apenas texto preto sobre página branca sem pintura é aceito. Cada documento requer validação externa e revisão humana com leitor de tela e teclado. Essa restrição não verifica contraste geral nem significado. O tamanho mínimo deste recorte é 6 pt. A checagem de avanços e faixas de linha recusa sobreposição e saída da página, mas não mede os contornos dos glifos nem garante legibilidade. Cada bloco deve conter pelo menos um glifo com caixa de contorno não vazia associado a conteúdo que não seja controle ou caractere ignorável. Isso não prova tinta rasterizada ou extração integral.
+
 ## Identificação candidata PDF/A-3b
 
 Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` para ativar explicitamente o candidato. A opção configura `RenderOptions::pdfa3b_rgb_icc` e `RenderOptions::pdfa3b_identification = true`. O XMP espelha os metadados `/Info` e inclui `pdfaid:part` 3 e `pdfaid:conformance` B somente com identificação explícita. ICC isolado não adiciona identificação. Isso não garante conformidade; validação e revisão especializada permanecem pendentes.
@@ -144,7 +148,7 @@ python -m bench.release generate-sbom --output runs/sbom.cdx.json
 python -m bench.release rollout --binary target/release/pdf-worker --output runs/rollout-audit.json
 ```
 
-Em Rust, defina `RenderOptions::deterministic = true` para saída reproduzível bit a bit (ordenação canônica de recursos via `BTreeMap`, remoção de timestamps voláteis, `/Producer` e `/Creator` normalizados, `/ID` determinístico via SHA-256 e subsetting TrueType determinístico em Rust puro). Use `ferrink::security::sanitize_for_log` para redigir credenciais, tokens, URIs, e-mails, CPFs, SSNs e cartões válidos por Luhn antes de emitir logs operacionais.
+Em Rust, `RenderOptions::subset_fonts` é `true` por padrão, incorporando subconjuntos TrueType determinísticos contendo apenas glifos usados e dependências compostas (fontes não-TrueType ou malformadas voltam para incorporação completa; defina `subset_fonts = false` para incorporar fontes completas quando `deterministic` for `false`). Defina `RenderOptions::deterministic = true` para saída reproduzível bit a bit (ordenação canônica de recursos via `BTreeMap`, remoção de timestamps voláteis, `/Producer` e `/Creator` normalizados, `/ID` determinístico via SHA-256 e subsetting TrueType determinístico obrigatório). Use `ferrink::security::sanitize_for_log` para redigir credenciais, tokens, URIs, e-mails, CPFs, SSNs e cartões válidos por Luhn antes de emitir logs operacionais.
 
 Consulte [Resiliência e Integração de Produção](resilience-production.md) para políticas de segurança, limites e SLOs.
 

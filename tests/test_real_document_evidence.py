@@ -142,7 +142,7 @@ class RealDocumentEvidenceTest(unittest.TestCase):
     def test_invoice_profile_evidence_matches_pinned_hashes_and_thresholds(self) -> None:
         thresholds = json.loads((ROOT / "tests/real_document_thresholds.json").read_text(encoding="utf-8"))
         evidence = json.loads(
-            (ROOT / "tests/evidence/m4-invoice-profile-evidence.json").read_text(encoding="utf-8")
+            (ROOT / "tests/evidence/invoice-profile.json").read_text(encoding="utf-8")
         )
         self.assertEqual(evidence["issue"], "#34")
         self.assertFalse(evidence["closes_full_m4_gate"])
@@ -161,7 +161,7 @@ class RealDocumentEvidenceTest(unittest.TestCase):
 
     def test_m4_evals_evidence_and_no_stale_bidi_claims(self) -> None:
         thresholds = json.loads((ROOT / "tests/real_document_thresholds.json").read_text(encoding="utf-8"))
-        evidence_path = ROOT / "tests/evidence/m4-evals-and-benchmarks.json"
+        evidence_path = ROOT / "tests/evidence/real-document-evals.json"
         evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
         self.assertEqual(evidence["milestone"], "M4")
         self.assertEqual(evidence["pinned_hashes"]["font_manifest_sha256"], thresholds["font_manifest_sha256"])

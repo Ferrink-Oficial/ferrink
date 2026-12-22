@@ -1,0 +1,33 @@
+{
+  "sha256": "78011f1e3713a601b99893512705ee653ef64d116df487518eae9fa153e1b902",
+  "profiles": {
+    "ua1": {
+      "command": [
+        "verapdf",
+        "-f",
+        "ua1",
+        "--format",
+        "xml",
+        "/tmp/tmp9dpzad4_/report.pdf"
+      ],
+      "status": "failed",
+      "counts": {
+        "passedRules": "105",
+        "failedRules": "1",
+        "passedChecks": "345",
+        "failedChecks": "1"
+      },
+      "failures": [
+        {
+          "specification": "ISO 14289-1:2014",
+          "clause": "7.1",
+          "testNumber": "10",
+          "status": "failed",
+          "failedChecks": "1",
+          "tags": "syntax"
+        }
+      ]
+    }
+  },
+  "human_review": "not_executed"
+}

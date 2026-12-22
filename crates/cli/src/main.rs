@@ -38,6 +38,7 @@ Options for `render` and `inspect`:
   --layout-json <FILE>          Write structured paginated layout sidecar as JSON (`render` only)
   --preview-svg-dir <DIR>       Export per-page SVG previews from the display list (`render` only)
   --javascript                  Run trusted inline scripts (requires javascript feature)
+  --pdfua1-candidate            PDF/UA-1 candidate; validate each PDF externally and review with screen reader and keyboard
   --pdfa3b-candidate <RGB.icc>  Embed RGB and PDF/A-3b candidate identification; validate each PDF externally
   --deterministic               Strip volatile metadata, subset fonts, and emit SHA-256 `/ID` (`render` only)
 ";
@@ -90,6 +91,7 @@ fn cmd_render(args: &[String]) -> ExitCode {
     let mut layout_json: Option<PathBuf> = None;
     let mut preview_svg_dir: Option<PathBuf> = None;
     let mut deterministic = false;
+    let mut pdfua1_candidate = false;
     let mut pdfa_icc: Option<PathBuf> = None;
 
     let mut i = 0;
@@ -161,6 +163,10 @@ fn cmd_render(args: &[String]) -> ExitCode {
                 };
                 preview_svg_dir = Some(PathBuf::from(val));
                 i += 2;
+            }
+            "--pdfua1-candidate" => {
+                pdfua1_candidate = true;
+                i += 1;
             }
             "--pdfa3b-candidate" => {
                 if pdfa_icc.is_some() {
@@ -258,6 +264,7 @@ fn cmd_render(args: &[String]) -> ExitCode {
             }
         }
     }
+    options.pdfua1_candidate = pdfua1_candidate;
     #[cfg(feature = "javascript")]
     let options = RenderOptions {
         javascript,

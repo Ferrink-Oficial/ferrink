@@ -106,8 +106,16 @@ fn deterministic_font_subsetting_reduces_size_preserves_composites_and_changes_t
             &RenderInput::from_bytes(html_small),
             &RenderOptions {
                 deterministic: false,
+                subset_fonts: false,
                 ..RenderOptions::default()
             },
+        )
+        .unwrap()
+        .pdf;
+    let default_sub_pdf = engine
+        .render(
+            &RenderInput::from_bytes(html_small),
+            &RenderOptions::default(),
         )
         .unwrap()
         .pdf;
@@ -116,6 +124,7 @@ fn deterministic_font_subsetting_reduces_size_preserves_composites_and_changes_t
             &RenderInput::from_bytes(html_small),
             &RenderOptions {
                 deterministic: true,
+                subset_fonts: false, // deterministic forces subsetting
                 ..RenderOptions::default()
             },
         )
@@ -144,6 +153,12 @@ fn deterministic_font_subsetting_reduces_size_preserves_composites_and_changes_t
 
     assert_eq!(sub_pdf_1.as_bytes(), sub_pdf_2.as_bytes());
     assert!(
+        default_sub_pdf.as_bytes().len() < full_pdf.as_bytes().len() / 5,
+        "default subset PDF ({}) should be much smaller than full-font PDF ({})",
+        default_sub_pdf.as_bytes().len(),
+        full_pdf.as_bytes().len()
+    );
+    assert!(
         sub_pdf_1.as_bytes().len() < full_pdf.as_bytes().len(),
         "subset PDF ({}) should be smaller than full-font PDF ({})",
         sub_pdf_1.as_bytes().len(),
@@ -154,17 +169,33 @@ fn deterministic_font_subsetting_reduces_size_preserves_composites_and_changes_t
         sha256(sub_pdf_diff.as_bytes())
     );
 
-    // Verify ISO 32000-1 §9.6.4 `[A-Z]{6}+PostScriptName` subset prefix.
-    let raw = String::from_utf8_lossy(sub_pdf_1.as_bytes());
-    let base_font_pos = raw.find("/BaseFont /").expect("missing /BaseFont");
-    let after = &raw[base_font_pos + "/BaseFont /".len()..];
-    let prefix = &after[..7];
-    assert_eq!(prefix.as_bytes()[6], b'+', "expected subset tag+: {prefix}");
+    // Verify ISO 32000-1 §9.6.4 `[A-Z]{6}+PostScriptName` subset prefix on default and deterministic PDFs.
+    for (label, pdf) in [("default", &default_sub_pdf), ("deterministic", &sub_pdf_1)] {
+        let raw = String::from_utf8_lossy(pdf.as_bytes());
+        let base_font_pos = raw.find("/BaseFont /").expect("missing /BaseFont");
+        let after = &raw[base_font_pos + "/BaseFont /".len()..];
+        let prefix = &after[..7];
+        assert_eq!(
+            prefix.as_bytes()[6],
+            b'+',
+            "{label}: expected subset tag+: {prefix}"
+        );
+        assert!(
+            prefix.as_bytes()[..6]
+                .iter()
+                .all(|b| b.is_ascii_uppercase()),
+            "{label}: subset tag must be 6 uppercase ASCII letters: {prefix}"
+        );
+    }
+
+    // Opting out of subsetting embeds the full font without a subset prefix.
+    let full_raw = String::from_utf8_lossy(full_pdf.as_bytes());
+    let full_base_pos = full_raw.find("/BaseFont /").expect("missing /BaseFont");
+    let full_after = &full_raw[full_base_pos + "/BaseFont /".len()..];
     assert!(
-        prefix.as_bytes()[..6]
-            .iter()
-            .all(|b| b.is_ascii_uppercase()),
-        "subset tag must be 6 uppercase ASCII letters: {prefix}"
+        !full_after.starts_with(|c: char| c.is_ascii_uppercase())
+            || full_after.as_bytes().get(6) != Some(&b'+'),
+        "subset_fonts=false should not emit a subset tag prefix"
     );
 
     // Direct subsetter check: valid TrueType succeeds deterministically and rejects malformed bytes.
@@ -176,8 +207,51 @@ fn deterministic_font_subsetting_reduces_size_preserves_composites_and_changes_t
     assert_eq!(s1, s2);
     assert!(s1.bytes.len() < face.bytes.len());
 
+    let iso_default = validate_pdf_iso32000(default_sub_pdf.as_bytes());
+    assert!(
+        iso_default.valid,
+        "default subset ISO 32000 findings: {:?}",
+        iso_default.findings
+    );
     let iso = validate_pdf_iso32000(sub_pdf_1.as_bytes());
     assert!(iso.valid, "ISO 32000 findings: {:?}", iso.findings);
+}
+
+#[test]
+fn default_font_subsetting_preserves_multipage_pagination_glyphs() {
+    let engine = Engine::default();
+    let html = "<!doctype html><html><body>\
+        <p>Page one: Ação 0123456789.</p>\
+        <p style=\"page-break-before: always;\">Page two: <b>Bold</b> <i>Italic</i> Ω Ж.</p>\
+        </body></html>";
+    let pdf = engine
+        .render(&RenderInput::from_bytes(html), &RenderOptions::default())
+        .unwrap()
+        .pdf;
+    let iso = validate_pdf_iso32000(pdf.as_bytes());
+    assert!(iso.valid, "ISO 32000 findings: {:?}", iso.findings);
+    let raw = String::from_utf8_lossy(pdf.as_bytes());
+    assert!(raw.contains("/Count 2"), "expected 2-page PDF");
+    let mut base_fonts = 0usize;
+    for chunk in raw.split("/BaseFont /").skip(1) {
+        let prefix = &chunk[..7];
+        assert_eq!(
+            prefix.as_bytes()[6],
+            b'+',
+            "expected subset tag+ in /BaseFont /{prefix}"
+        );
+        assert!(
+            prefix.as_bytes()[..6]
+                .iter()
+                .all(|b| b.is_ascii_uppercase()),
+            "subset tag must be 6 uppercase ASCII letters: {prefix}"
+        );
+        base_fonts += 1;
+    }
+    assert!(
+        base_fonts >= 4,
+        "expected Type0 and CIDFontType2 entries for multiple faces, got {base_fonts}"
+    );
 }
 
 #[test]

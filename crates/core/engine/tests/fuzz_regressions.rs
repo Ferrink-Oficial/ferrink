@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use render_core::assets::{decode_image, parse_data_uri};
+use render_core::assets::{decode_image, parse_data_uri, resolve_asset_uri};
 use render_core::font_subset::subset_truetype_deterministic;
 use render_core::fonts::{FontCatalog, FontStyle, FontWeight};
 use render_core::{CompatibilityMode, Engine, RenderInput, RenderLimits, RenderOptions};
@@ -160,6 +160,13 @@ fn replay_fuzz_asset_decoders_corpus_and_regressions() {
             let _ = decode_image(data, &limits, &mut decoded_bytes);
             if let Ok(text) = std::str::from_utf8(data) {
                 let _ = parse_data_uri(text, limits.max_resource_bytes);
+                let _ = resolve_asset_uri(
+                    text,
+                    None,
+                    &render_core::DenyAllResolver,
+                    limits.max_resource_bytes,
+                );
+                let _ = render_core::security::sanitize_uri_for_log(text);
             }
             if let Ok(face) = FontCatalog::parse_face_bytes(
                 data.to_vec(),
@@ -174,4 +181,13 @@ fn replay_fuzz_asset_decoders_corpus_and_regressions() {
             }
         });
     }
+}
+
+#[test]
+fn data_uri_utf8_boundary_does_not_panic() {
+    let input = "data\u{0187}ext/plain;SGVsbG8=";
+    assert!(parse_data_uri(input, 1024).is_err());
+    assert!(resolve_asset_uri(input, None, &render_core::DenyAllResolver, 1024).is_err());
+    let sanitized = render_core::security::sanitize_uri_for_log(input);
+    assert!(!sanitized.is_empty());
 }

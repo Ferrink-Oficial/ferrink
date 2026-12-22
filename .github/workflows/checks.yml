@@ -40,6 +40,8 @@ jobs:
         run: |
           cargo test --locked -p ferrink-cli --features javascript --test javascript
           cargo build --locked -p ferrink-cli --features javascript
+          python tests/ua_candidate.py target/debug/ferrink
+
           python tests/archive_candidate.py target/debug/ferrink /usr/share/color/icc/sRGB.icc
           python tests/inline_js.py target/debug/ferrink
           cargo test --locked -p ferrink-worker --features javascript --test trusted_js
@@ -109,8 +111,11 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-      - name: Install Python dependencies
-        run: python -m pip install pypdf==7.3.1 psutil==7.2.2 Pillow==13.0.0
+      - name: Install qpdf and Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qpdf
+          python -m pip install pypdf==7.3.1 pypdfium2==5.15.2 psutil==7.2.2 Pillow==13.0.0
       - name: Resilience validation (all sections)
         timeout-minutes: 3
         run: |

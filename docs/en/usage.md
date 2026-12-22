@@ -6,6 +6,10 @@ The **engine** is the rendering motor; the **library** exposes it to Rust progra
 
 The `display: grid; grid-template-columns: 1fr 1fr` subset accepts 2–8 literal `1fr` tracks and an absolute-length `gap`, for example `gap: 10pt`. The container must be a direct child of `body`, with auto-sized leaf block items. Items flow in normal rows in LTR and RTL. Rows are atomic across page breaks; an oversized row fails. Each item requires inline text. Item backgrounds and borders, explicit placement and spans are unsupported. Content exceeding the track width can cause an error.
 
+## PDF/UA-1 candidate
+
+Use `ferrink render input.html -o output.pdf --pdfua1-candidate` or set `RenderOptions::pdfua1_candidate = true`. This subset accepts only text-only `h1`–`h6` and `p` elements directly under `body`. It requires a title and `html` `lang`, considers each block’s language, and rejects unsupported or mismatched text runs, links, images, tables, lists and generated content. It emits a marked `Document` tree and PDF/UA-1 identification for validation. This does not establish conformance; human technical review remains pending. Only black text on an unpainted white page is accepted. Each document requires external validation and human review with a screen reader and keyboard. This restriction does not verify general contrast or meaning. This subset requires at least 6 pt. Advance and line-band checks reject overlap and off-page positions, but do not measure glyph outlines or guarantee legibility. Each block must contain at least one glyph with a nonempty outline box associated with content other than controls or default-ignorable characters. This does not prove rasterized ink or complete extraction.
+
 ## PDF/A-3b candidate identification
 
 Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` to explicitly enable the candidate. The option sets `RenderOptions::pdfa3b_rgb_icc` and `RenderOptions::pdfa3b_identification = true`. XMP mirrors `/Info` metadata and includes `pdfaid:part` 3 and `pdfaid:conformance` B only with explicit identification. ICC alone adds no identification. This does not guarantee conformance; validation and specialist review gates remain open.
@@ -144,7 +148,7 @@ python -m bench.release generate-sbom --output runs/sbom.cdx.json
 python -m bench.release rollout --binary target/release/pdf-worker --output runs/rollout-audit.json
 ```
 
-In Rust, set `RenderOptions::deterministic = true` for bit-reproducible output (canonical `BTreeMap` resource ordering, volatile timestamp stripping, normalized `/Producer` and `/Creator`, deterministic SHA-256 `/ID`, and pure-Rust deterministic TrueType subsetting). Use `ferrink::security::sanitize_for_log` to redact credentials, tokens, URIs, emails, CPFs, SSNs, and Luhn-valid card numbers before emitting operational logs.
+In Rust, `RenderOptions::subset_fonts` defaults to `true`, embedding deterministic TrueType font subsets containing only used glyphs and composite dependencies (non-TrueType or malformed fonts fall back to full embedding; set `subset_fonts = false` to embed full fonts when `deterministic` is `false`). Set `RenderOptions::deterministic = true` for bit-reproducible output (canonical `BTreeMap` resource ordering, volatile timestamp stripping, normalized `/Producer` and `/Creator`, deterministic SHA-256 `/ID`, and forced deterministic TrueType subsetting). Use `ferrink::security::sanitize_for_log` to redact credentials, tokens, URIs, emails, CPFs, SSNs, and Luhn-valid card numbers before emitting operational logs.
 
 See [Resilience and Production Integration](resilience-production.md) for security policies, limits, and SLOs.
 

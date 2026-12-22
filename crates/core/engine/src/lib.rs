@@ -409,6 +409,10 @@ impl Engine {
                 &mut diagnostics,
             )
         })?;
+        let ua_source = options
+            .pdfua1_candidate
+            .then(|| semantics::tagged_source(&parsed))
+            .transpose()?;
         let kept_parsed = if capture_artifacts {
             Some(parsed)
         } else {
@@ -431,6 +435,31 @@ impl Engine {
                 &mut diagnostics,
             )
         })?;
+        if options.pdfua1_candidate {
+            let p = &styled.page_style;
+            if [
+                &p.top_left,
+                &p.top_center,
+                &p.top_right,
+                &p.bottom_left,
+                &p.bottom_center,
+                &p.bottom_right,
+            ]
+            .iter()
+            .any(|b| b.is_some())
+                || options.page.print.crop_marks
+                || options.pdfa3b_rgb_icc.is_some()
+                || options.xml_attachment.is_some()
+                || !options.mode.is_strict()
+            {
+                return Err(RenderError::new(
+                    ErrorCode::UnsupportedFeature,
+                    PipelineStage::Styles,
+                    "Tagged text requires strict mode without generated content or attachments",
+                    vec![],
+                ));
+            }
+        }
         let kept_normalized = if capture_artifacts {
             Some(normalized)
         } else {
@@ -542,6 +571,7 @@ impl Engine {
                 &options.limits,
                 options.deterministic,
                 Some(options),
+                ua_source.as_ref(),
             )
         })?;
 
