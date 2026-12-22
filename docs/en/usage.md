@@ -114,3 +114,9 @@ use ferrink::options::{PrintOptions, RenderOptions};
 let mut options = RenderOptions::default();
 options.page.print = PrintOptions { bleed_pt: 9.0, crop_marks: true };
 ```
+
+## Optional Rust XML attachment
+
+Set `RenderOptions::xml_attachment` to an `XmlAttachment` containing a plain ASCII `.xml` filename, nonempty bytes, and an `XmlRelationship` (`Source`, `Data`, `Alternative`, or `Supplement`). The filename must contain only ASCII letters, digits, `.`, `_`, or `-` and be at most 255 bytes. Attachment bytes are limited by `max_resource_bytes` and `max_pdf_bytes`. The emitter stores bytes unchanged, adds an embedded-file name tree and catalog `/AF`, and retains named destinations. The caller must validate XML, schema, invoice semantics, and the required relationship. This does not implement a Factur-X/ZUGFeRD profile. Profile checks and independent veraPDF and fiscal-validator evidence are still required. No conformance is claimed.
+
+For an experimental PDF/A-3b candidate, set `RenderOptions::pdfa3b_rgb_icc` to caller-supplied RGB ICC bytes. This emits basic XMP and an ICC output intent but deliberately omits PDF/A identification. Only the ICC header is checked; validate the profile and each resulting document independently. The document does not claim PDF/A conformance. `cargo run -p render-core --example pdfa3b_candidate -- RGB.icc invoice.xml output.pdf` is a runnable example.

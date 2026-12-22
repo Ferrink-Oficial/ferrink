@@ -1,9 +1,12 @@
 # Changelog
 
+
 ## Unreleased
 
 - Add a provisional [source semantics inventory](source-semantics.md) for PDF/UA groundwork; it does not emit tagged PDFs or validate conformance.
 - Extend native `@page size` with named paper sizes, orientation and square lengths; named page selectors remain unsupported.
+
+- XML attachment building block; PDF/A and fiscal profiles remain unimplemented. For an experimental PDF/A-3b candidate, set `RenderOptions::pdfa3b_rgb_icc` to caller-supplied RGB ICC bytes. This emits basic XMP and an ICC output intent but deliberately omits PDF/A identification. Only the ICC header is checked; validate the profile and each resulting document independently. The document does not claim PDF/A conformance. `cargo run -p render-core --example pdfa3b_candidate -- RGB.icc invoice.xml output.pdf` is a runnable example.
 
 - Advance M6 resilience and production controls: consolidate the premature pre-`v0.1` `protocol_v2` / `--protocol v2` worker interface into `session` (`--session`, `version: 1`, `crates/worker/src/session.rs`); wire `--ops-max-attempts`, `--metrics-prometheus-file`, `PublishStage` crash-consistency hooks, zombie lock cleanup, and cross-tenant idempotency isolation; add `RenderLimits::max_table_cells` (default `200_000`) and layout/pagination `CancelToken` checks; add the `fuzz_asset_decoders` target, seed corpora, minimized regressions replayed on stable Rust (`crates/core/engine/tests/fuzz_regressions.rs`), OSS-Fuzz config (`fuzz/oss-fuzz/`), and `.github/workflows/fuzz.yml`; add opt-in `RenderOptions::deterministic` / `ferrink render --deterministic` with pure-Rust deterministic TrueType subsetting (`render_core::font_subset`), canonical `BTreeMap` resource ordering, volatile timestamp stripping, and SHA-256 `/ID`; share LGPD/GDPR redaction (`render_core::security::{sanitize_for_log, sanitize_uri_for_log}`) across core, CLI, and worker; and add the 4-target cross-platform CI matrix (`.github/workflows/determinism.yml` for Linux, Windows, macOS, and `wasm32-wasip1`, pending remote execution before closing Issue #6).
 

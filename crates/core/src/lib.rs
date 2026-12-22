@@ -40,7 +40,8 @@ pub mod options {
     pub use render_core::options::{
         AuthorizedFileResolver, CancelToken, DenyAllResolver, InputEncoding, Margins,
         MemoryResolver, PageOptions, PageSize, PdfTimestamp, PrintOptions, RenderInput,
-        RenderLimits, RenderOptions, ResourceError, ResourceResolver,
+        RenderLimits, RenderOptions, ResourceError, ResourceResolver, XmlAttachment,
+        XmlRelationship,
     };
 }
 

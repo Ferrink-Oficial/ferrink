@@ -496,6 +496,24 @@ impl ResourceResolver for MemoryResolver {
 }
 
 /// Options governing a single render invocation.
+/// Relationship of an embedded XML file to the PDF document.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum XmlRelationship {
+    Source,
+    Data,
+    Alternative,
+    Supplement,
+}
+
+/// Opaque XML bytes to embed. The caller must validate the XML and fiscal profile.
+#[derive(Debug, Clone)]
+pub struct XmlAttachment {
+    /// Plain ASCII filename ending in `.xml`, without path separators.
+    pub filename: String,
+    pub bytes: Vec<u8>,
+    pub relationship: XmlRelationship,
+}
+
 #[derive(Clone)]
 pub struct RenderOptions {
     pub page: PageOptions,
@@ -511,6 +529,11 @@ pub struct RenderOptions {
     /// When enabled, strips volatile PDF timestamps, normalizes producer/creator metadata,
     /// embeds deterministic TrueType subsets, and derives `/ID` from SHA-256 of the body.
     pub deterministic: bool,
+    /// Optional XML attachment; does not enable or claim PDF/A or fiscal conformance.
+    pub xml_attachment: Option<XmlAttachment>,
+    /// Request PDF/A-3b candidate metadata and output intent using caller-supplied ICC bytes.
+    /// This does not establish conformance; validate each output independently.
+    pub pdfa3b_rgb_icc: Option<Vec<u8>>,
 }
 
 impl Default for RenderOptions {
@@ -525,6 +548,8 @@ impl Default for RenderOptions {
             cancel_token: None,
             tenant_id: None,
             deterministic: false,
+            xml_attachment: None,
+            pdfa3b_rgb_icc: None,
         }
     }
 }
@@ -539,6 +564,10 @@ impl fmt::Debug for RenderOptions {
             .field("locale", &self.locale)
             .field("tenant_id", &self.tenant_id)
             .field("deterministic", &self.deterministic)
+            .field(
+                "xml_attachment",
+                &self.xml_attachment.as_ref().map(|a| &a.filename),
+            )
             .finish_non_exhaustive()
     }
 }
