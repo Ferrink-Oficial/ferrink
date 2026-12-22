@@ -42,6 +42,9 @@ jobs:
           cargo build --locked -p ferrink-cli --features javascript
           python tests/archive_candidate.py target/debug/ferrink /usr/share/color/icc/sRGB.icc
           python tests/inline_js.py target/debug/ferrink
+          cargo test --locked -p ferrink-worker --features javascript --test trusted_js
+          cargo build --locked -p ferrink-worker --features javascript
+          python tests/worker_dynamic.py target/debug/pdf-worker
       - name: Python unit tests
         run: |
           python -m unittest discover -s tests -v

@@ -1,0 +1,75 @@
+{
+  "scope": "Shared Linux VM diagnostic only, not the M5 gate",
+  "versions": {
+    "WeasyPrint": "70.0",
+    "playwright": "1.62.0",
+    "psutil": "7.2.2",
+    "Pillow": "13.0.0",
+    "Chromium": "Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)"
+  },
+  "command": "python -m bench.worker_dynamic runs/trusted-summary",
+  "fixture_sha256": "24d0a2616d9aed635f9100db865cc3a7f3df3ab781f21ab95cc162d4804eb17d",
+  "batches": [
+    {
+      "engine": "weasyprint",
+      "case": "scripted-summary",
+      "repeat": 1,
+      "workers": 1,
+      "attempts": 4,
+      "audited_valid_pdfs": 0,
+      "valid_pdf_per_s": 0.0,
+      "p95_ms": 15.0887160016282
+    },
+    {
+      "engine": "chromium",
+      "case": "scripted-summary",
+      "repeat": 1,
+      "workers": 1,
+      "attempts": 4,
+      "audited_valid_pdfs": 4,
+      "valid_pdf_per_s": 2.0695984025752274,
+      "p95_ms": 556.7076379993523
+    },
+    {
+      "engine": "candidate",
+      "case": "scripted-summary",
+      "repeat": 1,
+      "workers": 1,
+      "attempts": 4,
+      "audited_valid_pdfs": 4,
+      "valid_pdf_per_s": 11.829258668762838,
+      "p95_ms": 86.4032009994844
+    },
+    {
+      "engine": "candidate",
+      "case": "scripted-summary",
+      "repeat": 2,
+      "workers": 1,
+      "attempts": 4,
+      "audited_valid_pdfs": 4,
+      "valid_pdf_per_s": 12.195538123987694,
+      "p95_ms": 83.78967799944803
+    },
+    {
+      "engine": "chromium",
+      "case": "scripted-summary",
+      "repeat": 2,
+      "workers": 1,
+      "attempts": 4,
+      "audited_valid_pdfs": 4,
+      "valid_pdf_per_s": 1.8207483699144857,
+      "p95_ms": 601.7667600026471
+    },
+    {
+      "engine": "weasyprint",
+      "case": "scripted-summary",
+      "repeat": 2,
+      "workers": 1,
+      "attempts": 4,
+      "audited_valid_pdfs": 0,
+      "valid_pdf_per_s": 0.0,
+      "p95_ms": 18.957190000946866
+    }
+  ],
+  "failures": "WeasyPrint: missing SCRIPTED 42 in both pypdf and PDFium in all eight attempts"
+}

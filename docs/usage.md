@@ -6,6 +6,10 @@ A **engine** é o motor de renderização; a **biblioteca** é a interface Rust 
 
 Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` para ativar explicitamente o candidato. A opção configura `RenderOptions::pdfa3b_rgb_icc` e `RenderOptions::pdfa3b_identification = true`. O XMP espelha os metadados `/Info` e inclui `pdfaid:part` 3 e `pdfaid:conformance` B somente com identificação explícita. ICC isolado não adiciona identificação. Isso não garante conformidade; validação e revisão especializada permanecem pendentes.
 
+## JavaScript confiável no worker
+
+Compile com `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /caminho/absoluto/arquivo.html`. A opção autoriza apenas o caminho absoluto exato aprovado pelo operador, com bytes fixados na inicialização; bytes alterados são recusados. Outros caminhos continuam estáticos. A opção não admite assets, perfil, sessão ou delegação. Funciona nos protocolos clássico e `--job-protocol`. Use apenas arquivos locais confiáveis; use um supervisor de processo para cancelamento.
+
 ## Posicionamento relativo
 
 Adiciona `position: relative` em blocos filhos diretos de `body` com conteúdo em linha (#35). Cada fragmento se desloca sem alterar as quebras ou a posição dos irmãos. Use `top`, `right`, `bottom` e `left` com `auto`, zero ou medidas absolutas com sinal. Blocos aninhados, colunas, percentuais, empilhamento, Flex, Grid e posições absoluta e fixa ficam fora deste recorte. Pode haver sobreposição ou corte na borda da página.
@@ -25,7 +29,7 @@ echo '<style>@page {margin:30pt; @bottom-center {content:counter(page)}} @page :
 
 ## JavaScript inline opt-in
 
-Compile com `cargo build --locked -p ferrink-cli --features javascript` e use `render` ou `inspect` com `--javascript`; na biblioteca, compile com a feature e defina `RenderOptions.javascript = true`. Use apenas entradas confiáveis. Após o parse, QuickJS embutido executa scripts clássicos inline na ordem do documento e drena microtarefas após cada script. `document.getElementById` permite alterar `textContent` somente em elementos existentes `div`, `span` ou `p` vazios ou com um nó de texto. Eventos locais usam `new Event(tipo)`, `addEventListener(tipo, função)` e `dispatchEvent`, sem propagação. Scripts externos são rejeitados. Rede, arquivos, timers, módulos, `Date` e `Math.random` ficam indisponíveis. Uma rejeição de promessa sem tratamento imediato interrompe o trabalho. Cada documento recebe um runtime novo, com interrupção cooperativa de 250 ms, heap JS de 16 MiB e stack de 256 KiB. Isso não é uma sandbox de produção; o worker não executa JavaScript.
+Compile com `cargo build --locked -p ferrink-cli --features javascript` e use `render` ou `inspect` com `--javascript`; na biblioteca, compile com a feature e defina `RenderOptions.javascript = true`. Use apenas entradas confiáveis. Após o parse, QuickJS embutido executa scripts clássicos inline na ordem do documento e drena microtarefas após cada script. `document.getElementById` permite alterar `textContent` somente em elementos existentes `div`, `span` ou `p` vazios ou com um nó de texto. Eventos locais usam `new Event(tipo)`, `addEventListener(tipo, função)` e `dispatchEvent`, sem propagação. Scripts externos são rejeitados. Rede, arquivos, timers, módulos, `Date` e `Math.random` ficam indisponíveis. Uma rejeição de promessa sem tratamento imediato interrompe o trabalho. Cada documento recebe um runtime novo, com interrupção cooperativa de 250 ms, heap JS de 16 MiB e stack de 256 KiB. Isso não é uma sandbox de produção; o worker exige autorização explícita para JavaScript.
 
 ```sh
 cargo build --locked -p ferrink-cli --features javascript

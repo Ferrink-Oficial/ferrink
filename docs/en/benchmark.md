@@ -2,6 +2,17 @@
 
 Linux suite to compare WeasyPrint, Chromium and a candidate engine. The goal is to measure the cost of generating paginated PDFs and track the fidelity of a future Rust port.
 
+## Trusted JavaScript in the worker
+
+Build with `cargo build --locked -p ferrink-worker --features javascript` and start `pdf-worker --native --trusted-javascript /absolute/path/file.html`. The option authorizes only the exact absolute path approved by the operator, with bytes pinned at startup; changed bytes are denied. Other paths remain static. Assets, profile, session and delegation cannot be combined with this option. Both classic and `--job-protocol` modes are supported. Use trusted local files only; use a process supervisor for cancellation.
+This diagnostic uses the versioned `scripted-summary` extended fixture in two batches of four attempts per engine and audits every output. The report retains comparator failures. Check `results/results.json` in the new directory. Shared runs do not replace the dedicated M5 gate.
+
+```sh
+cargo build --locked --release -p ferrink-worker --features javascript
+python tests/worker_dynamic.py target/release/pdf-worker
+python -m bench.worker_dynamic runs/trusted-summary
+```
+
 ## Installation
 
 Requires Python 3.11+, Chromium, Poppler and WeasyPrint native libraries. Example for Debian 13:
@@ -176,4 +187,4 @@ The report compares each reference independently using paired percentile bootstr
 
 Run the pinned Web Platform Tests (WPT) print reftests (`tests/wpt/manifest.json`) page by page against PDFium with `python -m bench wpt --manifest tests/wpt/manifest.json --engine weasyprint --engine candidate --candidate "./target/release/pdf-worker --native"`. The runner classifies each test as `pass`, `visual_diff`, `unsupported`, or `error` in `wpt-results.json` and `summary.md`, keeping unsupported features distinct from visual regressions. [WPT print reftests](https://web-platform-tests.org/writing-tests/print-reftests.html)
 
-The versioned `tests/fixtures/dynamic/scripted-summary.html` exercises an event, a promise and a DOM text mutation. Generate it with `python -m bench corpus --extended`; its expected text and page count are included in the extended manifest. Chromium is a **delegated reference**, not the native engine. The benchmark uses a fresh browser context per render, blocks service workers and WebSockets, routes HTTP(S) requests to the fixture directory only, waits for load and fonts with 30-second limits, and reports uncaught page exceptions. This is a harness for trusted fixtures, not a security sandbox: it does not constrain every browser network API, CPU, memory, or PDF generation time. External process timeouts still apply. The native engine does not execute JavaScript. Timers, modules, async readiness, network policy, resource quotas and a virtual clock remain open; this case alone does not satisfy M8 or the full M5 performance gate.
+The versioned `tests/fixtures/dynamic/scripted-summary.html` exercises an event, a promise and a DOM text mutation. Generate it with `python -m bench corpus --extended`; its expected text and page count are included in the extended manifest. Chromium is a **delegated reference**, not the native engine. The benchmark uses a fresh browser context per render, blocks service workers and WebSockets, routes HTTP(S) requests to the fixture directory only, waits for load and fonts with 30-second limits, and reports uncaught page exceptions. This is a harness for trusted fixtures, not a security sandbox: it does not constrain every browser network API, CPU, memory, or PDF generation time. External process timeouts still apply. The native worker can execute opt-in JavaScript only for an authorized trusted local file; see [usage](usage.md). Timers, modules, async readiness, network policy, resource quotas and a virtual clock remain open; this case alone does not satisfy M8 or the full M5 performance gate.
