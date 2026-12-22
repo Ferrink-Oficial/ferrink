@@ -527,8 +527,12 @@ pub struct RenderOptions {
     /// Optional tenant/job identifier; when set, asset caching is isolated from shared cache.
     pub tenant_id: Option<String>,
     /// When enabled, strips volatile PDF timestamps, normalizes producer/creator metadata,
-    /// embeds deterministic TrueType subsets, and derives `/ID` from SHA-256 of the body.
+    /// embeds deterministic TrueType subsets (even if `subset_fonts` is `false`), and derives
+    /// `/ID` from SHA-256 of the body.
     pub deterministic: bool,
+    /// Embed deterministic TrueType font subsets containing only used glyphs and composite
+    /// dependencies (default: `true`). Non-TrueType or malformed fonts fall back to full embedding.
+    pub subset_fonts: bool,
     /// Restricted tagged text candidate requiring external PDF/UA-1 validation.
     pub pdfua1_candidate: bool,
     /// Execute trusted inline classic scripts in a fresh QuickJS runtime.
@@ -555,6 +559,7 @@ impl Default for RenderOptions {
             cancel_token: None,
             tenant_id: None,
             deterministic: false,
+            subset_fonts: true,
             pdfua1_candidate: false,
             #[cfg(feature = "javascript")]
             javascript: false,
@@ -575,6 +580,7 @@ impl fmt::Debug for RenderOptions {
             .field("locale", &self.locale)
             .field("tenant_id", &self.tenant_id)
             .field("deterministic", &self.deterministic)
+            .field("subset_fonts", &self.subset_fonts)
             .field(
                 "xml_attachment",
                 &self.xml_attachment.as_ref().map(|a| &a.filename),
