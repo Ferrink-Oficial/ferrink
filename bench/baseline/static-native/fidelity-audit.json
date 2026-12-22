@@ -1,0 +1,538 @@
+{
+  "schema_version": 1,
+  "milestone": "M5",
+  "issue": "#38",
+  "dedicated_runner": false,
+  "m8_js_runtime_included": false,
+  "m5_gate_closed": false,
+  "fidelity_note": "Textual, structural (pypdf strict, pypdfium2, ISO 32000, qpdf --check), and visual (72 DPI vs WeasyPrint 70.0) checks are recorded independently from SHA-256 hashes; hash equality never implies fidelity.",
+  "excluded_cases": {
+    "scripted-summary": "Requires M8 JavaScript DOM runtime (#36)",
+    "modern-layout": "Requires M8 CSS Flexbox/Grid (#35)"
+  },
+  "environment": {
+    "platform": "Linux-6.18.65-x86_64-with-glibc2.39",
+    "logical_cpus": 4,
+    "python": "3.12.16",
+    "qpdf": "qpdf version 11.9.0",
+    "chromium": "158.0.8127.36 (/usr/bin/google-chrome)",
+    "rustc": "rustc 1.91.1 (ed61e7d7e 2025-11-07)"
+  },
+  "case_count": 17,
+  "all_structural_ok": true,
+  "cases": [
+    {
+      "case": "invoice",
+      "html_sha256": "c28b5b09bccf9c0445808162c979928996820d12291c30f460e07c80cc00842f",
+      "pdf_sha256": "7403537acded497eb975c5130e13293350f206ee7e60c9b9fa9af0ebf0491648",
+      "pdf_bytes": 747855,
+      "textual": {
+        "pypdf_chars": 754,
+        "pdfium_chars": 770,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 1,
+        "pdfium_pages": 1,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.018116461685439036,
+        "visual_changed_fraction_max": 2.9890481276602528e-05
+      }
+    },
+    {
+      "case": "table-240",
+      "html_sha256": "85d05aaa2a9299f46746cc7d22021f98901b303e0dd453eb2a7bb0630f90a0b9",
+      "pdf_sha256": "bfbf7ec3545d663a014025e6ce80732ae32eaf00d11608c710d3e5746c278d5e",
+      "pdf_bytes": 761652,
+      "textual": {
+        "pypdf_chars": 13767,
+        "pdfium_chars": 14017,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 8,
+        "pdfium_pages": 8,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.003868964331748951,
+        "visual_changed_fraction_max": 5.5795565049658054e-05
+      }
+    },
+    {
+      "case": "table-1200",
+      "html_sha256": "c64d74e8eb083606e358dfcc9cbb653b288b75f25e8921e9cbafa3388c3cb1af",
+      "pdf_sha256": "9e35941ac6bb386d24d698a371569611774deb209a7fb60667d5ed1dc7ca749a",
+      "pdf_bytes": 846356,
+      "textual": {
+        "pypdf_chars": 111921,
+        "pdfium_chars": 115184,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 61,
+        "pdfium_pages": 61,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.004965189321666071,
+        "visual_changed_fraction_max": 0.0007691817181845717
+      }
+    },
+    {
+      "case": "contract",
+      "html_sha256": "f4013855b181d572fed676c70ebc257eb54190c2cf38228e11a3a4bb53a68319",
+      "pdf_sha256": "38a573ec15278a84d37bf48fbb837088dfb730fa3dcbb18f6363920381126e4a",
+      "pdf_bytes": 754631,
+      "textual": {
+        "pypdf_chars": 17401,
+        "pdfium_chars": 17599,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 5,
+        "pdfium_pages": 5,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": false,
+        "matched_word_positions_ratio": 0.8666262503789027,
+        "word_position_displacement_p95_pt": 338.3959025099281,
+        "visual_changed_fraction_max": 0.26412823415007414
+      }
+    },
+    {
+      "case": "page-breaks",
+      "html_sha256": "a81a9716f77b019169fa1a114ca2ce45e90007c20daa13ae1a027ec032d44105",
+      "pdf_sha256": "52e7823c3f62c7c3cca0a655673f4ede18c4c98c8c307b88196bac2f6689f1df",
+      "pdf_bytes": 751816,
+      "textual": {
+        "pypdf_chars": 5663,
+        "pdfium_chars": 5731,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 6,
+        "pdfium_pages": 6,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.05029987134179269,
+        "visual_changed_fraction_max": 0.002329464840823224
+      }
+    },
+    {
+      "case": "table-spans",
+      "html_sha256": "74f37d16ec2acd593bf347d74b43e849f71f722973f92b9810b3486064bd2aea",
+      "pdf_sha256": "9ee18999a076c8c1b702c7966296a5a3184cf17ddc84f62241c39a741f1595d7",
+      "pdf_bytes": 748763,
+      "textual": {
+        "pypdf_chars": 1001,
+        "pdfium_chars": 1055,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 2,
+        "pdfium_pages": 2,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 2.6268610188865726,
+        "visual_changed_fraction_max": 0.07380159097068342
+      }
+    },
+    {
+      "case": "columns",
+      "html_sha256": "b5e4800d4c3d96bbf85ba3aaa6d11e596573c774edcff5f1725f98746c3961c0",
+      "pdf_sha256": "b8a7776a7d5b5d90c3f26efd2472d91f97649aeb10850c6252f9db8291abe93a",
+      "pdf_bytes": 747270,
+      "textual": {
+        "pypdf_chars": 3407,
+        "pdfium_chars": 3483,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 1,
+        "pdfium_pages": 1,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": false,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 10.001737864408632,
+        "visual_changed_fraction_max": 0.11206339970348643
+      }
+    },
+    {
+      "case": "svg",
+      "html_sha256": "10a04237cf8322dfc1230e058b45ee728ef3b83ddb54075aff31bfccc3afcdb8",
+      "pdf_sha256": "221bd9887ffb0347a98386fd52ec6e6e8ab24f14e927a5c970d733e2d4b10f13",
+      "pdf_bytes": 748245,
+      "textual": {
+        "pypdf_chars": 115,
+        "pdfium_chars": 123,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 2,
+        "pdfium_pages": 2,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 9.867198005027939,
+        "visual_changed_fraction_max": 0.04756372650608172
+      }
+    },
+    {
+      "case": "images",
+      "html_sha256": "8b927dc56bfaf00c0ff741577538672d22ae7a2fc0cc07e1016ca8390b2a18c5",
+      "pdf_sha256": "0d94dc0c6cc8fccdfe1b9ec7d33bad3977665405c8db4dbc6007b4bed4c8f5ab",
+      "pdf_bytes": 1307946,
+      "textual": {
+        "pypdf_chars": 83,
+        "pdfium_chars": 88,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 2,
+        "pdfium_pages": 2,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 6.57865237174443,
+        "visual_changed_fraction_max": 0.01154569656777567
+      }
+    },
+    {
+      "case": "typography",
+      "html_sha256": "0e6b1caf0cf8c1c05e9643c9883ebc2a27f244b35794b449d34c8a9901e7531e",
+      "pdf_sha256": "2b418931aec73b3b4af960ab771897e4f012691af5995284fb139715fd910bb5",
+      "pdf_bytes": 963960,
+      "textual": {
+        "pypdf_chars": 168,
+        "pdfium_chars": 175,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 1,
+        "pdfium_pages": 1,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.018312942335943588,
+        "visual_changed_fraction_max": 0.0007592182244257042
+      }
+    },
+    {
+      "case": "labels",
+      "html_sha256": "5ed426936895405a3900c1e0286b956d0328a9649ab2de4566bbcf2f2356c12c",
+      "pdf_sha256": "bef75f192cec1e0586652d7e840aae6158bed9f84a967f0f4bb5c65cda2c542f",
+      "pdf_bytes": 753235,
+      "textual": {
+        "pypdf_chars": 3587,
+        "pdfium_chars": 3859,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 4,
+        "pdfium_pages": 4,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 0.002385725256603196,
+        "visual_changed_fraction_max": 0.029400277383666247
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "html_sha256": "39d8b45fd555f5b8112a76ae840fa2e89b1868c48bf89012037c559becb8dca6",
+      "pdf_sha256": "9fa184a74ce7d863cbe597472b946114e461684d8afa9ea3013396447a007396",
+      "pdf_bytes": 751112,
+      "textual": {
+        "pypdf_chars": 1008,
+        "pdfium_chars": 1026,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 1,
+        "pdfium_pages": 1,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 3.641842013622911,
+        "visual_changed_fraction_max": 0.07765945575411691
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "html_sha256": "350624abda836d2620398cc80376172a7490105ad1ecd13fa6d720723dd8e28c",
+      "pdf_sha256": "80c9f6a1b0521ec2b11a4dec960cbc07b35021ec54879fe4e8a1689ed12081c5",
+      "pdf_bytes": 762210,
+      "textual": {
+        "pypdf_chars": 3443,
+        "pdfium_chars": 3500,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 4,
+        "pdfium_pages": 4,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 5.671423209879169,
+        "visual_changed_fraction_max": 0.06467901608506432
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "html_sha256": "c5457c30ebb9b0e381d95cc2d4f653f392c621957a196ae6dc8e7aa0d943b89c",
+      "pdf_sha256": "5d167cc3059b3a0c23be85e248818b6f8876add69a6f89afa0aa3880efc3a647",
+      "pdf_bytes": 764381,
+      "textual": {
+        "pypdf_chars": 1133,
+        "pdfium_chars": 1162,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 1,
+        "pdfium_pages": 1,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": false,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 14.174898436451143,
+        "visual_changed_fraction_max": 0.050841715952749125
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "html_sha256": "c0b098c4cbd166474d339c2a16afff5dced5a00e856802a3e58c2ad7ea0a9365",
+      "pdf_sha256": "1e8f0a1a6cd1f849585aece935d11c22f809bec759637322bd8f58d827a1be7f",
+      "pdf_bytes": 756598,
+      "textual": {
+        "pypdf_chars": 2136,
+        "pdfium_chars": 2234,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 3,
+        "pdfium_pages": 3,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": false,
+        "matched_word_positions_ratio": 0.8243512974051896,
+        "word_position_displacement_p95_pt": 156.84049700227087,
+        "visual_changed_fraction_max": 0.07226522023306604
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "html_sha256": "b40e6ea74f10c64797cf11cbcefa6ef8fea4da887f01f0b4409492c0a3b988ed",
+      "pdf_sha256": "5be989991e999a12899d260201f5851a3641377b62e0f6cdbf4ef0f8051d3cf4",
+      "pdf_bytes": 762653,
+      "textual": {
+        "pypdf_chars": 4505,
+        "pdfium_chars": 4580,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 3,
+        "pdfium_pages": 3,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 1.1868689780413906,
+        "visual_changed_fraction_max": 0.10402286024008034
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "html_sha256": "526cab444ebcd4bd1431cd3ecad6c2051ad1a96c4c9c04c757e42ce2c156cbb7",
+      "pdf_sha256": "61fd3660a24b89ff4fcf3b53e7dd98ea15ac95007e1db8648f50790a453084d9",
+      "pdf_bytes": 774992,
+      "textual": {
+        "pypdf_chars": 4470,
+        "pdfium_chars": 4547,
+        "pypdf_nonempty": true,
+        "pdfium_nonempty": true
+      },
+      "structural": {
+        "pypdf_pages": 4,
+        "pdfium_pages": 4,
+        "iso32000_valid": true,
+        "iso32000_findings": 0,
+        "qpdf_exit_code": 0,
+        "qpdf_ok": true
+      },
+      "visual_vs_weasyprint": {
+        "errors": [],
+        "same_page_count": true,
+        "same_page_size_within_1pt": true,
+        "same_text_by_page": true,
+        "matched_word_positions_ratio": 1.0,
+        "word_position_displacement_p95_pt": 2.1387438122750915,
+        "visual_changed_fraction_max": 0.08908559039678618
+      }
+    }
+  ],
+  "verify_options": {
+    "command": "verify",
+    "engine": [
+      "candidate",
+      "weasyprint"
+    ],
+    "chromium": null,
+    "candidate": "./target/release/pdf-worker --native --allow-asset-dir runs/m5-static/corpus/real",
+    "timeout": 180,
+    "case": null,
+    "tag": null,
+    "reference": "weasyprint",
+    "dpi": 72,
+    "pixel_delta": 16,
+    "evidence": true,
+    "min_word_coverage": 1.0,
+    "strict": false,
+    "max_displacement_pt": 1,
+    "max_pixel_fraction": 0.02
+  }
+}

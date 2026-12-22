@@ -1,0 +1,11 @@
+{
+  "currency": "USD",
+  "rates": {
+    "startup": { "amount": 0.000010, "unit": "job" },
+    "idle": { "amount": 0.000005, "unit": "second" },
+    "queue": { "amount": 0.000005, "unit": "second" },
+    "processing": { "amount": 0.000020, "unit": "cpu-second" },
+    "storage": { "amount": 0.00000001, "unit": "byte" },
+    "other": { "amount": 0.0, "unit": "job" }
+  }
+}

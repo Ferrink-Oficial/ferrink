@@ -1,0 +1,6382 @@
+{
+  "plan_sha256": "4d37dc2f1409be659af73557089170f634f9e44158bc39ed094ff4feea252e09",
+  "records": [
+    {
+      "case": "real-enterprise-statement",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 646.223265000117,
+      "elapsed_s": 1.2101818820001427,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 2.3800000000000003e-05,
+        "storage": 0.0007869600000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 344.7139600002629,
+      "elapsed_s": 0.6673053579997941,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.580000000000002e-05,
+        "storage": 0.00033804,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 1073.392369999965,
+      "elapsed_s": 2.1417577130005157,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.180000000000002e-05,
+        "storage": 0.00045840000000000003,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 118.22681300054683,
+      "elapsed_s": 0.22880969400011963,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.4e-06,
+        "storage": 0.01497526,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 109.69048199967801,
+      "elapsed_s": 0.2175922090000313,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.400000000000001e-06,
+        "storage": 0.015022240000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 183.16700200011837,
+      "elapsed_s": 0.36681495900029404,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 7.399999999999999e-06,
+        "storage": 0.00019756,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 110.11386600057449,
+      "elapsed_s": 0.21965590799936763,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.4e-06,
+        "storage": 0.0001916,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 370.81810800009407,
+      "elapsed_s": 0.7161910280001393,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.740000000000001e-05,
+        "storage": 0.00188908,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 417.8078730001289,
+      "elapsed_s": 0.8218611129996134,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.0200000000000035e-05,
+        "storage": 0.00072444,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 360.74247600026865,
+      "elapsed_s": 0.6900208500001099,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.6200000000000006e-05,
+        "storage": 0.00059158,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 354.3053590001364,
+      "elapsed_s": 0.7079291939999166,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 1.3600000000000009e-05,
+        "storage": 0.00015478,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 192.46150800063333,
+      "elapsed_s": 0.3625568409997868,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 7.399999999999999e-06,
+        "storage": 0.0192792,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 385.10924499951216,
+      "elapsed_s": 0.7252092230000926,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.8400000000000005e-05,
+        "storage": 0.0007118000000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 109.60973900000681,
+      "elapsed_s": 0.21176224400005594,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.2000000000000004e-06,
+        "storage": 0.0149649,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 386.28520400015987,
+      "elapsed_s": 0.7279475489995093,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.860000000000003e-05,
+        "storage": 0.00093446,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 781.4674700002797,
+      "elapsed_s": 1.5459198870003092,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.0200000000000006e-05,
+        "storage": 0.00025124,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 354.9455689999377,
+      "elapsed_s": 0.6758478060000925,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.6400000000000045e-05,
+        "storage": 0.00037926,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 131.99071300005016,
+      "elapsed_s": 0.2582754919994841,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.400000000000001e-06,
+        "storage": 0.00015036,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 112.26908800017554,
+      "elapsed_s": 0.224116748000597,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.400000000000001e-06,
+        "storage": 0.01513196,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 343.6843699992096,
+      "elapsed_s": 0.6852034500006994,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.740000000000001e-05,
+        "storage": 0.0006793600000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 397.2899500004132,
+      "elapsed_s": 0.7713187989993457,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.9000000000000026e-05,
+        "storage": 0.00153878,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 347.03457599971443,
+      "elapsed_s": 0.6483832970006915,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.539999999999999e-05,
+        "storage": 0.00046826,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 350.4051989993968,
+      "elapsed_s": 0.6368778400001247,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.3800000000000036e-05,
+        "storage": 0.00030008,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 364.69013599980826,
+      "elapsed_s": 0.7323401080002441,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 1.4200000000000003e-05,
+        "storage": 0.01692712,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 332.4404830000276,
+      "elapsed_s": 0.6658362220005074,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 1.3199999999999996e-05,
+        "storage": 0.00027484,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 111.61300399999163,
+      "elapsed_s": 0.22480315500069992,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.600000000000001e-06,
+        "storage": 0.01503632,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "images",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 122.2609240003294,
+      "elapsed_s": 0.24922221500037267,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.800000000000001e-06,
+        "storage": 0.026158920000000002,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 426.5795810006239,
+      "elapsed_s": 0.8130677620001734,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.1199999999999985e-05,
+        "storage": 0.0010844000000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 120.8067369998389,
+      "elapsed_s": 0.23504038399914862,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.8000000000000015e-06,
+        "storage": 0.015244200000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 289.56109099999594,
+      "elapsed_s": 0.5768260900003952,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 1.1600000000000002e-05,
+        "storage": 0.0005306800000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 109.38943499968445,
+      "elapsed_s": 0.2203183159999753,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.400000000000001e-06,
+        "storage": 0.014945400000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 187.77654499990604,
+      "elapsed_s": 0.3672276309998779,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 7.400000000000007e-06,
+        "storage": 0.00024212,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "images",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 438.7432629991963,
+      "elapsed_s": 0.8598489570003949,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.159999999999999e-05,
+        "storage": 0.01151752,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 81.82294600010209,
+      "elapsed_s": 0.16385660599917173,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.3999999999999988e-06,
+        "storage": 0.00027874000000000003,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 802.9453969993483,
+      "elapsed_s": 1.599318604000473,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.1e-05,
+        "storage": 0.001322,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 107.9262250004831,
+      "elapsed_s": 0.2150986090000515,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.2000000000000004e-06,
+        "storage": 0.01528762,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 144.33134399951086,
+      "elapsed_s": 0.2873434240000279,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.800000000000001e-06,
+        "storage": 0.01523304,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 355.8826600001339,
+      "elapsed_s": 0.7090374529998371,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.600000000000001e-05,
+        "storage": 0.0009645,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 579.4166590003442,
+      "elapsed_s": 1.107536337000056,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 2.1999999999999996e-05,
+        "storage": 0.00061308,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 138.28579300025012,
+      "elapsed_s": 0.26373582299947884,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.4e-06,
+        "storage": 0.01525306,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 365.2808799997729,
+      "elapsed_s": 0.6646105929994519,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.5799999999999996e-05,
+        "storage": 0.00058674,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 122.31569799951103,
+      "elapsed_s": 0.24165498500042304,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.800000000000001e-06,
+        "storage": 0.00032898,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 125.46988399935799,
+      "elapsed_s": 0.25241452000045683,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5e-06,
+        "storage": 0.01549984,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 868.4956119996059,
+      "elapsed_s": 1.7349442619997717,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 6.340000000000004e-05,
+        "storage": 0.00302562,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 361.02086499977304,
+      "elapsed_s": 0.6581813869997859,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.500000000000004e-05,
+        "storage": 0.00040416000000000003,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 423.3402939998996,
+      "elapsed_s": 0.8101895910003805,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 1.5799999999999994e-05,
+        "storage": 0.00040092000000000003,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 131.97446999947715,
+      "elapsed_s": 0.25864895900031115,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.400000000000001e-06,
+        "storage": 0.015092620000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "images",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 139.10446899990347,
+      "elapsed_s": 0.27907596499971987,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.600000000000006e-06,
+        "storage": 0.01135742,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 8208.697310000389,
+      "elapsed_s": 15.805449516999943,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 0.0003064,
+        "storage": 0.0020990600000000002,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 113.19841699969402,
+      "elapsed_s": 0.22802400199998374,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.8000000000000015e-06,
+        "storage": 0.0150647,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 104.20264299955306,
+      "elapsed_s": 0.2071518439997817,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.2e-06,
+        "storage": 0.014957100000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "images",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 420.5821300001844,
+      "elapsed_s": 0.8076473789997181,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.839999999999999e-05,
+        "storage": 0.01151752,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 558.2364869997036,
+      "elapsed_s": 1.107154702999651,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 2.1799999999999998e-05,
+        "storage": 0.00061308,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 135.9121329996924,
+      "elapsed_s": 0.27152252699943347,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.600000000000001e-06,
+        "storage": 0.01523304,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 119.10834299942508,
+      "elapsed_s": 0.23997525200047676,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5e-06,
+        "storage": 0.01549984,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 74.59145699976943,
+      "elapsed_s": 0.15003390999936528,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 2.799999999999994e-06,
+        "storage": 0.00027874000000000003,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 402.688849999322,
+      "elapsed_s": 0.7587976799995886,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.86e-05,
+        "storage": 0.00188908,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 408.9971619996504,
+      "elapsed_s": 0.7951489679999213,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.98e-05,
+        "storage": 0.00072444,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 171.89338899970608,
+      "elapsed_s": 0.3439953039996908,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 6.800000000000007e-06,
+        "storage": 0.00024212,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 265.15202000064164,
+      "elapsed_s": 0.5310680519996822,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 1.0400000000000005e-05,
+        "storage": 0.0005306800000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 337.75858500030154,
+      "elapsed_s": 0.6287029320001238,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.46e-05,
+        "storage": 0.00040416000000000003,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 108.50136699991708,
+      "elapsed_s": 0.217749520000325,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.2000000000000004e-06,
+        "storage": 0.015022240000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 347.9058779994375,
+      "elapsed_s": 0.6469220119997772,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.420000000000001e-05,
+        "storage": 0.00030008,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 344.85295499962376,
+      "elapsed_s": 0.6830193239993605,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 1.3200000000000009e-05,
+        "storage": 0.00015478,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 365.84220100030507,
+      "elapsed_s": 0.6654827020001903,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.5200000000000015e-05,
+        "storage": 0.00033804,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 832.4175709994961,
+      "elapsed_s": 1.656843258999288,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.2e-05,
+        "storage": 0.00025124,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 125.69875299959676,
+      "elapsed_s": 0.2551586050003607,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.2e-06,
+        "storage": 0.0192792,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 603.5806829995636,
+      "elapsed_s": 1.1469471149994206,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 2.2400000000000002e-05,
+        "storage": 0.0007869600000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 111.51426099968376,
+      "elapsed_s": 0.2182796849992883,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.399999999999995e-06,
+        "storage": 0.0001916,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 122.53622699972766,
+      "elapsed_s": 0.24381472499953816,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.8000000000000015e-06,
+        "storage": 0.015244200000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 122.41513000026316,
+      "elapsed_s": 0.24625999100044282,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.200000000000002e-06,
+        "storage": 0.01525306,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "images",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 122.3274809999566,
+      "elapsed_s": 0.2480384620002951,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.6e-06,
+        "storage": 0.026158920000000002,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 103.76248000011401,
+      "elapsed_s": 0.21070711099946493,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.400000000000001e-06,
+        "storage": 0.01528762,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "images",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 136.2753449993761,
+      "elapsed_s": 0.2751633469997614,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.599999999999996e-06,
+        "storage": 0.01135742,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 383.6360999994213,
+      "elapsed_s": 0.7601431240000238,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.0200000000000015e-05,
+        "storage": 0.0006793600000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 126.22310500046297,
+      "elapsed_s": 0.24756978599998547,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.800000000000001e-06,
+        "storage": 0.00015036,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 185.77881200053525,
+      "elapsed_s": 0.3687374800001635,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 7.400000000000003e-06,
+        "storage": 0.00019756,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 337.66223499969783,
+      "elapsed_s": 0.6724213540001074,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.420000000000003e-05,
+        "storage": 0.00059158,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 357.48306900040916,
+      "elapsed_s": 0.7105653360003998,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 1.4000000000000005e-05,
+        "storage": 0.00027484,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 881.6718979996949,
+      "elapsed_s": 1.7552899530001014,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.340000000000002e-05,
+        "storage": 0.001322,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 103.80571400037297,
+      "elapsed_s": 0.20885126600023796,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.2000000000000004e-06,
+        "storage": 0.01497526,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 437.50564499987377,
+      "elapsed_s": 0.8458399490000374,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 1.6599999999999994e-05,
+        "storage": 0.00040092000000000003,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 11067.692567999984,
+      "elapsed_s": 18.934604985000078,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 0.00035539999999999997,
+        "storage": 0.0020990600000000002,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 388.38387099985994,
+      "elapsed_s": 0.771652465000443,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.940000000000001e-05,
+        "storage": 0.00153878,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 343.85734199986473,
+      "elapsed_s": 0.662218130999463,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.620000000000001e-05,
+        "storage": 0.00058674,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 109.4026880000456,
+      "elapsed_s": 0.22075835499981622,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.400000000000001e-06,
+        "storage": 0.01503632,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 379.8156590000872,
+      "elapsed_s": 0.721189967999635,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.760000000000002e-05,
+        "storage": 0.0009645,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 111.7214050000257,
+      "elapsed_s": 0.224114143999941,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.8000000000000015e-06,
+        "storage": 0.01513196,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 881.9049479998284,
+      "elapsed_s": 1.6359249289998843,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.939999999999998e-05,
+        "storage": 0.00302562,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 344.81738199974643,
+      "elapsed_s": 0.6667458869997063,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.559999999999997e-05,
+        "storage": 0.00037926,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 1108.7505839996084,
+      "elapsed_s": 2.2117423370000324,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.3400000000000005e-05,
+        "storage": 0.00045840000000000003,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 108.2503240004371,
+      "elapsed_s": 0.21697562099961942,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.400000000000001e-06,
+        "storage": 0.014945400000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 399.47325000048295,
+      "elapsed_s": 0.7620239529996979,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.799999999999998e-05,
+        "storage": 0.00093446,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 105.68999799943413,
+      "elapsed_s": 0.212693023000611,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.4e-06,
+        "storage": 0.014957100000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 371.94938199991157,
+      "elapsed_s": 0.691483841000263,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.679999999999999e-05,
+        "storage": 0.00046826,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 363.3647730002849,
+      "elapsed_s": 0.7035256509998362,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.560000000000002e-05,
+        "storage": 0.0007118000000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 361.3767189999635,
+      "elapsed_s": 0.7219952639998155,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 1.4200000000000001e-05,
+        "storage": 0.01692712,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 128.9260319999812,
+      "elapsed_s": 0.2576318749997881,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 5.2e-06,
+        "storage": 0.015092620000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 384.73481599976367,
+      "elapsed_s": 0.7545614210002896,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 3.9399999999999995e-05,
+        "storage": 0.0010844000000000001,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 112.41988299934746,
+      "elapsed_s": 0.22744476899970323,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.400000000000001e-06,
+        "storage": 0.0150647,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 103.66540999984863,
+      "elapsed_s": 0.20661392799956957,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.2e-06,
+        "storage": 0.0149649,
+        "other": 0.0
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "attempts": 2,
+      "audited": 2,
+      "valid": 2,
+      "p95_ms": 114.16839899993647,
+      "elapsed_s": 0.22713444100008928,
+      "timed_out": false,
+      "dispatch_missed": 0,
+      "unobserved_workers": 0,
+      "fallbacks": 0,
+      "costs": {
+        "startup": 2e-05,
+        "idle": 0.0,
+        "queue": 0.0,
+        "processing": 4.6e-06,
+        "storage": 0.00032898,
+        "other": 0.0
+      }
+    }
+  ],
+  "coverage": {
+    "real-enterprise-statement": {
+      "weasyprint": null,
+      "chromium": null,
+      "candidate": null
+    },
+    "columns": {
+      "chromium": null,
+      "weasyprint": null,
+      "candidate": null
+    },
+    "table-240": {
+      "weasyprint": null,
+      "chromium": null,
+      "candidate": null
+    },
+    "table-spans": {
+      "candidate": null,
+      "weasyprint": null,
+      "chromium": null
+    },
+    "real-business-letter": {
+      "candidate": null,
+      "chromium": null,
+      "weasyprint": null
+    },
+    "invoice": {
+      "weasyprint": null,
+      "chromium": null,
+      "candidate": null
+    },
+    "real-product-brochure": {
+      "chromium": null,
+      "weasyprint": null,
+      "candidate": null
+    },
+    "typography": {
+      "chromium": null,
+      "candidate": null,
+      "weasyprint": null
+    },
+    "svg": {
+      "candidate": null,
+      "weasyprint": null,
+      "chromium": null
+    },
+    "real-technical-report": {
+      "chromium": null,
+      "candidate": null,
+      "weasyprint": null
+    },
+    "labels": {
+      "weasyprint": null,
+      "chromium": null,
+      "candidate": null
+    },
+    "real-inventory-labels": {
+      "candidate": null,
+      "chromium": null,
+      "weasyprint": null
+    },
+    "contract": {
+      "chromium": null,
+      "weasyprint": null,
+      "candidate": null
+    },
+    "real-multipage-invoice": {
+      "chromium": null,
+      "weasyprint": null,
+      "candidate": null
+    },
+    "table-1200": {
+      "candidate": null,
+      "chromium": null,
+      "weasyprint": null
+    },
+    "page-breaks": {
+      "candidate": null,
+      "weasyprint": null,
+      "chromium": null
+    },
+    "images": {
+      "candidate": null,
+      "chromium": null,
+      "weasyprint": null
+    }
+  },
+  "fidelity_reports": {
+    "static-weasyprint-ref": {
+      "fingerprints": {
+        "schema_version": 1,
+        "corpus_files_sha256": {
+          "columns.html": "b5e4800d4c3d96bbf85ba3aaa6d11e596573c774edcff5f1725f98746c3961c0",
+          "contract.html": "f4013855b181d572fed676c70ebc257eb54190c2cf38228e11a3a4bb53a68319",
+          "images.html": "8b927dc56bfaf00c0ff741577538672d22ae7a2fc0cc07e1016ca8390b2a18c5",
+          "invoice.html": "c28b5b09bccf9c0445808162c979928996820d12291c30f460e07c80cc00842f",
+          "labels.html": "5ed426936895405a3900c1e0286b956d0328a9649ab2de4566bbcf2f2356c12c",
+          "manifest.json": "45a37657b31499ef4e7730fdeab1dcf841bbb41107fb55c58c23fe1bae9ca5ba",
+          "page-breaks.html": "a81a9716f77b019169fa1a114ca2ce45e90007c20daa13ae1a027ec032d44105",
+          "real/assets/badge-vector.svg": "f4250e5d36151444c5a23a42d595872efc0eca2c5478ea9544ff05c9f7a52c8b",
+          "real/assets/hero-photo.jpg": "4b5870f3cea6d25bdaaf4ef87927ad93545c552892e44902f3e25a50a076822c",
+          "real/assets/logo-alpha.png": "e55f46ab6138e2aa57a81d05ca7c667a042724f1e50a0f5caaad839a80660228",
+          "real/assets/shared.css": "197b1f112fae080a42f1f8807810b5678f92428c7cba9fbb440d50f7b18085f1",
+          "real/business-letter.html": "39d8b45fd555f5b8112a76ae840fa2e89b1868c48bf89012037c559becb8dca6",
+          "real/catalog.json": "e1f638087f7bb591f0607465beca77792efbb70f83ed1bbad6edabf3af616bbd",
+          "real/enterprise-statement.html": "526cab444ebcd4bd1431cd3ecad6c2051ad1a96c4c9c04c757e42ce2c156cbb7",
+          "real/inventory-labels.html": "c0b098c4cbd166474d339c2a16afff5dced5a00e856802a3e58c2ad7ea0a9365",
+          "real/multipage-invoice.html": "b40e6ea74f10c64797cf11cbcefa6ef8fea4da887f01f0b4409492c0a3b988ed",
+          "real/product-brochure.html": "c5457c30ebb9b0e381d95cc2d4f653f392c621957a196ae6dc8e7aa0d943b89c",
+          "real/technical-report.html": "350624abda836d2620398cc80376172a7490105ad1ecd13fa6d720723dd8e28c",
+          "svg.html": "10a04237cf8322dfc1230e058b45ee728ef3b83ddb54075aff31bfccc3afcdb8",
+          "table-1200.html": "c64d74e8eb083606e358dfcc9cbb653b288b75f25e8921e9cbafa3388c3cb1af",
+          "table-240.html": "85d05aaa2a9299f46746cc7d22021f98901b303e0dd453eb2a7bb0630f90a0b9",
+          "table-spans.html": "74f37d16ec2acd593bf347d74b43e849f71f722973f92b9810b3486064bd2aea",
+          "typography.html": "0e6b1caf0cf8c1c05e9643c9883ebc2a27f244b35794b449d34c8a9901e7531e"
+        },
+        "pdfbench_files_sha256": {
+          "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "__main__.py": "a122e23daeb10f0a09a24617c8ade3d51311e427a7b6e70a73a085871e15d581",
+          "archive.py": "6d198c036239c3c0b60b74717cf7defb50a6bd18fd13fa86844a536b62cd3de2",
+          "audit.py": "a11572abb2e6bd9a07d32d025b83d5a97c4fd81f4ed4de2c344ee48dc2e4bc91",
+          "campaign.py": "570bb56bbc061636386749e91c8784ad255f0960df25609cce4df135839b8c69",
+          "cgroup.py": "de0acc4501deac44a2c5c501628f51fb5f753e8ab9f58d8b36c80cf0bbe4cae0",
+          "comparison.py": "6eae040c24e46c961e2793b7bf0cb334f4300182c25be139cf30f07d597f4e37",
+          "corpus.py": "3f764629ad06a1d383381b4f2b5f471137334d7b30025b48fd461215eaccdc09",
+          "cost_policy.py": "bf3ed14fab197f60129dfb78f64b95032685414a40fb063ac1d2d290eab25a8a",
+          "coverage.py": "aa1f0d8289862f794b4966e23ddf11622a60c72f43638796f25487d3123c7766",
+          "engines.py": "bea3e7231071dabf1c88ed9bf40ea448dff9cd794150d1637be892bf12d54577",
+          "fidelity.py": "805f7497dc2a81d9a813ba13a015cda7b044f4548b1c35f87fecd8143df9c4fe",
+          "ledger.py": "6e16bc3342d0928c4b6cc80162912b43d069c6a2910f047dd97f62ca918137ab",
+          "pdf_size.py": "7cee328e9b6f74306df78847327e892997ea594bad2d20b92ddf59907892a589",
+          "performance.py": "e43423d1d68eeeac03beaccea66ff411f0e88f7db4f7d5c48b7cfb2a3e7ad2ef",
+          "plan.py": "78dc4e9706c48f0cfd99aa3444c8e7755f8a7310c1684757068522d345c6ebfd",
+          "provenance.py": "8ec49ef96a6883e9a45029c260deff0df7f8a071b1f876e1b90904850e0a4dbd",
+          "readiness.py": "cdb811c6a25c0472613371013178f4f2f56927ee0f8a7e235a023408a033d5a9",
+          "reference_selection.py": "191c11d783aba568ac1e90cb817521c7f38cd8b3c79d4f5620fe8857c32315cf",
+          "reference_worker.py": "d2976008596a6acb9038851a3c0dd335ecdf7237852a04cdf556caab4580c129",
+          "release.py": "99e686ed5c89439326f8817e05a0251aabc285d59b7f49e7299a42d9a7e18123",
+          "tests/test_campaign.py": "d1f8db8f9552ef09fbe45f5216e7e7c9a0cccae84a0a4311e91c331da62b4fab",
+          "tests/test_comparison.py": "cb4295cbc3f7c8fdb2e5f7873bd365bc75c6ce504f5d0f9f0bbd268d16b80fd1",
+          "tests/test_coverage.py": "63d6ddc4ac8cdc42f0fa09feba1987d563cac0697d2fe2542b97d0499c8b06b6",
+          "tests/test_provenance.py": "20880f552c629d087d6d733b274c65259c3bb3cc79cf03aa89f9c1d1d33fb436",
+          "tests/test_readiness.py": "8b827a8963365395fff1a0e72ac864e3fc44b79f99a59a58066187102ae46895",
+          "wpt.py": "ee117f2f636f0402b6a659af0deb91b26d31a8488fb8e2c5e640f305693f19a8"
+        },
+        "engines": {
+          "candidate": {
+            "argv": [
+              "./target/release/pdf-worker",
+              "--native",
+              "--allow-asset-dir",
+              "runs/m5-static/corpus/real"
+            ],
+            "executable": {
+              "path": "/home/antigravity/Ferrink-Oficial/ferrink/target/release/pdf-worker",
+              "sha256": "b4b57324fdc351c61733041bf7449c295035f0048c68fe723b36091855239fc2"
+            },
+            "file_arguments": {}
+          },
+          "weasyprint": {
+            "package_version": "70.0"
+          }
+        },
+        "font_inventory": {
+          "fontconfig": {
+            "status": "available",
+            "fontconfig": {
+              "status": "available",
+              "binary": {
+                "path": "/usr/bin/fc-list",
+                "sha256": "6ba4c9975e6c4a933627e223b15eb99a6f88b958ea38b33427b0ace1f8ac06a7"
+              }
+            },
+            "files": {
+              "/usr/share/fonts/X11/Type1/c0419bt_.pfb": "0e15626ca60d95e49ac15352f5c7f1837eb6dc9b6a353357012ce54a5b37015c",
+              "/usr/share/fonts/X11/Type1/c0582bt_.pfb": "9ecc1d370c5ee96c8b58d144d92a9fbeb416e2a33746f4ef86ed4e7490389dc6",
+              "/usr/share/fonts/X11/Type1/c0583bt_.pfb": "708bbc1a259fbdf4f8c0fde683dd604f1e0677a72078567d70328f9a428248b7",
+              "/usr/share/fonts/X11/Type1/c0611bt_.pfb": "69dd50c4078f8b7c3d50dedc85dec8e4316c0b4f86df1737c3af9b9b8aa51eef",
+              "/usr/share/fonts/X11/Type1/c0632bt_.pfb": "c50fd6e717599f306b8b3261d309c56849f4366771c1983c875eabf46bc2b956",
+              "/usr/share/fonts/X11/Type1/c0633bt_.pfb": "3e0c9ed37732c1ebcbed4e582fd70f5673ca415161396276097eca1cda87104b",
+              "/usr/share/fonts/X11/Type1/c0648bt_.pfb": "8ac5bad34cad9b59b087eebfaf9087c16901b0761f7f9cc538f2f65567fc3959",
+              "/usr/share/fonts/X11/Type1/c0649bt_.pfb": "0c3e189c6a52401c62c9fcde32f453a4dc95836d8c6e03fe8908100d854f3a83",
+              "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf": "503af4a8b84d1079b8e2e358dc7f7a7fb8cb7a1f212f35eaef6782dbfc75a55e",
+              "/usr/share/fonts/opentype/ipafont-gothic/ipagp.ttf": "a63f6153841e56ec9df1b31a54d98d3f41d8aaa1c3d8df30a33502296f5b8068",
+              "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc": "faa5f3656a78b2e2d450d27fe8382c778bc2b6bb5ea29c986664a6a435056ceb",
+              "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+              "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc": "9d3c0d769c703cfe41c49cbe2b14d4718e26545593dc247485486335b783fe94",
+              "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc": "93069d8e9e45d515cc421c971a79e6a5777704b348e36a9ef86578bf58adef77",
+              "/usr/share/fonts/opentype/tlwg/Loma-Bold.otf": "16f3cdd73f47abf8bde2aafd9569b36388f6ae388e98088a77c3312fbaa98b80",
+              "/usr/share/fonts/opentype/tlwg/Loma-BoldOblique.otf": "d7e3ba82a6605b3e6f126d4a77b78cbf0694f17a5a79fb8e9709936234b04700",
+              "/usr/share/fonts/opentype/tlwg/Loma-Oblique.otf": "133e6af2dcdfea629bc734f2bbbbd7d66cff2040ffb0b197571740c23d87e3c6",
+              "/usr/share/fonts/opentype/tlwg/Loma.otf": "e14126fe603116a6da8fb54822e8521589983d17d78cae489e98faed4b2f4cd2",
+              "/usr/share/fonts/opentype/unifont/unifont.otf": "2498b80f9664fef91e6988d7e082146a2082a7e7bb4a2deb2fbf9a365aa2970c",
+              "/usr/share/fonts/opentype/unifont/unifont_csur.otf": "065b75985f258df8573371bd9bda0a37a39ac85a38b0062a37f15654c2eb7341",
+              "/usr/share/fonts/opentype/unifont/unifont_jp.otf": "218eb241082aa4f47399f7c2058e25abffa8d081b312542bc91740681f006597",
+              "/usr/share/fonts/opentype/unifont/unifont_jp_sample.otf": "80668b601ceffe8030eef4215e9148b9ddc5c3802e3dba86a306c76fc1f7f9d4",
+              "/usr/share/fonts/opentype/unifont/unifont_sample.otf": "5b73116f46a3fc4726e4b2f0a51f9c163526444d55b8db88c4ab8ec9453fcb20",
+              "/usr/share/fonts/opentype/unifont/unifont_upper.otf": "f9a49517cb5a06e02692b403bc21f96ea767128db52f089d31261a8968d3ace8",
+              "/usr/share/fonts/opentype/unifont/unifont_upper_sample.otf": "68dfc1d34d533c8dada07a8dd84294635afdc4790904fa956ea735ca1d20c127",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf": "5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf": "3a3c502eeff669a231549e80df9f7c49de109bafe303170409e905d0b31a38fe",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-BoldOblique.ttf": "a5251173370e30760e6919711dcd33e149d216ca4814eb74332bda03fcc7e834",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Oblique.ttf": "3d7955616e69721f7edb8e1b7a580f8fbd7d737111c6b54266ddc1d9ef13202f",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf": "c805f9436dbc268644c1d9584f01a601a653e028e08fd74b9b949f6cf8304d88",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf": "847b33e13925f19ff87e4d934d6b3cf7cac35ce16424f6f670e40c2f377cf2df",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf": "8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab",
+              "/usr/share/fonts/truetype/freefont/FreeMono.ttf": "9691040d4d89266db211cd9da1094cf1991beaaf5e01cc752bc1dab84d483534",
+              "/usr/share/fonts/truetype/freefont/FreeMonoBold.ttf": "7a5ded6ffe5ba84c7c478de521ad0653efae4d2b92b251216bc390c6022e91ac",
+              "/usr/share/fonts/truetype/freefont/FreeMonoBoldOblique.ttf": "04d540f1fe223d24a391f1c50f98eab6529b2a8fa670d628fad7e8443224967b",
+              "/usr/share/fonts/truetype/freefont/FreeMonoOblique.ttf": "c350255406bf9dd314c8261d49118b2d44c38d7c2555884eba43dffea7bd7313",
+              "/usr/share/fonts/truetype/freefont/FreeSans.ttf": "350badd6ab6a58e7fd7a0ea2ae0c10174941a08e1cd06b3c6010e10b3d5ae319",
+              "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf": "e0a07c1e9495262c430fde74e80daadd0b2a353eb444a47b265c62f5a5836af5",
+              "/usr/share/fonts/truetype/freefont/FreeSansBoldOblique.ttf": "f26d93f22f70bd97270a6b5506497a8c9e84c64399343cf1c08a50e4016cf967",
+              "/usr/share/fonts/truetype/freefont/FreeSansOblique.ttf": "31f2e994c6bb0f6c8a8f1d27ae25b4b754ef072154220bb4db2a69e8e3d1193f",
+              "/usr/share/fonts/truetype/freefont/FreeSerif.ttf": "c57bf5de095af4e070c2acb5bce634316409ed4203b5098f4fdadb691dc7b3d2",
+              "/usr/share/fonts/truetype/freefont/FreeSerifBold.ttf": "f078f2ac5d38addc71e2c123d86584341360b5bf27bc1cf238574ebe4f5a0f4d",
+              "/usr/share/fonts/truetype/freefont/FreeSerifBoldItalic.ttf": "c59455ea29607bbf62b0cfdffdc118ade887acd86a68c2c9873fb1187b021e58",
+              "/usr/share/fonts/truetype/freefont/FreeSerifItalic.ttf": "775b2ed7b9026f288b60f2479e07ee8e3147daa89d75848f11eb21faab662070",
+              "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf": "626655e94dd82f3f42549daf995c921b0915fa8ab1f4b839559e8892ea41d240",
+              "/usr/share/fonts/truetype/liberation/LiberationMono-BoldItalic.ttf": "15eb161953e3ecc7fc05a3fec8a59e0f4e0a54a4e375736adf8e98d65981f813",
+              "/usr/share/fonts/truetype/liberation/LiberationMono-Italic.ttf": "a71b2c25c89da05cf0e7c4dbba8d473fdead0b181ae56165217747d2c1f39215",
+              "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf": "395fa5ab8d40c8eba390ced528744ea75a7f69aabf3e68b6f925ca0e39a27370",
+              "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf": "3973aa5054fb467dd5627245d3dc82e37bf16fe075756156a570455871351582",
+              "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf": "c80fa7f2ffa0e01d4d8dcd6a6d1e43eda665222d1b4db597dde1174c456006cf",
+              "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf": "830c5fa600505fb4c1a271b4271c53c44bae43f492b2a240d0e98a3a7a380121",
+              "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf": "4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144",
+              "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf": "9e66c25e20868756bf12eb24a520a4552727c9cd108f577f7ae33e3c0110e39c",
+              "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf": "379010e87421a883f7bbfa7936d23dfe0257a54ce850819b74556e9f2c615a8a",
+              "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf": "eaeaf7f2b12544ecde64290c1fa7ec403ff70fd58b313637b265400b20249242",
+              "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf": "705903ae1382f0150f115d6f10a30f5b2f3d6ade649c474afe6366c39174fb65",
+              "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf": "93cdc4ee9aa40e2afceecc63da0ca05ec7aab4bec991ece51a6b52389f48a477",
+              "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc": "79c18ebe7b811951e8311bad7103ebeae8c337ed9988ea69e8a78a66cfe029b9"
+            }
+          },
+          "bundled": {
+            "status": "available",
+            "files": {
+              "DejaVuSans-Bold.ttf": "5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895",
+              "DejaVuSans.ttf": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280",
+              "DejaVuSansMono-Bold.ttf": "3a3c502eeff669a231549e80df9f7c49de109bafe303170409e905d0b31a38fe",
+              "DejaVuSansMono-Oblique.ttf": "3d7955616e69721f7edb8e1b7a580f8fbd7d737111c6b54266ddc1d9ef13202f",
+              "DejaVuSansMono.ttf": "c805f9436dbc268644c1d9584f01a601a653e028e08fd74b9b949f6cf8304d88",
+              "DejaVuSerif-Bold.ttf": "847b33e13925f19ff87e4d934d6b3cf7cac35ce16424f6f670e40c2f377cf2df",
+              "DejaVuSerif.ttf": "8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab",
+              "LiberationSans-Bold.ttf": "3973aa5054fb467dd5627245d3dc82e37bf16fe075756156a570455871351582",
+              "LiberationSans-BoldItalic.ttf": "c80fa7f2ffa0e01d4d8dcd6a6d1e43eda665222d1b4db597dde1174c456006cf",
+              "LiberationSans-Italic.ttf": "830c5fa600505fb4c1a271b4271c53c44bae43f492b2a240d0e98a3a7a380121",
+              "LiberationSans-Regular.ttf": "4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144"
+            }
+          }
+        },
+        "evidence_tools": {
+          "pdftotext": {
+            "status": "available",
+            "binary": {
+              "path": "/usr/bin/pdftotext",
+              "sha256": "46e5639c4096edd4bb06963cc7219401f9b91e0390fe40b3ba1482d1b5386c63"
+            }
+          },
+          "pdftoppm": {
+            "status": "available",
+            "binary": {
+              "path": "/usr/bin/pdftoppm",
+              "sha256": "43a3c46cc7c98ab3741050d805dc35153f9b5d2bbe045fd3cc2701d9bc79387d"
+            }
+          }
+        },
+        "environment": {
+          "python": "3.12.16 (main, Nov 17 2026, 23:02:19) [GCC 13.3.0]",
+          "python_executable": {
+            "path": "/opt/pyenv/versions/3.12.16/bin/python3.12",
+            "sha256": "dceb795738e22547681e032dcd630e5d73c7210a1b29509e38ab57ac2900b813"
+          },
+          "platform": "Linux-6.18.65-x86_64-with-glibc2.39",
+          "machine": "x86_64",
+          "processor": "x86_64",
+          "cpu_count": 4,
+          "cpu_affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "locale_environment": {
+            "LANG": "en_US.UTF-8",
+            "LC_ALL": "en_US.UTF-8",
+            "LC_CTYPE": null,
+            "TZ": null
+          },
+          "packages": {
+            "WeasyPrint": "70.0",
+            "playwright": "1.62.0",
+            "psutil": "7.2.2",
+            "Pillow": "13.0.0",
+            "pypdf": "7.3.1",
+            "pypdfium2": "5.15.2",
+            "reportlab": "5.1.3"
+          }
+        }
+      },
+      "fixtures": {
+        "invoice": "invoice.html",
+        "table-240": "table-240.html",
+        "table-1200": "table-1200.html",
+        "contract": "contract.html",
+        "page-breaks": "page-breaks.html",
+        "table-spans": "table-spans.html",
+        "columns": "columns.html",
+        "svg": "svg.html",
+        "images": "images.html",
+        "typography": "typography.html",
+        "labels": "labels.html",
+        "real-business-letter": "real/business-letter.html",
+        "real-technical-report": "real/technical-report.html",
+        "real-product-brochure": "real/product-brochure.html",
+        "real-inventory-labels": "real/inventory-labels.html",
+        "real-multipage-invoice": "real/multipage-invoice.html",
+        "real-enterprise-statement": "real/enterprise-statement.html"
+      },
+      "reference": "weasyprint",
+      "options": {
+        "command": "verify",
+        "engine": [
+          "candidate",
+          "weasyprint"
+        ],
+        "chromium": null,
+        "candidate": "./target/release/pdf-worker --native --allow-asset-dir runs/m5-static/corpus/real",
+        "timeout": 180,
+        "case": null,
+        "tag": null,
+        "reference": "weasyprint",
+        "dpi": 72,
+        "pixel_delta": 16,
+        "evidence": true,
+        "min_word_coverage": 1.0,
+        "strict": false,
+        "max_displacement_pt": 1,
+        "max_pixel_fraction": 0.02
+      },
+      "results": [
+        {
+          "engine": "candidate",
+          "fixture": "invoice",
+          "pages": 1,
+          "bytes": 747855,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 0.018116461685439036,
+            "visual_changed_fraction_max": 2.9890481276602528e-05
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "invoice",
+          "pages": 1,
+          "bytes": 9580,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "table-240",
+          "pages": 8,
+          "bytes": 761652,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 0.003868964331748951,
+            "visual_changed_fraction_max": 5.5795565049658054e-05
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "table-240",
+          "pages": 8,
+          "bytes": 22920,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "table-1200",
+          "pages": 61,
+          "bytes": 846356,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 0.004965189321666071,
+            "visual_changed_fraction_max": 0.0007691817181845717
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "table-1200",
+          "pages": 61,
+          "bytes": 104953,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "contract",
+          "pages": 5,
+          "bytes": 754631,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": false,
+            "matched_word_positions_ratio": 0.8666262503789027,
+            "word_position_displacement_p95_pt": 338.3959025099281,
+            "visual_changed_fraction_max": 0.26412823415007414
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "contract",
+          "pages": 5,
+          "bytes": 13742,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "page-breaks",
+          "pages": 6,
+          "bytes": 751816,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 0.05029987134179269,
+            "visual_changed_fraction_max": 0.002329464840823224
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "page-breaks",
+          "pages": 6,
+          "bytes": 12106,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "table-spans",
+          "pages": 2,
+          "bytes": 748763,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 2.6268610188865726,
+            "visual_changed_fraction_max": 0.07380159097068342
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "table-spans",
+          "pages": 2,
+          "bytes": 9878,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "columns",
+          "pages": 1,
+          "bytes": 747270,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": false,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 10.001737864408632,
+            "visual_changed_fraction_max": 0.11206339970348643
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "columns",
+          "pages": 1,
+          "bytes": 7739,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "svg",
+          "pages": 2,
+          "bytes": 748245,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 9.867198005027939,
+            "visual_changed_fraction_max": 0.04756372650608172
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "svg",
+          "pages": 2,
+          "bytes": 7518,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "images",
+          "pages": 2,
+          "bytes": 1307946,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 6.57865237174443,
+            "visual_changed_fraction_max": 0.01154569656777567
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "images",
+          "pages": 2,
+          "bytes": 567871,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "typography",
+          "pages": 1,
+          "bytes": 963960,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 0.018312942335943588,
+            "visual_changed_fraction_max": 0.0007592182244257042
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "typography",
+          "pages": 1,
+          "bytes": 13937,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "labels",
+          "pages": 4,
+          "bytes": 753235,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 0.002385725256603196,
+            "visual_changed_fraction_max": 0.029400277383666247
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "labels",
+          "pages": 4,
+          "bytes": 12562,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "real-business-letter",
+          "pages": 1,
+          "bytes": 751112,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 3.641842013622911,
+            "visual_changed_fraction_max": 0.07765945575411691
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "real-business-letter",
+          "pages": 1,
+          "bytes": 16449,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "real-technical-report",
+          "pages": 4,
+          "bytes": 762210,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 5.671423209879169,
+            "visual_changed_fraction_max": 0.06467901608506432
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "real-technical-report",
+          "pages": 4,
+          "bytes": 26534,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "real-product-brochure",
+          "pages": 1,
+          "bytes": 764381,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": false,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 14.174898436451143,
+            "visual_changed_fraction_max": 0.050841715952749125
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "real-product-brochure",
+          "pages": 1,
+          "bytes": 66100,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "real-inventory-labels",
+          "pages": 3,
+          "bytes": 756598,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": false,
+            "matched_word_positions_ratio": 0.8243512974051896,
+            "word_position_displacement_p95_pt": 156.84049700227087,
+            "visual_changed_fraction_max": 0.07226522023306604
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "real-inventory-labels",
+          "pages": 3,
+          "bytes": 20046,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "real-multipage-invoice",
+          "pages": 3,
+          "bytes": 762653,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 1.1868689780413906,
+            "visual_changed_fraction_max": 0.10402286024008034
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "real-multipage-invoice",
+          "pages": 3,
+          "bytes": 30654,
+          "errors": [],
+          "differential": null
+        },
+        {
+          "engine": "candidate",
+          "fixture": "real-enterprise-statement",
+          "pages": 4,
+          "bytes": 774992,
+          "errors": [],
+          "differential": {
+            "same_page_count": true,
+            "same_page_size_within_1pt": true,
+            "same_text_by_page": true,
+            "matched_word_positions_ratio": 1.0,
+            "word_position_displacement_p95_pt": 2.1387438122750915,
+            "visual_changed_fraction_max": 0.08908559039678618
+          }
+        },
+        {
+          "engine": "weasyprint",
+          "fixture": "real-enterprise-statement",
+          "pages": 4,
+          "bytes": 39348,
+          "errors": [],
+          "differential": null
+        }
+      ]
+    }
+  },
+  "cost_policy": {
+    "currency": "USD",
+    "rates": {
+      "startup": {
+        "amount": 1e-05,
+        "unit": "job"
+      },
+      "idle": {
+        "amount": 5e-06,
+        "unit": "second"
+      },
+      "queue": {
+        "amount": 5e-06,
+        "unit": "second"
+      },
+      "processing": {
+        "amount": 2e-05,
+        "unit": "cpu-second"
+      },
+      "storage": {
+        "amount": 1e-08,
+        "unit": "byte"
+      },
+      "other": {
+        "amount": 0.0,
+        "unit": "job"
+      }
+    }
+  },
+  "usage": [
+    {
+      "case": "real-enterprise-statement",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.19,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 78696.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.790000000000001,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 33804.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 2.0900000000000007,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 45840.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.21999999999999997,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1497526.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.22000000000000003,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1502224.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.3699999999999999,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 19756.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.21999999999999997,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 19160.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.87,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 188908.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 2.0100000000000016,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 72444.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.81,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 59158.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.6800000000000004,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 15478.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.3699999999999999,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1927920.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.92,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 71180.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.21000000000000002,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1496490.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.9300000000000015,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 93446.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.5100000000000002,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 25124.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.820000000000002,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 37926.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.27,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 15036.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.22000000000000003,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1513196.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.87,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 67936.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.950000000000001,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 153878.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.7699999999999996,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 46826.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.6900000000000017,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 30008.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.7100000000000001,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1692712.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.6599999999999997,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 27484.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.23000000000000004,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1503632.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "images",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.24,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 2615892.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 2.059999999999999,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 108440.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.24000000000000005,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1524420.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.5800000000000001,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 53068.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.22000000000000003,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1494540.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.37000000000000033,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 24212.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "images",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 2.079999999999999,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1151752.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.16999999999999993,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 27874.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.5499999999999998,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 132200.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.21000000000000002,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1528762.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.29000000000000004,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1523304.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.8000000000000003,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 96450.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.0999999999999996,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 61308.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.26999999999999996,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1525306.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.7899999999999996,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 58674.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.24,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 32898.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.25,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1549984.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 3.1700000000000017,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 302562.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.7500000000000018,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 40416.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.7899999999999996,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 40092.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.27,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1509262.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "images",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.28000000000000025,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1135742.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 15.319999999999999,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 209906.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.24000000000000005,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1506470.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.20999999999999996,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1495710.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "images",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.9199999999999995,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1151752.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.0899999999999999,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 61308.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.28,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1523304.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.25,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1549984.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.13999999999999968,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 27874.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.9300000000000002,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 188908.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.9899999999999998,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 72444.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.3400000000000003,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 24212.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.5200000000000002,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 53068.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.73,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 40416.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.21000000000000002,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1502224.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.7100000000000004,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 30008.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.6600000000000004,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 15478.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.7600000000000007,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 33804.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.5999999999999996,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 25124.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.26,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1927920.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.12,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 78696.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.21999999999999975,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 19160.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.24000000000000005,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1524420.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.26000000000000006,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1525306.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "images",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.22999999999999998,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 2615892.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.22000000000000003,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1528762.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "images",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.2799999999999998,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1135742.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 2.0100000000000007,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 67936.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.24,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 15036.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.3700000000000001,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 19756.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "typography",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.7100000000000013,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 59158.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.7000000000000002,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 27484.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.6700000000000008,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 132200.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.21000000000000002,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1497526.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.8299999999999996,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 40092.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 17.769999999999996,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 209906.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.9700000000000002,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 153878.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.8100000000000005,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 58674.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "page-breaks",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.22000000000000003,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1503632.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.8800000000000008,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 96450.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.24000000000000005,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1513196.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 2.969999999999999,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 302562.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-spans",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.7799999999999985,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 37926.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-240",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 2.17,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 45840.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "columns",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.22000000000000003,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1494540.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.899999999999999,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 93446.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.21999999999999997,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1495710.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.8399999999999994,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 46826.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.7800000000000007,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 71180.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "table-1200",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.71,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1692712.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "contract",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.26,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1509262.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 1.9699999999999998,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 108440.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.22000000000000003,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1506470.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "svg",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.20999999999999996,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 1496490.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2,
+      "usage": {
+        "startup": {
+          "quantity": 2,
+          "unit": "job"
+        },
+        "idle": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "queue": {
+          "quantity": 0.0,
+          "unit": "second"
+        },
+        "processing": {
+          "quantity": 0.22999999999999998,
+          "unit": "cpu-second"
+        },
+        "storage": {
+          "quantity": 32898.0,
+          "unit": "byte"
+        },
+        "other": {
+          "quantity": 0,
+          "unit": "job"
+        }
+      }
+    }
+  ]
+}

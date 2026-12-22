@@ -1,0 +1,137 @@
+{
+  "manifest_sha256": "541d5910805e50f8364cf63a7b8f0ee5fbf4dbf0a7f3a227f3052fa8f25f1276",
+  "dimensions": {
+    "cold": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    },
+    "warm": {
+      "status": "present",
+      "batches_observed": true,
+      "evidence": [
+        {
+          "scenario": "static-invoice",
+          "case": "invoice",
+          "workers": 1,
+          "plan_sha256": "4d37dc2f1409be659af73557089170f634f9e44158bc39ed094ff4feea252e09",
+          "source": "plan.parameters.temperature",
+          "batches_observed": true,
+          "issues": [],
+          "observed_elapsed_s": [
+            0.2071518439997817,
+            0.21965590799936763
+          ]
+        }
+      ]
+    },
+    "open": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    },
+    "closed": {
+      "status": "present",
+      "batches_observed": true,
+      "evidence": [
+        {
+          "scenario": "static-invoice",
+          "case": "invoice",
+          "workers": 1,
+          "plan_sha256": "4d37dc2f1409be659af73557089170f634f9e44158bc39ed094ff4feea252e09",
+          "source": "plan.parameters.arrival_rate",
+          "batches_observed": true,
+          "issues": [],
+          "observed_elapsed_s": [
+            0.2071518439997817,
+            0.21965590799936763
+          ]
+        }
+      ]
+    },
+    "ramp": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    },
+    "burst": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    },
+    "concurrency": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    },
+    "sustained": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    },
+    "saturation": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    },
+    "invoice": {
+      "status": "present",
+      "batches_observed": true,
+      "evidence": [
+        {
+          "scenario": "static-invoice",
+          "case": "invoice",
+          "workers": 1,
+          "plan_sha256": "4d37dc2f1409be659af73557089170f634f9e44158bc39ed094ff4feea252e09",
+          "source": "frozen plan fixture tags or membership",
+          "batches_observed": true,
+          "issues": [],
+          "observed_elapsed_s": [
+            0.2071518439997817,
+            0.21965590799936763
+          ]
+        }
+      ]
+    },
+    "table": {
+      "status": "present",
+      "batches_observed": true,
+      "evidence": [
+        {
+          "scenario": "static-invoice",
+          "case": "invoice",
+          "workers": 1,
+          "plan_sha256": "4d37dc2f1409be659af73557089170f634f9e44158bc39ed094ff4feea252e09",
+          "source": "frozen plan fixture tags or membership",
+          "batches_observed": true,
+          "issues": [],
+          "observed_elapsed_s": [
+            0.2071518439997817,
+            0.21965590799936763
+          ]
+        }
+      ]
+    },
+    "images": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    },
+    "real": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    },
+    "javascript": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    },
+    "mixed": {
+      "status": "missing",
+      "batches_observed": false,
+      "evidence": []
+    }
+  },
+  "note": "Inventory only: declarations and batch observations do not establish workload classification, pre-freezing, fidelity, runner suitability, saturation, sustained duration or milestone approval."
+}
