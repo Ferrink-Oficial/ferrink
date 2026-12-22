@@ -145,7 +145,7 @@ python -m bench.release generate-sbom --output runs/sbom.cdx.json
 python -m bench.release rollout --binary target/release/pdf-worker --output runs/rollout-audit.json
 ```
 
-En Rust, defina `RenderOptions::deterministic = true` para salida reproducible bit a bit (ordenación canónica de recursos mediante `BTreeMap`, eliminación de marcas de tiempo volátiles, `/Producer` y `/Creator` normalizados, `/ID` determinista con SHA-256 y subsetting TrueType determinista en Rust puro). Use `ferrink::security::sanitize_for_log` para ocultar credenciales, tokens, URIs, correos electrónicos, CPF, SSN y tarjetas válidas según Luhn antes de emitir registros operativos.
+En Rust, `RenderOptions::subset_fonts` es `true` por defecto e incrusta subconjuntos TrueType deterministas que contienen solo los glifos usados y sus dependencias compuestas (las fuentes no TrueType o malformadas recurren a la incrustación completa; defina `subset_fonts = false` para incrustar fuentes completas cuando `deterministic` es `false`). Defina `RenderOptions::deterministic = true` para salida reproducible bit a bit (ordenación canónica de recursos mediante `BTreeMap`, eliminación de marcas de tiempo volátiles, `/Producer` y `/Creator` normalizados, `/ID` determinista con SHA-256 y subsetting TrueType determinista obligatorio). Use `ferrink::security::sanitize_for_log` para ocultar credenciales, tokens, URIs, correos electrónicos, CPF, SSN y tarjetas válidas según Luhn antes de emitir registros operativos.
 
 Consulte [Resiliencia e Integración de Producción](resilience-production.md) para políticas de seguridad, límites y SLOs.
 

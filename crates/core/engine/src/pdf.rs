@@ -204,7 +204,8 @@ pub(crate) fn serialize_pdf_with_options(
         let tounicode_stream = build_tounicode_stream(&info.used_gids);
         let w_array = build_widths_array(face, &info.used_gids);
 
-        let (ps_name, font_bytes) = if deterministic {
+        let subset_fonts = deterministic || options.is_none_or(|o| o.subset_fonts);
+        let (ps_name, font_bytes) = if subset_fonts {
             let gid_set: BTreeSet<u16> = info.used_gids.keys().copied().collect();
             if let Some(subset) = crate::font_subset::subset_truetype_deterministic(face, &gid_set)
             {

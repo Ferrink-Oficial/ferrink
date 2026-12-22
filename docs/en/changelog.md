@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- Enable deterministic TrueType font subsetting by default via `RenderOptions::subset_fonts` (default: `true`; forced on when `RenderOptions::deterministic` is `true`; set `subset_fonts = false` to embed full fonts). Non-TrueType or malformed fonts continue falling back to full embedding. Reduces native PDF sizes by `48.5%`–`84.8%` across the 17 static M5 corpus cases (`invoice`: `747,855 B` → `118,183 B`, `svg`: `748,245 B` → `113,764 B`, `table-1200`: `846,356 B` → `216,817 B`, `images`: `1,307,946 B` → `673,413 B`); full GID compaction and stripping unused `post`/`name`/`hmtx`/`loca` entries remain follow-up optimizations toward WeasyPrint/Chromium stream sizes (`#39`, `#5`).
+
 - Use `ferrink render input.html -o output.pdf --pdfua1-candidate` or set `RenderOptions::pdfua1_candidate = true`. This subset accepts only text-only `h1`–`h6` and `p` elements directly under `body`. It requires a title and `html` `lang`, considers each block’s language, and rejects unsupported or mismatched text runs, links, images, tables, lists and generated content. It emits a marked `Document` tree and PDF/UA-1 identification for validation. This does not establish conformance; human technical review remains pending.
 
 - Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` to explicitly enable the candidate. The option sets `RenderOptions::pdfa3b_rgb_icc` and `RenderOptions::pdfa3b_identification = true`. XMP mirrors `/Info` metadata and includes `pdfaid:part` 3 and `pdfaid:conformance` B only with explicit identification. ICC alone adds no identification. This does not guarantee conformance; validation and specialist review gates remain open.
