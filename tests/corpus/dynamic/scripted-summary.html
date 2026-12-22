@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Script-generated summary</title>
+<style>
+@page { size: A4; margin: 15mm; }
+body { font: 10pt sans-serif; color: #243047; }
+h1 { color: #254b72; }
+</style>
+</head>
+<body>
+<h1>Script-generated summary</h1>
+<p id="computed"></p>
+<script>
+// The event and promise deliberately exercise lifecycle and DOM mutation.
+const target = document.getElementById("computed");
+target.addEventListener("summarize", () => {
+  Promise.resolve().then(() => {
+    target.textContent = ["SCRIPTED", 6 * 7].join(" ");
+  });
+});
+target.dispatchEvent(new Event("summarize"));
+</script>
+</body>
+</html>

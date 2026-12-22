@@ -21,15 +21,12 @@ class Page:
     def emulate_media(self, **kwargs):
         pass
 
-    def route(self, pattern, callback):
-        self.handler = callback
-
     def goto(self, *args, **kwargs):
         self.calls += 1
         if self.error:
             raise self.error
 
-    def evaluate(self, script):
+    def wait_for_function(self, script, **kwargs):
         pass
 
     def pdf(self, **kwargs):
@@ -49,8 +46,11 @@ class Browser:
     def on(self, event, callback):
         self.events[event] = callback
 
-    def new_page(self):
-        return self.page
+    def new_context(self, **kwargs):
+        self.context = SimpleNamespace(new_page=lambda: self.page, close=lambda: None)
+        self.context.route = lambda pattern, callback: setattr(self.context, "handler", callback)
+        self.context.route_web_socket = lambda pattern, callback: setattr(self.context, "socket_handler", callback)
+        return self.context
 
     def is_connected(self):
         return self.connected
@@ -123,9 +123,32 @@ class ChromiumRecoveryTests(unittest.TestCase):
             render(self.path, "after crash")
             self.assertEqual(len(self.playwright.browsers), 2)
 
+    def test_http_route_blocks_other_origins(self):
+        with renderer("chromium") as render:
+            render(self.path, "document")
+            context = self.playwright.browsers[0].context
+            actions = []
+            route = SimpleNamespace(request=SimpleNamespace(url="http://127.0.0.1/secret"),
+                                    abort=lambda: actions.append("blocked"))
+            context.handler(route)
+            self.assertEqual(actions, ["blocked"])
+            context.socket_handler(SimpleNamespace(close=lambda: actions.append("socket closed")))
+            self.assertEqual(actions, ["blocked", "socket closed"])
+
+    def test_timeout_is_reported_and_next_job_recovers(self):
+        with renderer("chromium") as render:
+            first = self.playwright.browsers[0]
+            first.page.error = TimeoutError("navigation timed out")
+            with self.assertRaisesRegex(TimeoutError, "timed out"):
+                render(self.path, "slow")
+            first.page.error = None
+            render(self.path, "next")
+            self.assertEqual(len(self.playwright.browsers), 1)
+
     def test_relaunch_failure_is_not_hidden_or_retried(self):
         with renderer("chromium") as render:
             first = self.playwright.browsers[0]
+            render(self.path, "first")
             first.page.events["crash"]()
             with patch.object(self.playwright.chromium, "launch", side_effect=RuntimeError("launch failed")) as launch:
                 with self.assertRaisesRegex(RuntimeError, "launch failed"):
