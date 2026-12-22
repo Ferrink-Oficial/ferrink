@@ -36,6 +36,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils qpdf
           python -m pip install -r requirements.txt
+      - name: Opt-in QuickJS and invoice comparison
+        run: |
+          cargo test --locked -p ferrink-cli --features javascript --test javascript
+          cargo build --locked -p ferrink-cli --features javascript
+          python tests/inline_js.py target/debug/ferrink
       - name: Python unit tests
         run: |
           python -m unittest discover -s tests -v

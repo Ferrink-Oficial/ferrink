@@ -8,6 +8,8 @@ pub mod font_subset;
 pub mod fonts;
 pub mod fragment;
 pub mod inspect;
+#[cfg(feature = "javascript")]
+mod javascript;
 pub mod layout;
 pub mod native;
 pub mod normalize;
@@ -267,7 +269,7 @@ impl Engine {
         };
         let mut diagnostics = Vec::new();
         cancel.check(PipelineStage::Parsing)?;
-        let parsed = parse::parse_input(input, &options.limits)?;
+        let parsed = parse_document(input, options, &cancel)?;
         cancel.check(PipelineStage::Normalization)?;
         let normalized = normalize::normalize_dom_with_cache(
             &parsed,
@@ -391,7 +393,7 @@ impl Engine {
 
         cancel.check(PipelineStage::Parsing)?;
         let parsed = timed(profile, PipelineStage::Parsing, || {
-            parse::parse_input(input, &options.limits)
+            parse_document(input, options, &cancel)
         })?;
 
         cancel.check(PipelineStage::Normalization)?;
@@ -565,4 +567,17 @@ impl Engine {
             svg_previews,
         ))
     }
+}
+
+fn parse_document(
+    input: &RenderInput,
+    options: &RenderOptions,
+    _cancel: &CancelToken,
+) -> Result<ParsedDom, RenderError> {
+    let parsed = parse::parse_input(input, &options.limits)?;
+    #[cfg(feature = "javascript")]
+    if options.javascript {
+        return javascript::execute(parsed, &options.limits, _cancel);
+    }
+    Ok(parsed)
 }
