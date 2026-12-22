@@ -343,7 +343,7 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
             feature: "typography-and-block-margins",
             status: CoverageStatus::Supported,
             milestone: "Native engine",
-            notes: "font shorthand, font-family, font-size, font-weight, font-style (native italic and synthetic oblique), text-decoration, text-transform, letter-spacing, text-indent, vertical-align: sub|super, line-height, white-space, text-align (left|center|right|justify), color, margin*, opacity, direction:ltr",
+            notes: "font shorthand, font-family, font-size, font-weight, font-style (native italic and synthetic oblique), text-decoration, text-transform, letter-spacing, text-indent, vertical-align: sub|super, line-height, white-space, text-align (left|center|right|justify|start|end), color, margin*, opacity, direction: ltr|rtl",
         },
         CoverageEntry {
             category: "css",

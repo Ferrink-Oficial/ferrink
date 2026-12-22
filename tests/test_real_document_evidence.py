@@ -159,6 +159,53 @@ class RealDocumentEvidenceTest(unittest.TestCase):
             self.assertGreaterEqual(metrics["matched_word_ratio"], limit["min_matched_word_ratio"])
             self.assertLessEqual(metrics["max_page_visual_diff"], limit["max_page_visual_diff"])
 
+    def test_m4_evals_evidence_and_no_stale_bidi_claims(self) -> None:
+        thresholds = json.loads((ROOT / "tests/real_document_thresholds.json").read_text(encoding="utf-8"))
+        evidence_path = ROOT / "tests/evidence/m4-evals-and-benchmarks.json"
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        self.assertEqual(evidence["milestone"], "M4")
+        self.assertEqual(evidence["pinned_hashes"]["font_manifest_sha256"], thresholds["font_manifest_sha256"])
+        self.assertEqual(evidence["pinned_hashes"]["catalog_sha256"], thresholds["catalog_sha256"])
+        self.assertEqual(
+            evidence["pinned_hashes"]["invoice_profile_sha256"],
+            hashlib.sha256(INVOICE_PROFILE_PATH.read_bytes()).hexdigest(),
+        )
+        self.assertEqual(
+            evidence["pinned_hashes"]["real_document_thresholds_sha256"],
+            hashlib.sha256((ROOT / "tests/real_document_thresholds.json").read_bytes()).hexdigest(),
+        )
+        self.assertTrue(evidence["evals"]["real_document_validation"]["passed"])
+        self.assertTrue(evidence["evals"]["iso32000_validation"]["passed"])
+        self.assertTrue(evidence["evals"]["invoice_fidelity"]["passed"])
+        self.assertGreater(len(evidence["evals"]["invoice_fidelity"]["negative_checks_caught"]), 0)
+        self.assertTrue(evidence["evals"]["table_validation"]["passed"])
+        self.assertTrue(evidence["evals"]["table_fidelity"]["passed"])
+        self.assertTrue(evidence["evals"]["wpt_print_reftests"]["source"])
+        self.assertTrue(evidence["evals"]["wpt_print_reftests"]["revision"])
+        self.assertGreater(len(evidence["native_benchmarks"]["bench_run_summary"]), 0)
+        self.assertFalse(evidence["native_benchmarks"]["closes_m5_dedicated_gate"])
+
+        active_docs = [
+            "README.md",
+            "docs/pt-BR/README.md",
+            "docs/es/README.md",
+            "docs/en/roadmap.md",
+            "docs/roadmap.md",
+            "docs/es/roadmap.md",
+            "docs/en/architecture.md",
+            "docs/architecture.md",
+            "docs/es/architecture.md",
+            "docs/en/roadmap/documents-performance-production-pdf.md",
+            "docs/roadmap/documents-performance-production-pdf.md",
+            "docs/es/roadmap/documents-performance-production-pdf.md",
+            "crates/core/engine/src/diagnostics.rs",
+        ]
+        for rel in active_docs:
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("bidi-rtl-unsupported", text, f"stale bidi-rtl-unsupported in {rel}")
+            self.assertNotIn("direction:ltr", text, f"stale direction:ltr in {rel}")
+            self.assertNotIn("textos RTL/bidi em modo estrito", text, f"stale RTL claim in {rel}")
+
     def test_thresholds_pin_font_manifest_and_all_corpus_fixtures(self) -> None:
         thresholds = json.loads((ROOT / "tests/real_document_thresholds.json").read_text(encoding="utf-8"))
         manifest_sha = hashlib.sha256((ROOT / thresholds["font_manifest_path"]).read_bytes()).hexdigest()

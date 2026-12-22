@@ -149,7 +149,7 @@
   ],
   "m8_dependencies": [
     { "feature": "CSS unicode-bidi overrides", "milestone": "M8", "issue": "#35" },
-    { "feature": "CSS logical box properties (margin-inline, padding-inline, border-inline, text-align: start|end)", "milestone": "M8", "issue": "#35" },
+    { "feature": "CSS logical box properties (margin-inline, padding-inline, border-inline)", "milestone": "M8", "issue": "#35" },
     { "feature": "CSS Flexbox and Grid (display: flex, display: grid)", "milestone": "M8", "issue": "#35" },
     { "feature": "CSS custom properties (var(--*)) and calc()", "milestone": "M8", "issue": "#35" },
     { "feature": "CSS positioning (relative, absolute, fixed)", "milestone": "M8", "issue": "#35" },

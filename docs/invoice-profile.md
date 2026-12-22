@@ -50,5 +50,5 @@ As evidências reproduzíveis (versões das ferramentas, hashes, resultados estr
 ## Limitações e dependências de M8
 
 - **Limitações:** sem execução de JavaScript (`<script>` rejeitado em modo `Strict`), sem garantia para `table-layout: auto`, oblíquo sintético (`-12 deg`) quando a fonte itálica nativa não está presente, sem emissão PDF/A/PDF/UA/Factur-X/PAdES (acompanhado no M7) e sem exportação de prévia raster PNG da display list ainda.
-- **Dependências CSS/bidi de M8 (`#35`):** sobrescritas CSS `unicode-bidi`, propriedades lógicas de caixa (`margin-inline`, `padding-inline`, `border-inline`, `text-align: start|end`), `display: flex`, `display: grid`, `var(--*)`, `calc()` e `position: relative|absolute|fixed`.
+- **Dependências CSS/bidi de M8 (`#35`):** sobrescritas CSS `unicode-bidi`, propriedades lógicas de caixa (`margin-inline`, `padding-inline`, `border-inline`), `display: flex`, `display: grid`, `var(--*)`, `calc()` e `position: relative|absolute|fixed`.
 - **Dependência JavaScript de M8 (`#36`):** execução dinâmica de DOM/JavaScript (`scripted-summary`).
