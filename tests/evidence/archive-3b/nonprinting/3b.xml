@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<report>
+  <buildInformation>
+    <releaseDetails id="core" version="1.30.4" buildDate="2026-11-09T13:08:00Z"></releaseDetails>
+    <releaseDetails id="validation-model" version="1.30.4" buildDate="2026-11-09T13:11:00Z"></releaseDetails>
+    <releaseDetails id="apps" version="1.30.4" buildDate="2026-11-09T13:40:00Z"></releaseDetails>
+  </buildInformation>
+  <jobs>
+    <job>
+      <item size="123459">
+        <name>/tmp/tmp9pg8aa81/archive.pdf</name>
+      </item>
+      <validationReport jobEndStatus="normal" profileName="PDF/A-3b validation profile" statement="PDF file is not compliant with Validation Profile requirements." isCompliant="false">
+        <details passedRules="145" failedRules="1" passedChecks="1300" failedChecks="1">
+          <rule specification="ISO 19005-3:2012" clause="6.3.2" testNumber="2" status="failed" failedChecks="1">
+            <description>If present, the F key's Print flag bit shall be set to 1 and its Hidden, Invisible, ToggleNoView, and NoView flag bits shall be set to 0</description>
+            <object>PDAnnot</object>
+            <test>F == null || ((F &amp; 1) == 0 &amp;&amp; (F &amp; 2) == 0 &amp;&amp; (F &amp; 4) == 4 &amp;&amp; (F &amp; 32) == 0 &amp;&amp; (F &amp; 256) == 0)</test>
+            <check status="failed">
+              <context>root/document[0]/pages[0](14 0 obj PDPage)/annots[0](17 0 obj PDLinkAnnot)</context>
+              <errorMessage>Annotation flags are set the annotation to be hidden/invisible or non-printable (F = 0, Print = 0, Hidden = 0, Invisible = 0, NoView = 0, ToggleNoView = 0)</errorMessage>
+            </check>
+          </rule>
+        </details>
+      </validationReport>
+      <duration start="1797929588994" finish="1797929589800">00:00:00.806</duration>
+    </job>
+  </jobs>
+  <batchSummary totalJobs="1" failedToParse="0" encrypted="0" outOfMemory="0" veraExceptions="0">
+    <validationReports compliant="0" nonCompliant="1" failedJobs="0">1</validationReports>
+    <featureReports failedJobs="0">0</featureReports>
+    <repairReports failedJobs="0">0</repairReports>
+    <duration start="1797929588913" finish="1797929589829">00:00:00.916</duration>
+  </batchSummary>
+</report>

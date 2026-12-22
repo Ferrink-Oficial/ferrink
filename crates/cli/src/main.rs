@@ -39,6 +39,7 @@ Options for `render` and `inspect`:
   --preview-svg-dir <DIR>       Export per-page SVG previews from the display list (`render` only)
   --javascript                  Run trusted inline scripts (requires javascript feature)
   --pdfua1-candidate            PDF/UA-1 candidate; validate each PDF externally and review with screen reader and keyboard
+  --pdfa3b-candidate <RGB.icc>  Embed RGB and PDF/A-3b candidate identification; validate each PDF externally
   --deterministic               Strip volatile metadata, subset fonts, and emit SHA-256 `/ID` (`render` only)
 ";
 
@@ -91,6 +92,7 @@ fn cmd_render(args: &[String]) -> ExitCode {
     let mut preview_svg_dir: Option<PathBuf> = None;
     let mut deterministic = false;
     let mut pdfua1_candidate = false;
+    let mut pdfa_icc: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -166,6 +168,18 @@ fn cmd_render(args: &[String]) -> ExitCode {
                 pdfua1_candidate = true;
                 i += 1;
             }
+            "--pdfa3b-candidate" => {
+                if pdfa_icc.is_some() {
+                    eprintln!("ferrink render: duplicate --pdfa3b-candidate");
+                    return ExitCode::from(2);
+                }
+                let Some(val) = args.get(i + 1).filter(|v| !v.starts_with('-')) else {
+                    eprintln!("ferrink render: missing RGB profile for --pdfa3b-candidate");
+                    return ExitCode::from(2);
+                };
+                pdfa_icc = Some(PathBuf::from(val));
+                i += 2;
+            }
             "--deterministic" => {
                 deterministic = true;
                 i += 1;
@@ -232,10 +246,25 @@ fn cmd_render(args: &[String]) -> ExitCode {
         }
     };
 
-    let options = RenderOptions {
-        pdfua1_candidate,
-        ..build_options(mode, allow_dir, deterministic)
-    };
+    let mut options = build_options(mode, allow_dir, deterministic);
+    if let Some(path) = pdfa_icc {
+        let profile = fs::File::open(path)
+            .and_then(|file| read_limited(file, options.limits.max_resource_bytes));
+        match profile {
+            Ok(bytes) => {
+                options.pdfa3b_rgb_icc = Some(bytes);
+                options.pdfa3b_identification = true;
+            }
+            Err(err) => {
+                eprintln!(
+                    "ferrink render: failed to read RGB profile: {}",
+                    ferrink::security::sanitize_for_log(&err.to_string())
+                );
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    options.pdfua1_candidate = pdfua1_candidate;
     #[cfg(feature = "javascript")]
     let options = RenderOptions {
         javascript,

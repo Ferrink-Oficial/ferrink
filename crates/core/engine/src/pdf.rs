@@ -56,6 +56,16 @@ pub(crate) fn serialize_pdf_with_options(
 ) -> Result<Pdf, RenderError> {
     let attachment = options.and_then(|o| o.xml_attachment.as_ref());
     let pdfa3b_rgb_icc = options.and_then(|o| o.pdfa3b_rgb_icc.as_deref());
+    let identify = options.is_some_and(|o| o.pdfa3b_identification);
+    if identify && pdfa3b_rgb_icc.is_none() {
+        return Err(RenderError::new(
+            ErrorCode::InvalidInput,
+            PipelineStage::Serialization,
+            "PDF/A identification requires RGB ICC",
+            vec![],
+        ));
+    }
+    let flags = if identify { " /F 4" } else { "" };
     let print = options.map(|o| o.page.print).unwrap_or_default();
     if !print.bleed_pt.is_finite() || !(0.0..=144.0).contains(&print.bleed_pt) {
         return Err(RenderError::new(
@@ -100,7 +110,8 @@ pub(crate) fn serialize_pdf_with_options(
                 Vec::new(),
             ));
         }
-        if icc.len() < 128
+        if identify && !valid_icc_directory(icc)
+            || icc.len() < 128
             || &icc[16..20] != b"RGB "
             || &icc[36..40] != b"acsp"
             || u32::from_be_bytes(icc[0..4].try_into().unwrap()) as usize != icc.len()
@@ -386,7 +397,7 @@ pub(crate) fn serialize_pdf_with_options(
             let annot_id = objects.len() + 1;
             objects.push(
                 format!(
-                    "<< /Type /Annot /Subtype /Link /Rect [{} {} {} {}] /Border [0 0 0] {action_or_dest} >>",
+                    "<< /Type /Annot /Subtype /Link{flags} /Rect [{} {} {} {}] /Border [0 0 0] {action_or_dest} >>",
                     fmt_f32(link.x1_pt),
                     fmt_f32(link.y1_pt),
                     fmt_f32(link.x2_pt),
@@ -613,16 +624,14 @@ pub(crate) fn serialize_pdf_with_options(
         objects.push(stream);
         let intent_id = objects.len() + 1;
         objects.push(format!("<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (Custom RGB) /DestOutputProfile {icc_id} 0 R >>").into_bytes());
-        let xmp = br#"<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
-<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>Ferrink</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>
-<?xpacket end="w"?>"#;
+        let xmp = archival_xmp(display_list, clock, deterministic, identify)?;
         let metadata_id = objects.len() + 1;
         let mut metadata = format!(
             "<< /Type /Metadata /Subtype /XML /Length {} >>\nstream\n",
             xmp.len()
         )
         .into_bytes();
-        metadata.extend_from_slice(xmp);
+        metadata.extend_from_slice(xmp.as_bytes());
         metadata.extend_from_slice(b"\nendstream");
         objects.push(metadata);
         archival_entries = format!(" /Metadata {metadata_id} 0 R /OutputIntents [{intent_id} 0 R]");
@@ -1587,4 +1596,108 @@ fn fmt_f32(v: f32) -> String {
     } else {
         trimmed.to_string()
     }
+}
+
+fn archival_xmp(
+    doc: &DisplayList,
+    clock: PdfTimestamp,
+    deterministic: bool,
+    identify: bool,
+) -> Result<String, RenderError> {
+    if !identify {
+        return Ok(r#"<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>Ferrink</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>
+<?xpacket end="w"?>"#.to_owned());
+    }
+    fn escape(s: &str) -> Result<String, RenderError> {
+        if s.chars().any(|c| {
+            matches!(c, '\u{fffe}' | '\u{ffff}') || (c < ' ' && !matches!(c, '\n' | '\r' | '\t'))
+        }) {
+            return Err(RenderError::new(
+                ErrorCode::InvalidInput,
+                PipelineStage::Serialization,
+                "metadata contains an invalid XML character",
+                vec![],
+            ));
+        }
+        Ok(s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('\r', "&#13;"))
+    }
+    let mut xml = String::from(
+        r#"<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" xmlns:dc="http://purl.org/dc/elements/1.1/">"#,
+    );
+    let (producer, creator) = if deterministic {
+        ("Ferrink", "Ferrink")
+    } else {
+        ("Ferrink (render-core)", doc.creator.as_str())
+    };
+    let _ = write!(
+        xml,
+        "<pdf:Producer>{producer}</pdf:Producer><xmp:CreatorTool>{}</xmp:CreatorTool><dc:format>application/pdf</dc:format>",
+        escape(creator)?
+    );
+    if !deterministic {
+        let date = format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+            clock.year, clock.month, clock.day, clock.hour, clock.minute, clock.second
+        );
+        let _ = write!(
+            xml,
+            "<xmp:CreateDate>{date}</xmp:CreateDate><xmp:ModifyDate>{date}</xmp:ModifyDate>"
+        );
+    }
+    for (key, value) in [("title", &doc.title), ("description", &doc.subject)] {
+        if let Some(text) = value {
+            let _ = write!(
+                xml,
+                r#"<dc:{key}><rdf:Alt><rdf:li xml:lang="x-default">{}</rdf:li></rdf:Alt></dc:{key}>"#,
+                escape(text)?
+            );
+        }
+    }
+    if let Some(author) = &doc.author {
+        let _ = write!(
+            xml,
+            "<dc:creator><rdf:Seq><rdf:li>{}</rdf:li></rdf:Seq></dc:creator>",
+            escape(author)?
+        );
+    }
+    if !doc.keywords.is_empty() {
+        let _ = write!(
+            xml,
+            "<pdf:Keywords>{}</pdf:Keywords>",
+            escape(&doc.keywords.join(", "))?
+        );
+    }
+    xml.push_str("</rdf:Description>");
+    if identify {
+        xml.push_str(r#"<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>"#);
+    }
+    xml.push_str(r#"</rdf:RDF></x:xmpmeta><?xpacket end="w"?>"#);
+    Ok(xml)
+}
+
+// Check the directory bounds before writing identification. Color semantics
+// still require an independent ICC validator.
+fn valid_icc_directory(data: &[u8]) -> bool {
+    if data.len() < 132 || !matches!(data[8], 2 | 4) {
+        return false;
+    }
+    let word = |b: &[u8]| u32::from_be_bytes(b.try_into().unwrap()) as usize;
+    let count = word(&data[128..132]);
+    if count == 0 || count > (data.len() - 132) / 12 {
+        return false;
+    }
+    let end = 132 + count * 12;
+    data[132..end].chunks_exact(12).all(|tag| {
+        let offset = word(&tag[4..8]);
+        let size = word(&tag[8..12]);
+        offset >= end
+            && offset.is_multiple_of(4)
+            && size >= 8
+            && size <= data.len().saturating_sub(offset)
+    })
 }

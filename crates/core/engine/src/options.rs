@@ -539,6 +539,8 @@ pub struct RenderOptions {
     /// Request PDF/A-3b candidate metadata and output intent using caller-supplied ICC bytes.
     /// This does not establish conformance; validate each output independently.
     pub pdfa3b_rgb_icc: Option<Vec<u8>>,
+    /// Request PDF/A-3b identification for external validation. Requires an RGB ICC profile.
+    pub pdfa3b_identification: bool,
 }
 
 impl Default for RenderOptions {
@@ -558,6 +560,7 @@ impl Default for RenderOptions {
             javascript: false,
             xml_attachment: None,
             pdfa3b_rgb_icc: None,
+            pdfa3b_identification: false,
         }
     }
 }

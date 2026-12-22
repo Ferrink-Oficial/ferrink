@@ -34,13 +34,15 @@ jobs:
       - name: Install benchmark dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils qpdf
+          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils qpdf icc-profiles-free
           python -m pip install -r requirements.txt
       - name: Opt-in QuickJS and invoice comparison
         run: |
           cargo test --locked -p ferrink-cli --features javascript --test javascript
           cargo build --locked -p ferrink-cli --features javascript
           python tests/ua_candidate.py target/debug/ferrink
+
+          python tests/archive_candidate.py target/debug/ferrink /usr/share/color/icc/sRGB.icc
           python tests/inline_js.py target/debug/ferrink
           cargo test --locked -p ferrink-worker --features javascript --test trusted_js
           cargo build --locked -p ferrink-worker --features javascript
