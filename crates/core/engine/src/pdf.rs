@@ -15,7 +15,7 @@ use crate::diagnostics::{ErrorCode, PipelineStage, RenderError};
 use crate::draw::{DisplayList, DrawOp};
 use crate::fonts::{FontCatalog, FontFaceData, FontId};
 use crate::fragment::LinkTarget;
-use crate::options::{PdfTimestamp, RenderLimits};
+use crate::options::{PdfTimestamp, RenderLimits, XmlAttachment, XmlRelationship};
 use crate::svg::{
     GradientStop, LineCap, LineJoin, PathSegment, Transform2D, VectorPaint, VectorStroke,
 };
@@ -33,6 +33,75 @@ pub fn serialize_pdf(
     limits: &RenderLimits,
     deterministic: bool,
 ) -> Result<Pdf, RenderError> {
+    serialize_pdf_with_archival_options(
+        display_list,
+        fonts,
+        clock,
+        limits,
+        deterministic,
+        None,
+        None,
+    )
+}
+
+/// Serialize with optional XML attachment and PDF/A candidate groundwork.
+pub fn serialize_pdf_with_archival_options(
+    display_list: &DisplayList,
+    fonts: &FontCatalog,
+    clock: PdfTimestamp,
+    limits: &RenderLimits,
+    deterministic: bool,
+    attachment: Option<&XmlAttachment>,
+    pdfa3b_rgb_icc: Option<&[u8]>,
+) -> Result<Pdf, RenderError> {
+    if let Some(a) = attachment {
+        if a.filename.len() > 255
+            || !a.filename.ends_with(".xml")
+            || a.filename.len() <= 4
+            || !a
+                .filename
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            || a.bytes.is_empty()
+        {
+            return Err(RenderError::new(
+                ErrorCode::InvalidInput,
+                PipelineStage::Serialization,
+                "invalid XML attachment filename or empty content",
+                Vec::new(),
+            ));
+        }
+        if a.bytes.len() > limits.max_resource_bytes || a.bytes.len() > limits.max_pdf_bytes {
+            return Err(RenderError::new(
+                ErrorCode::LimitExceeded,
+                PipelineStage::Serialization,
+                "XML attachment exceeds configured byte limit",
+                Vec::new(),
+            ));
+        }
+    }
+    if let Some(icc) = pdfa3b_rgb_icc {
+        if icc.len() > limits.max_resource_bytes || icc.len() > limits.max_pdf_bytes {
+            return Err(RenderError::new(
+                ErrorCode::LimitExceeded,
+                PipelineStage::Serialization,
+                "ICC profile exceeds configured byte limit",
+                Vec::new(),
+            ));
+        }
+        if icc.len() < 128
+            || &icc[16..20] != b"RGB "
+            || &icc[36..40] != b"acsp"
+            || u32::from_be_bytes(icc[0..4].try_into().unwrap()) as usize != icc.len()
+        {
+            return Err(RenderError::new(
+                ErrorCode::InvalidInput,
+                PipelineStage::Serialization,
+                "invalid RGB ICC profile header",
+                Vec::new(),
+            ));
+        }
+    }
     let mut used_fonts: BTreeMap<FontId, UsedFontInfo> = BTreeMap::new();
     let mut used_images: BTreeMap<ContentHash, (String, Arc<DecodedImage>)> = BTreeMap::new();
     let mut used_ext_gstates: BTreeMap<(u16, u16), String> = BTreeMap::new();
@@ -398,8 +467,9 @@ pub fn serialize_pdf(
         objects[page_id - 1] = page_dict.into_bytes();
     }
 
-    // Build /Names /Dests tree if named destinations exist.
-    let names_obj_id = if !dest_lookup.is_empty() {
+    // A single Names dictionary may contain both destinations and embedded files.
+    let mut name_entries = Vec::new();
+    if !dest_lookup.is_empty() {
         let mut pairs = Vec::with_capacity(dest_lookup.len());
         for (id, (pid, y_pt)) in &dest_lookup {
             pairs.push(format!(
@@ -410,11 +480,35 @@ pub fn serialize_pdf(
         }
         let dests_id = objects.len() + 1;
         objects.push(format!("<< /Names [{}] >>", pairs.join(" ")).into_bytes());
-        let names_id = objects.len() + 1;
-        objects.push(format!("<< /Dests {dests_id} 0 R >>").into_bytes());
-        Some(names_id)
-    } else {
+        name_entries.push(format!("/Dests {dests_id} 0 R"));
+    }
+    let mut af_entry = String::new();
+    if let Some(a) = attachment {
+        let stream_id = objects.len() + 1;
+        let mut stream = format!("<< /Type /EmbeddedFile /Subtype /application#2Fxml /Length {} /Params << /Size {} >> >>\nstream\n", a.bytes.len(), a.bytes.len()).into_bytes();
+        stream.extend_from_slice(&a.bytes);
+        stream.extend_from_slice(b"\nendstream");
+        objects.push(stream);
+        let filespec_id = objects.len() + 1;
+        let name = format_pdf_text_string(&a.filename);
+        let relationship = match a.relationship {
+            XmlRelationship::Source => "Source",
+            XmlRelationship::Data => "Data",
+            XmlRelationship::Alternative => "Alternative",
+            XmlRelationship::Supplement => "Supplement",
+        };
+        objects.push(format!("<< /Type /Filespec /F {name} /UF {name} /AFRelationship /{relationship} /EF << /F {stream_id} 0 R /UF {stream_id} 0 R >> >>").into_bytes());
+        let tree_id = objects.len() + 1;
+        objects.push(format!("<< /Names [{name} {filespec_id} 0 R] >>").into_bytes());
+        name_entries.push(format!("/EmbeddedFiles {tree_id} 0 R"));
+        af_entry = format!(" /AF [{filespec_id} 0 R]");
+    }
+    let names_obj_id = if name_entries.is_empty() {
         None
+    } else {
+        let id = objects.len() + 1;
+        objects.push(format!("<< {} >>", name_entries.join(" ")).into_bytes());
+        Some(id)
     };
 
     // Build hierarchical /Outlines tree when headings and bookmarks are enabled.
@@ -423,6 +517,30 @@ pub fn serialize_pdf(
     } else {
         None
     };
+
+    let mut archival_entries = String::new();
+    if let Some(icc) = pdfa3b_rgb_icc {
+        let icc_id = objects.len() + 1;
+        let mut stream = format!("<< /N 3 /Length {} >>\nstream\n", icc.len()).into_bytes();
+        stream.extend_from_slice(icc);
+        stream.extend_from_slice(b"\nendstream");
+        objects.push(stream);
+        let intent_id = objects.len() + 1;
+        objects.push(format!("<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (Custom RGB) /DestOutputProfile {icc_id} 0 R >>").into_bytes());
+        let xmp = br#"<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>Ferrink</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>
+<?xpacket end="w"?>"#;
+        let metadata_id = objects.len() + 1;
+        let mut metadata = format!(
+            "<< /Type /Metadata /Subtype /XML /Length {} >>\nstream\n",
+            xmp.len()
+        )
+        .into_bytes();
+        metadata.extend_from_slice(xmp);
+        metadata.extend_from_slice(b"\nendstream");
+        objects.push(metadata);
+        archival_entries = format!(" /Metadata {metadata_id} 0 R /OutputIntents [{intent_id} 0 R]");
+    }
 
     // Populate Catalog (obj 1), Pages (obj 2), Info (obj 3)
     let lang_entry = display_list
@@ -436,9 +554,10 @@ pub fn serialize_pdf(
     let outlines_entry = outlines_obj_id
         .map(|id| format!(" /Outlines {id} 0 R /PageMode /UseOutlines"))
         .unwrap_or_default();
-    objects[0] =
-        format!("<< /Type /Catalog /Pages 2 0 R{lang_entry}{names_entry}{outlines_entry} >>")
-            .into_bytes();
+    objects[0] = format!(
+        "<< /Type /Catalog /Pages 2 0 R{lang_entry}{names_entry}{outlines_entry}{af_entry}{archival_entries} >>"
+    )
+    .into_bytes();
 
     let kids = page_obj_ids
         .iter()

@@ -1,6 +1,9 @@
 # Registro de cambios
 
+
 ## Sin publicar
+
+- Bloque de adjunto XML; los perfiles PDF/A y fiscales siguen sin implementarse. Para un candidato experimental PDF/A-3b, configure `RenderOptions::pdfa3b_rgb_icc` con bytes ICC RGB suministrados por el llamador. Esto emite XMP básico y una intención de salida ICC, pero omite deliberadamente la identificación PDF/A. Solo se comprueba la cabecera ICC; valide el perfil y cada documento de forma independiente. El documento no declara conformidad PDF/A. Ejemplo ejecutable: `cargo run -p render-core --example pdfa3b_candidate -- RGB.icc invoice.xml output.pdf`.
 
 - Avanza los controles de resiliencia y producción de M6: consolida la interfaz prematura pre-`v0.1` `protocol_v2` / `--protocol v2` del worker en `session` (`--session`, `version: 1`, `crates/worker/src/session.rs`); conecta `--ops-max-attempts`, `--metrics-prometheus-file`, ganchos `PublishStage` de consistencia tras caída, limpieza de bloqueos zombis y aislamiento de idempotencia entre inquilinos; añade `RenderLimits::max_table_cells` (predeterminado `200_000`) y comprobaciones `CancelToken` en diseño/paginación; añade el objetivo `fuzz_asset_decoders`, corpus semilla, regresiones minimizadas reproducidas en Rust estable (`crates/core/engine/tests/fuzz_regressions.rs`), configuración OSS-Fuzz (`fuzz/oss-fuzz/`) y `.github/workflows/fuzz.yml`; añade `RenderOptions::deterministic` / `ferrink render --deterministic` opcional con subsetting TrueType determinista en Rust puro (`render_core::font_subset`), ordenación canónica `BTreeMap`, eliminación de marcas de tiempo volátiles y `/ID` con SHA-256; comparte el ocultamiento LGPD/GDPR (`render_core::security::{sanitize_for_log, sanitize_uri_for_log}`) entre core, CLI y worker; y añade la matriz CI multiplataforma de 4 objetivos (`.github/workflows/determinism.yml` para Linux, Windows, macOS y `wasm32-wasip1`, pendiente de ejecución remota antes de cerrar el Issue #6).
 

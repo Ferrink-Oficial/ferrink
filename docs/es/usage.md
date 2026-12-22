@@ -97,3 +97,9 @@ python -m bench.release rollout --binary target/release/pdf-worker --output runs
 En Rust, defina `RenderOptions::deterministic = true` para salida reproducible bit a bit (ordenación canónica de recursos mediante `BTreeMap`, eliminación de marcas de tiempo volátiles, `/Producer` y `/Creator` normalizados, `/ID` determinista con SHA-256 y subsetting TrueType determinista en Rust puro). Use `ferrink::security::sanitize_for_log` para ocultar credenciales, tokens, URIs, correos electrónicos, CPF, SSN y tarjetas válidas según Luhn antes de emitir registros operativos.
 
 Consulte [Resiliencia e Integración de Producción](resilience-production.md) para políticas de seguridad, límites y SLOs.
+
+## Adjunto XML opcional en Rust
+
+Configure `RenderOptions::xml_attachment` con un `XmlAttachment` que contenga un nombre ASCII simple terminado en `.xml`, bytes no vacíos y un `XmlRelationship` (`Source`, `Data`, `Alternative` o `Supplement`). El nombre solo admite letras ASCII, dígitos, `.`, `_` o `-` y hasta 255 bytes. Los bytes están limitados por `max_resource_bytes` y `max_pdf_bytes`. El emisor conserva los bytes, añade un árbol de nombres de archivos incrustados y `/AF` en el catálogo, y conserva los destinos nombrados. El llamador debe validar XML, esquema, semántica fiscal y la relación requerida. Esto no implementa un perfil Factur-X/ZUGFeRD. Faltan comprobaciones de perfil y evidencia independiente con veraPDF y un validador fiscal. No se declara conformidad.
+
+Para un candidato experimental PDF/A-3b, configure `RenderOptions::pdfa3b_rgb_icc` con bytes ICC RGB suministrados por el llamador. Esto emite XMP básico y una intención de salida ICC, pero omite deliberadamente la identificación PDF/A. Solo se comprueba la cabecera ICC; valide el perfil y cada documento de forma independiente. El documento no declara conformidad PDF/A. Ejemplo ejecutable: `cargo run -p render-core --example pdfa3b_candidate -- RGB.icc invoice.xml output.pdf`.
