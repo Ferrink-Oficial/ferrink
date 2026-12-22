@@ -129,3 +129,9 @@ En Linux, verifique 2000 páginas numeradas en horizontal con dos lectores y reg
 cargo build --locked -p render-core --example long_document
 python tests/long_document_validation.py target/debug/examples/long_document runs/book
 ```
+
+`text-align: start|end` lógico sigue la dirección resuelta de cada párrafo, incluidos valores heredados y `dir="auto"`. Flexbox, Grid, posicionamiento, propiedades CSS personalizadas, `unicode-bidi` y propiedades lógicas de caja siguen incompletos. El modo estricto informa de las funciones no admitidas reconocidas en reglas comunes; los diagnósticos de variables en @page y cajas de margen siguen incompletos; esto no demuestra conformidad WPT ni finalización de M8.
+
+```html
+<p dir="rtl" style="text-align: start">שלום Hello</p>
+```

@@ -123,9 +123,11 @@ pub fn build_layout_report(
         for pline in &page.lines {
             let line = &pline.line;
             let align_dx = match line.text_align {
-                TextAlign::Left | TextAlign::Justify => 0.0,
+                TextAlign::Left | TextAlign::Justify | TextAlign::Start => 0.0,
                 TextAlign::Center => ((pline.available_width_pt - line.width_pt) * 0.5).max(0.0),
-                TextAlign::Right => (pline.available_width_pt - line.width_pt).max(0.0),
+                TextAlign::Right | TextAlign::End => {
+                    (pline.available_width_pt - line.width_pt).max(0.0)
+                }
             };
             for run in &line.runs {
                 if run.text.is_empty() {
