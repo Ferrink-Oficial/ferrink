@@ -293,3 +293,46 @@ fn svg_shape_opacity_is_scoped_between_siblings() {
         "SetExtGState must be restored immediately after the translucent shape"
     );
 }
+
+#[test]
+fn inline_svg_gets_css_strut_while_block_svg_does_not() {
+    let html_for = |display: &str| {
+        format!(
+            r#"<!doctype html><html><head><style>
+            @page {{ size: A4; margin: 0; }}
+            body {{ font: 10pt/1.35 "DejaVu Sans", sans-serif; margin: 0; }}
+            </style></head><body>
+            <div><svg width="100" height="50" style="display: {display};"><rect width="100" height="50" fill="black"/></svg></div>
+            <p style="margin: 0;">AFTER</p>
+            </body></html>"#
+        )
+    };
+    let line_height_of = |display: &str| {
+        let out = Engine::default()
+            .render_debug(
+                &RenderInput::from_bytes(html_for(display).as_bytes()),
+                &RenderOptions::default(),
+            )
+            .unwrap();
+        let page = &out.artifacts.paginated.pages[0];
+        page.lines
+            .iter()
+            .find(|pl| {
+                pl.line
+                    .runs
+                    .iter()
+                    .map(|r| r.text.as_str())
+                    .collect::<String>()
+                    .contains("AFTER")
+            })
+            .map(|pl| pl.y_top_pt)
+            .expect("missing AFTER line fragment")
+    };
+    let y_inline = line_height_of("inline");
+    let y_block = line_height_of("block");
+    let delta = y_inline - y_block;
+    assert!(
+        delta > 2.0 && delta < 5.0,
+        "expected inline SVG to add CSS strut descender + half-leading (~3.29pt for DejaVu Sans 10pt/1.35), got inline={y_inline} block={y_block} delta={delta}"
+    );
+}
