@@ -12,7 +12,7 @@ echo '<div style="position:relative;left:16px;top:6pt">A</div><div>B</div>' | fe
 
 ## Page-specific margin-box content
 
-Rules `@page :first`, `@page :left` and `@page :right` can override only `content` in six boxes: `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`. Literals and `counter(page)`/`counter(pages)` are accepted; `none` and `normal` suppress the box. Style comes from the base box. Precedence is `:first` > side > base; the last rule wins within a selector. Use separate rules from facing margins. Sides require an LTR root (#49); `!important` on overrides is unsupported.
+Rules `@page :first`, `@page :left` and `@page :right` can override only `content` in six boxes: `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`. Literals and `counter(page)`/`counter(pages)` are accepted; `none` and `normal` suppress the box. Style comes from the base box. Precedence is `:first` > side > base; the last rule wins within a selector. Use separate rules from facing margins. Sides require an LTR root (#49); `!important` on overrides is unsupported. Important style declarations inside base margin boxes are unsupported and diagnosed.
 
 ```sh
 echo '<style>@page {margin:30pt; @bottom-center {content:counter(page)}} @page :first {@bottom-center {content:none}} @page :left {@top-left {content:"Book"}} @page :right {@top-right {content:"Chapter"}} p {break-before:page}</style><p>A</p><p>B</p><p>C</p>' | ferrink render - -o book.pdf --strict --deterministic

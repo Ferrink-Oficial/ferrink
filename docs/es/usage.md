@@ -12,7 +12,7 @@ echo '<div style="position:relative;left:16px;top:6pt">A</div><div>B</div>' | fe
 
 ## Contenido de cajas por página
 
-Las reglas `@page :first`, `@page :left` y `@page :right` permiten cambiar solo `content` en seis cajas: `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` y `@bottom-right`. Se admiten literales y `counter(page)`/`counter(pages)`; `none` y `normal` suprimen la caja. El estilo procede de la caja base. La precedencia es `:first` > lado > base; dentro del mismo selector prevalece la última regla. Use reglas separadas de las de márgenes enfrentados. Los lados requieren raíz LTR (#49); no se admite `!important` en los cambios.
+Las reglas `@page :first`, `@page :left` y `@page :right` permiten cambiar solo `content` en seis cajas: `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` y `@bottom-right`. Se admiten literales y `counter(page)`/`counter(pages)`; `none` y `normal` suprimen la caja. El estilo procede de la caja base. La precedencia es `:first` > lado > base; dentro del mismo selector prevalece la última regla. Use reglas separadas de las de márgenes enfrentados. Los lados requieren raíz LTR (#49); no se admite `!important` en los cambios. Las declaraciones de estilo con !important en cajas de margen base no están soportadas y se diagnostican.
 
 ```sh
 echo '<style>@page {margin:30pt; @bottom-center {content:counter(page)}} @page :first {@bottom-center {content:none}} @page :left {@top-left {content:"Book"}} @page :right {@top-right {content:"Chapter"}} p {break-before:page}</style><p>A</p><p>B</p><p>C</p>' | ferrink render - -o book.pdf --strict --deterministic

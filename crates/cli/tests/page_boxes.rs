@@ -154,3 +154,46 @@ fn selected_boxes_without_base_and_important_base() {
     assert!(words.contains(&"Title") && words.contains(&"Legal"));
     assert!(!words.contains(&"Side") && !words.contains(&"Hidden"));
 }
+
+#[test]
+fn important_content_does_not_discard_later_styles() {
+    for declaration in [
+        "content:'B'; font-size:20pt; color:red; font-weight:bold",
+        "font-size:20pt; color:red; font-weight:bold",
+    ] {
+        let html = format!(
+            "<style>@page {{ margin:40pt; @top-left {{ content:'A' !important }} }} @page {{ @top-left {{ {declaration} }} }}</style><p>Body</p>"
+        );
+        let control = "<style>@page { margin:40pt; @top-left { content:'A'; font-size:20pt; color:red; font-weight:bold } }</style><p>Body</p>";
+        let a = inspect(&html, "--strict").unwrap();
+        let b = inspect(control, "--strict").unwrap();
+        let find = |v: &Value| {
+            v["pages"][0]["elements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["text"] == "A")
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(find(&a), find(&b));
+        assert_eq!(find(&a)["bbox_pt"][3], 28.0);
+        assert!(!texts(&a["pages"][0]).contains(&"B"));
+    }
+}
+
+#[test]
+fn important_style_is_diagnosed() {
+    let html =
+        "<style>@page { @top-left { content:'A'; color:red !important } }</style><p>Body</p>";
+    assert!(inspect(html, "--strict").is_err());
+    let out = inspect(html, "--compatible").unwrap();
+    assert!(
+        out["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "unsupported-css-page-box-important")
+    );
+    assert!(texts(&out["pages"][0]).contains(&"A"));
+}

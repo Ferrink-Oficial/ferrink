@@ -2455,8 +2455,14 @@ fn parse_page_at_rule(
             }
             continue;
         }
-        let mut content = Vec::new();
-        let mut important = false;
+        if let Some(previous) = target.as_ref() {
+            style = previous.style.clone();
+        }
+        let mut content = target
+            .as_ref()
+            .map(|b| b.content.clone())
+            .unwrap_or_default();
+        let mut important = page_style.overrides.important[slot];
         for raw_decl in box_body.split(';') {
             let trimmed = raw_decl.trim();
             if trimmed.is_empty() {
@@ -2492,6 +2498,20 @@ fn parse_page_at_rule(
                     ),
                 }
             } else {
+                if raw_val.trim().ends_with("!important") {
+                    diagnostics.push(
+                        Diagnostic::new(
+                            DiagnosticKind::Unsupported,
+                            "unsupported-css-page-box-important",
+                            PipelineStage::Styles,
+                            &prop,
+                            "Important margin-box style declarations are unsupported",
+                        )
+                        .with_location(Some(make_location(box_line, 1, source_label)))
+                        .with_affects_layout(true),
+                    );
+                    continue;
+                }
                 match parse_supported_property(&prop, val) {
                     PropertyParse::Supported(v) => {
                         apply_declaration(&v, page_box_style.font_size_pt, &mut style);
@@ -2538,10 +2558,8 @@ fn parse_page_at_rule(
                 }
             }
         }
-        if important || !page_style.overrides.important[slot] {
-            page_style.overrides.important[slot] = important;
-            *target = Some(PageMarginBoxStyle { content, style });
-        }
+        page_style.overrides.important[slot] = important;
+        *target = Some(PageMarginBoxStyle { content, style });
     }
 
     Ok(())
