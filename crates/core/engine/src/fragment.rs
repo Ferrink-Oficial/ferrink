@@ -374,7 +374,12 @@ pub(crate) fn paginate_document_with_cancel(
                 &mut nav,
             )?;
         }
-        finish_nav_block(&mut nav, &pages, nav_snap, content_top);
+        finish_nav_block(
+            &mut nav,
+            &pages,
+            nav_snap,
+            content_top + block.relative_offset_pt.1,
+        );
     }
 
     render_page_margin_boxes(
@@ -1018,7 +1023,7 @@ fn paginate_container_block(
                 nav,
             )?;
         }
-        finish_nav_block(nav, pages, child_nav_snap, top);
+        finish_nav_block(nav, pages, child_nav_snap, top + child.relative_offset_pt.1);
 
         if pages.len() - 1 > slice_page {
             flush_container_slice_chrome(

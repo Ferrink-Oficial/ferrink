@@ -366,6 +366,7 @@ pub struct ComputedStyle {
     pub text_align: TextAlign,
     pub text_align_explicit: bool,
     pub direction: TextDirection,
+    pub containing_direction: TextDirection,
     /// HTML dir boundaries, shared by descendants of each inline isolate.
     pub bidi_isolates: Vec<std::sync::Arc<TextDirection>>,
     pub color: Color,
@@ -437,6 +438,7 @@ impl ComputedStyle {
             text_align: TextAlign::Left,
             text_align_explicit: false,
             direction: TextDirection::Ltr,
+            containing_direction: TextDirection::Ltr,
             bidi_isolates: Vec::new(),
             color: Color::BLACK,
             display: Display::Block,
@@ -503,6 +505,7 @@ impl ComputedStyle {
             text_align: parent.text_align,
             text_align_explicit: parent.text_align_explicit,
             direction: parent.direction,
+            containing_direction: parent.direction,
             bidi_isolates: parent.bidi_isolates.clone(),
             color: parent.color,
             display,
@@ -3430,12 +3433,8 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
             if lower == "auto" {
                 return PropertyParse::Supported(CssPropertyValue::Inset(side, None));
             }
-            let magnitude = lower.strip_prefix('-').unwrap_or(&lower);
-            match parse_nonneg_length_pt(magnitude) {
-                Some(n) => PropertyParse::Supported(CssPropertyValue::Inset(
-                    side,
-                    Some(if lower.starts_with('-') { -n } else { n }),
-                )),
+            match parse_signed_length_pt(&lower) {
+                Some(n) => PropertyParse::Supported(CssPropertyValue::Inset(side, Some(n))),
                 None => PropertyParse::UnsupportedFeature(
                     "insets require auto or an absolute length".into(),
                 ),

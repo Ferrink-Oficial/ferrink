@@ -69,7 +69,7 @@ fn fragments_links_and_destinations_move_without_reflow() {
 fn physical_insets_cascade_and_resolve_by_direction() {
     for (style, dx, dy) in [
         ("left:2pt;right:5pt;top:-3pt;bottom:4pt", 2., -3.),
-        ("direction:rtl;left:2pt;right:5pt;bottom:4pt", -5., -4.),
+        ("direction:rtl;left:2pt;right:5pt;bottom:4pt", 2., -4.),
         ("left:2pt;left:auto;right:-4pt", 4., 0.),
         ("left:5pt;position:static", 0., 0.),
     ] {
@@ -109,4 +109,43 @@ fn unsupported_contexts_still_report_layout_errors() {
         assert!(!output["diagnostics"].as_array().unwrap().is_empty());
         assert_eq!(output["pages"][0]["elements"][0]["text"], "X");
     }
+}
+
+#[test]
+fn containing_direction_and_signed_zero() {
+    for (body, child, expected) in [("rtl", "ltr", -5.0), ("ltr", "rtl", 2.0)] {
+        let render = |pos| {
+            inspect(&format!("<body dir='{body}'><div dir='{child}' style='position:{pos};left:2pt;right:5pt'>X</div></body>"), "--strict").unwrap()
+        };
+        let x = |pos| {
+            render(pos)["pages"][0]["elements"][0]["bbox_pt"][0]
+                .as_f64()
+                .unwrap()
+        };
+        assert!((x("relative") - x("static") - expected).abs() < 0.001);
+    }
+    assert!(inspect("<div style='position:relative;left:+0'>X</div>", "--strict").is_ok());
+}
+
+#[test]
+fn destination_follows_heading_moved_to_next_page() {
+    let html = format!(
+        "<style>@page {{ size: 200pt 100pt; margin:20pt }} p {{ margin:0; line-height:20pt }} h1 {{ margin:0; line-height:20pt; position:relative;top:10pt }}</style><p>{}</p><h1 id='heading'>Heading</h1>",
+        "Line<br>".repeat(2)
+    );
+    let out = inspect(&html, "--strict").unwrap();
+    let destination = &out["destinations"][0];
+    let bookmark = &out["bookmarks"][0];
+    let page = destination["page"].as_u64().unwrap() as usize;
+    assert_eq!(page, 2);
+    let heading = out["pages"][page - 1]["elements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["text"] == "Heading")
+        .unwrap();
+    let y = heading["bbox_pt"][1].as_f64().unwrap();
+    assert_eq!(destination["y_top_pt"].as_f64().unwrap(), y);
+    assert_eq!(bookmark["y_top_pt"].as_f64().unwrap(), y);
+    assert_eq!(y, 30.0);
 }

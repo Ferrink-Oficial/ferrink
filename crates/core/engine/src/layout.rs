@@ -757,7 +757,8 @@ fn layout_raw_items(
                             let [top, right, bottom, left] = style.insets_pt;
                             let dx = match (left, right) {
                                 (Some(_), Some(r))
-                                    if style.direction == crate::styles::TextDirection::Rtl =>
+                                    if style.containing_direction
+                                        == crate::styles::TextDirection::Rtl =>
                                 {
                                     -r
                                 }
