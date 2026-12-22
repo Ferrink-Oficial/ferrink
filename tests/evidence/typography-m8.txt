@@ -1,0 +1,29 @@
+Isolated typography measurement for #35, relevant to #4 and #34 (not full M8 approval)
+
+Linux x86_64; rustc 1.91.1 (ed61e7d7e 2025-11-07); debug worker;
+WeasyPrint 70.0, pypdf 7.3.1, pypdfium2 5.15.2, Pillow 13.0.0.
+Commands (with the project Python dependencies installed):
+  CARGO_BUILD_JOBS=3 cargo build --locked -p ferrink-worker
+  python tests/typography_evidence.py
+The script regenerates runs/typography/typography.html, native.pdf, weasy.pdf,
+native-0.png, and weasy-0.png. These are local generated artifacts, not retained
+in the repository. PDF byte hashes can vary with metadata; the hashes below
+identify this run. Threshold file sha256:
+84f5ad0075a61847bd22ccd9b99a026a255bdea4ab28fc2efa0f90ba920b871c
+Font manifest sha256:
+5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3
+Worker sha256:
+752fe2436caa553a7387f5959cb15f66dc8cf298ff676a883a9ea6829fef6bc8
+HTML sha256: 0e6b1caf0cf8c1c05e9643c9883ebc2a27f244b35794b449d34c8a9901e7531e
+Native PDF sha256: 2b418931aec73b3b4af960ab771897e4f012691af5995284fb139715fd910bb5
+WeasyPrint PDF sha256: 6ac8a8aeee6816cf3b71693d950462c59703d3fbdb32d30ea90792b802e09d96
+
+The frozen typography checks passed: one A4 page, three embedded font references,
+one outline, required text found by both readers, and 1.0 matched-word ratio
+(minimum 0.99). At 150 dpi, pixel delta >16 affected 0.001484 of pixels (maximum
+0.01). pypdf and PDFium returned the Arabic sample in logical order. A visual
+inspection of both raster pages found the same text, line placement and RTL
+alignment; this is not a comprehensive Arabic shaping or accessibility review.
+This run uses a debug build and the isolated fixture, not the complete release
+validation suite. It does not establish WPT, Unicode test-vector, logical copy
+for arbitrary RTL content, Grid/Flex/positioning, JavaScript, or M8 completion.

@@ -34,6 +34,10 @@ pub enum TextAlign {
     Center,
     Right,
     Justify,
+    /// Logical inline-start, resolved against the paragraph direction.
+    Start,
+    /// Logical inline-end, resolved against the paragraph direction.
+    End,
 }
 
 /// Computed CSS `display` value.
@@ -597,12 +601,43 @@ const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
     "flex",
     "flex-direction",
     "flex-wrap",
+    "flex-flow",
+    "flex-grow",
+    "flex-shrink",
+    "flex-basis",
+    "order",
+    "align-self",
+    "align-content",
+    "row-gap",
+    "column-gap", // handled by the supported multi-column parser
     "justify-content",
     "align-items",
     "gap",
     "grid",
     "grid-template-columns",
     "grid-template-rows",
+    "grid-template-areas",
+    "grid-auto-columns",
+    "grid-auto-rows",
+    "grid-auto-flow",
+    "grid-column",
+    "grid-row",
+    "grid-area",
+    "justify-items",
+    "justify-self",
+    "place-items",
+    "place-content",
+    "place-self",
+    "unicode-bidi",
+    "margin-inline",
+    "margin-inline-start",
+    "margin-inline-end",
+    "padding-inline",
+    "padding-inline-start",
+    "padding-inline-end",
+    "border-inline",
+    "border-inline-start",
+    "border-inline-end",
     "overflow",
     "overflow-x",
     "overflow-y",
@@ -3005,6 +3040,38 @@ fn is_css_ident(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+// Detect function tokens outside quoted strings; a font family or URL may contain
+// the literal characters "var(" without invoking a custom property.
+fn contains_var_function(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    let mut i = 0;
+    let mut quote = None;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\\' {
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        if let Some(q) = quote {
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'\'' || b == b'"' {
+            quote = Some(b);
+        } else if i + 4 <= bytes.len()
+            && bytes[i..i + 4].eq_ignore_ascii_case(b"var(")
+            && (i == 0
+                || !(bytes[i - 1].is_ascii_alphanumeric()
+                    || bytes[i - 1] == b'-'
+                    || bytes[i - 1] == b'_'))
+        {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 fn parse_declaration_block(
     block: &str,
     base_line: usize,
@@ -3088,6 +3155,21 @@ fn parse_declaration_block(
                 ),
                 diagnostics.clone(),
             ));
+        }
+
+        if prop.starts_with("--") || contains_var_function(val_no_imp) {
+            diagnostics.push(
+                Diagnostic::new(
+                    DiagnosticKind::Unsupported,
+                    "unsupported-css-variable",
+                    PipelineStage::Styles,
+                    &prop,
+                    "CSS custom properties and var() are not implemented",
+                )
+                .with_location(Some(loc))
+                .with_affects_layout(true),
+            );
+            continue;
         }
 
         match parse_supported_property(&prop, val_no_imp) {
@@ -3204,14 +3286,12 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
             _ => PropertyParse::InvalidValue,
         },
         "text-align" => match val.to_ascii_lowercase().as_str() {
-            "left" | "start" => {
-                PropertyParse::Supported(CssPropertyValue::TextAlign(TextAlign::Left))
-            }
+            "left" => PropertyParse::Supported(CssPropertyValue::TextAlign(TextAlign::Left)),
             "center" => PropertyParse::Supported(CssPropertyValue::TextAlign(TextAlign::Center)),
-            "right" | "end" => {
-                PropertyParse::Supported(CssPropertyValue::TextAlign(TextAlign::Right))
-            }
+            "right" => PropertyParse::Supported(CssPropertyValue::TextAlign(TextAlign::Right)),
             "justify" => PropertyParse::Supported(CssPropertyValue::TextAlign(TextAlign::Justify)),
+            "start" => PropertyParse::Supported(CssPropertyValue::TextAlign(TextAlign::Start)),
+            "end" => PropertyParse::Supported(CssPropertyValue::TextAlign(TextAlign::End)),
             _ => PropertyParse::InvalidValue,
         },
         "color" => match parse_color(val) {

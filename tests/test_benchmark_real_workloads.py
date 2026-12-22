@@ -16,6 +16,9 @@ class RealWorkloadTests(unittest.TestCase):
             fixtures = {fixture.name: fixture for fixture in load(output)}
             self.assertEqual(fixtures["scripted-summary"].required_text, ["SCRIPTED 42"])
             self.assertNotIn("SCRIPTED 42", fixtures["scripted-summary"].html.read_text())
+            source = Path(__file__).resolve().parent / "fixtures/dynamic/scripted-summary.html"
+            self.assertEqual(fixtures["scripted-summary"].html.read_bytes(), source.read_bytes())
+            self.assertFalse(fixtures["scripted-summary"].page_counter)
             self.assertIn("real", fixtures["real-business-letter"].tags)
             self.assertFalse(fixtures["real-business-letter"].page_counter)
             self.assertEqual((output / "real/catalog.json").read_bytes(), CATALOG.read_bytes())

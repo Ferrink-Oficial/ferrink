@@ -189,3 +189,93 @@ fn rtl_objects_follow_visual_order_and_latin_glyphs_stay_ltr() {
         assert!(left.x_offset_pt < x && x < line.runs.last().unwrap().x_offset_pt);
     }
 }
+
+#[test]
+fn logical_alignment_resolves_against_each_paragraph_direction() {
+    let out = render_debug_ok(
+        r#"
+        <div style="text-align:start">
+          <p dir="ltr">Hello שלום</p><p dir="rtl">שלום Hello</p>
+        </div>
+        <div style="text-align:end">
+          <p dir="ltr">Hello שלום</p><p dir="rtl">שלום Hello</p>
+          <p dir="auto">שלום Hello</p><p dir="auto">Hello שלום</p>
+        </div>"#,
+    );
+    let aligns: Vec<_> = out
+        .artifacts
+        .layout
+        .blocks
+        .iter()
+        .filter_map(|b| b.lines.first().map(|line| line.text_align))
+        .collect();
+    assert_eq!(
+        aligns,
+        vec![
+            TextAlign::Left,
+            TextAlign::Right,
+            TextAlign::Right,
+            TextAlign::Left,
+            TextAlign::Left,
+            TextAlign::Right
+        ]
+    );
+}
+
+#[test]
+fn inherited_logical_alignment_is_preserved_across_pages() {
+    let text = std::iter::repeat_n("שלום Hello", 30)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let html = format!(
+        r#"<style>@page {{size:100pt 100pt; margin:10pt}}
+        p {{width:65pt; margin:0; line-height:20pt}}</style>
+        <div style="text-align:end"><p dir="auto">{text}</p></div>"#
+    );
+    let out = render_debug_ok(&html);
+    assert!(out.artifacts.paginated.pages.len() > 1);
+    assert!(
+        out.artifacts
+            .paginated
+            .pages
+            .iter()
+            .flat_map(|p| &p.lines)
+            .all(|line| line.line.text_align == TextAlign::Left)
+    );
+}
+
+#[test]
+fn unsupported_modern_css_fails_closed_in_strict_mode() {
+    for css in [
+        "unicode-bidi: isolate",
+        "margin-inline: 1pt",
+        "grid-column: span 2",
+        "--accent: red",
+        "color: var(--accent, red)",
+    ] {
+        let html = format!("<p style=\"{css}\">text</p>");
+        let error = Engine::default()
+            .render(
+                &RenderInput::from_bytes(html.as_bytes()),
+                &RenderOptions::default(),
+            )
+            .expect_err(css);
+        assert!(
+            error
+                .diagnostics
+                .iter()
+                .any(|d| d.kind == render_core::DiagnosticKind::Unsupported),
+            "{css}: {error:?}"
+        );
+    }
+}
+
+#[test]
+fn quoted_var_text_is_not_a_custom_property_function() {
+    let out = render_debug_ok(r#"<p style="font-family: 'var(example)', serif">Hello</p>"#);
+    assert!(
+        out.diagnostics
+            .iter()
+            .all(|d| d.code != "unsupported-css-variable")
+    );
+}

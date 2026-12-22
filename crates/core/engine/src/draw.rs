@@ -431,11 +431,13 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
 
         for item in &page.lines {
             let align_offset = match item.line.text_align {
-                TextAlign::Left | TextAlign::Justify => 0.0,
+                TextAlign::Left | TextAlign::Justify | TextAlign::Start => 0.0,
                 TextAlign::Center => {
                     ((item.available_width_pt - item.line.width_pt) * 0.5).max(0.0)
                 }
-                TextAlign::Right => (item.available_width_pt - item.line.width_pt).max(0.0),
+                TextAlign::Right | TextAlign::End => {
+                    (item.available_width_pt - item.line.width_pt).max(0.0)
+                }
             };
             // Place baseline using line ascent plus vertical half-leading inside line_height.
             let content_height = (item.line.ascent_pt - item.line.descent_pt).max(1.0);

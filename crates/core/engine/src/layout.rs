@@ -3094,7 +3094,10 @@ fn layout_text(
                     line_height_pt: block_style.line_height.resolve_pt(block_style.font_size_pt),
                     ascent_pt: ascent,
                     descent_pt: descent,
-                    text_align: block_style.text_align,
+                    text_align: resolve_text_align(
+                        block_style.text_align,
+                        block_style.direction == crate::styles::TextDirection::Rtl,
+                    ),
                     is_last_line: true,
                     x_indent_pt: first_indent,
                 });
@@ -3951,6 +3954,14 @@ struct ParagraphLayout {
     align: TextAlign,
 }
 
+fn resolve_text_align(align: TextAlign, rtl: bool) -> TextAlign {
+    match (align, rtl) {
+        (TextAlign::Start, false) | (TextAlign::End, true) => TextAlign::Left,
+        (TextAlign::Start, true) | (TextAlign::End, false) => TextAlign::Right,
+        (other, _) => other,
+    }
+}
+
 impl ParagraphLayout {
     fn new(units: &[ResolvedUnit], style: &ComputedStyle) -> Self {
         use crate::styles::TextDirection;
@@ -4017,7 +4028,7 @@ impl ParagraphLayout {
         let align = if base.is_rtl() && !style.text_align_explicit {
             TextAlign::Right
         } else {
-            style.text_align
+            resolve_text_align(style.text_align, base.is_rtl())
         };
         Self {
             base,

@@ -128,3 +128,9 @@ On Linux, verify 2,000 numbered landscape pages with two readers and record elap
 cargo build --locked -p render-core --example long_document
 python tests/long_document_validation.py target/debug/examples/long_document runs/book
 ```
+
+Logical `text-align: start|end` follows each paragraph’s resolved direction, including inherited values and `dir="auto"`. Flexbox, Grid, positioned boxes, CSS custom properties, `unicode-bidi` and logical box properties remain incomplete. Strict mode reports recognized unsupported features in ordinary style rules; @page and margin-box variable diagnostics remain incomplete; this does not establish WPT or full M8 conformance.
+
+```html
+<p dir="rtl" style="text-align: start">שלום Hello</p>
+```

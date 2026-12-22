@@ -191,11 +191,12 @@ def generate(directory, *, extended=False, real_catalog=None):
             '<p dir="rtl" lang="ar">مرحبا بالعالم</p>',
             required_text=["PORTUGUÊS", "中文", "日本語", "한국어", "😀"],
             tags=["extended", "fonts", "bidi"])
-        add("scripted-summary", "Script-generated summary",
-            '<p id="computed"></p><script>'
-            'document.getElementById("computed").textContent = ["SCRIPTED", 6 * 7].join(" ");'
-            '</script>',
-            max_pages=1, required_text=["SCRIPTED 42"], tags=["extended", "javascript"])
+        # Keep the dynamic input versioned independently of the generator.
+        dynamic = Path(__file__).resolve().parent.parent / "tests/fixtures/dynamic/scripted-summary.html"
+        (directory / "scripted-summary.html").write_bytes(dynamic.read_bytes())
+        definitions.append(dict(name="scripted-summary", description="Script-generated summary",
+                                html="scripted-summary.html", max_pages=1, page_counter=False,
+                                required_text=["SCRIPTED 42"], tags=["extended", "javascript"]))
     if real_catalog is not None:
         definitions.extend(real_fixtures(real_catalog, directory))
     (directory / "manifest.json").write_text(
