@@ -87,6 +87,7 @@ pub(super) fn build(
     let mut nums = String::new();
     for (page_idx, page) in display.pages.iter().enumerate() {
         let _ = write!(nums, "{page_idx} [");
+        let mut occupied: Vec<(f32, f32, f32, f32)> = Vec::new();
         for (mcid, op) in page.ops.iter().enumerate() {
             let DrawOp::TextRun {
                 glyphs,
@@ -107,7 +108,7 @@ pub(super) fn build(
                 || !x_pt.is_finite()
                 || !baseline_y_pt.is_finite()
                 || !font_size_pt.is_finite()
-                || *font_size_pt <= 0.0
+                || *font_size_pt < 6.0
                 || *x_pt < 0.0
                 || *x_pt >= page.width_pt
                 || *baseline_y_pt <= 0.0
@@ -118,6 +119,38 @@ pub(super) fn build(
             if glyphs.is_empty() {
                 return Err(unsupported());
             }
+            // Bound the logical run and reject overlapping line bands. This does
+            // not prove the glyph outlines are legible or entirely on the page.
+            let mut cursor = *x_pt;
+            let mut left = cursor;
+            let mut right = cursor;
+            for g in glyphs {
+                if !g.x_advance_pt.is_finite()
+                    || !g.y_advance_pt.is_finite()
+                    || !g.x_offset_pt.is_finite()
+                    || !g.y_offset_pt.is_finite()
+                    || g.y_advance_pt != 0.0
+                    || g.y_offset_pt.abs() > *font_size_pt
+                {
+                    return Err(unsupported());
+                }
+                left = left.min(cursor + g.x_offset_pt);
+                cursor += g.x_advance_pt;
+                right = right.max(cursor + g.x_offset_pt);
+            }
+            let bottom = *baseline_y_pt - *font_size_pt * 0.3;
+            let top = *baseline_y_pt + *font_size_pt;
+            if left < 0.0
+                || right > page.width_pt
+                || bottom < 0.0
+                || top > page.height_pt
+                || occupied
+                    .iter()
+                    .any(|(l, b, r, t)| left < *r && right > *l && bottom < *t && top > *b)
+            {
+                return Err(unsupported());
+            }
+            occupied.push((left, bottom, right, top));
             let (id, _, _, text, kids) = blocks.get_mut(index).ok_or_else(unsupported)?;
             for c in glyphs
                 .iter()

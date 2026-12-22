@@ -85,3 +85,19 @@ fn invisible_and_unverifiable_paint_fails_closed() {
         String::from_utf8_lossy(&visible.stderr)
     );
 }
+
+#[test]
+fn candidate_rejects_small_and_off_page_text() {
+    for size in ["0.001pt", "5.99pt"] {
+        let html = format!(
+            "<html lang='en'><title>Test</title><p style='font-size:{size}'>Text</p></html>"
+        );
+        assert!(!render(&html).status.success(), "{size}");
+    }
+    assert!(
+        render("<html lang='en'><title>Test</title><p style='font-size:6pt'>Text</p></html>")
+            .status
+            .success()
+    );
+    assert!(!render("<html lang='en'><title>Test</title><p style='position:relative;left:1000pt'>Text</p></html>").status.success());
+}

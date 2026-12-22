@@ -15,3 +15,5 @@ The strict text subset checks non-whitespace glyph text in source order. It reje
 Human review remains open for screen-reader order, language switching, keyboard navigation, heading meaning, visible content and accessibility. Figures and alternatives, links, lists, table associations, artifacts, full Matterhorn review and PDF/UA-2 remain outside this candidate.
 
 Visibility restriction after review: only black text on an unpainted white page is accepted. The reference baseline must be on the page. This is a conservative check, not proof of visibility, contrast, reading order or meaning. Each output needs independent validation and human review with a screen reader and keyboard. The candidate fixture still hashes to 2abb3914b35ece36a6edeb252b0548fe5294bde3f3343fd3f426edf1a3d9bc3f, with the same 106 passing veraPDF rules and both negative controls failing as recorded.
+
+This candidate now requires at least 6 pt, a conservative implementation boundary rather than a PDF/UA requirement. It bounds logical advances and line bands and rejects their overlap. It does not measure glyph outlines, prove visible raster coverage or replace human review.
