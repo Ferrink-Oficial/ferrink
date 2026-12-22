@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- In headers and footers, page and total counters accept decimal, Roman and alphabetic formats. (#9)
+
 - The `display: grid; grid-template-columns: 1fr 1fr` subset accepts 2–8 literal `1fr` tracks and an absolute-length `gap`, for example `gap: 10pt`. The container must be a direct child of `body`, with auto-sized leaf block items. Items flow in normal rows in LTR and RTL. Rows are atomic across page breaks; an oversized row fails. Each item requires inline text. Item backgrounds and borders, explicit placement and spans are unsupported. Content exceeding the track width can cause an error.
 
 - Enable deterministic TrueType font subsetting by default via `RenderOptions::subset_fonts` (default: `true`; forced on when `RenderOptions::deterministic` is `true`; set `subset_fonts = false` to embed full fonts). Non-TrueType or malformed fonts continue falling back to full embedding. Reduces native PDF sizes by `48.5%`–`84.8%` across the 17 static M5 corpus cases (`invoice`: `747,855 B` → `118,183 B`, `svg`: `748,245 B` → `113,764 B`, `table-1200`: `846,356 B` → `216,817 B`, `images`: `1,307,946 B` → `673,413 B`); full GID compaction and stripping unused `post`/`name`/`hmtx`/`loca` entries remain follow-up optimizations toward WeasyPrint/Chromium stream sizes (`#39`, `#5`).

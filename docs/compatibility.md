@@ -11,6 +11,19 @@ Esta matriz resume os recursos suportados pelo motor nativo `render-core`, os re
 
 A medição isolada de typography está registrada nas [evidências](../tests/evidence/typography-m8.txt); ela não encerra M8.
 
+## Numeração de páginas
+
+Em cabeçalhos e rodapés, os contadores de página e total aceitam formatos decimais, romanos e alfabéticos. A contagem é contínua. Acima de 3999, os romanos usam decimal. Páginas nomeadas, mudanças de dimensão por seção e reinício da contagem continuam pendentes.
+
+```css
+@page {
+  margin: 30pt;
+  @bottom-center { content: counter(page, upper-roman) "/" counter(pages, decimal-leading-zero); }
+}
+```
+
+`decimal`, `decimal-leading-zero`, `lower-roman`, `upper-roman`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`.
+
 ## Grid estático
 
 O subconjunto `display: grid; grid-template-columns: 1fr 1fr` aceita de 2 a 8 trilhas literais `1fr` e `gap` em comprimento absoluto, por exemplo `gap: 10pt`. O contêiner deve ser filho direto de `body`, com itens de tamanho automático que sejam blocos folha. Itens fluem em linhas na ordem normal, com suporte a LTR e RTL. Linhas são atômicas nas quebras de página; uma linha maior que a área disponível causa erro. Cada item exige texto em linha. Fundos e bordas dos itens, posicionamento explícito e spans ficam fora do recorte. Conteúdo que excede a largura da trilha pode causar erro.
