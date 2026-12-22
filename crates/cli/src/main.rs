@@ -38,7 +38,7 @@ Options for `render` and `inspect`:
   --layout-json <FILE>          Write structured paginated layout sidecar as JSON (`render` only)
   --preview-svg-dir <DIR>       Export per-page SVG previews from the display list (`render` only)
   --javascript                  Run trusted inline scripts (requires javascript feature)
-  --pdfua1-candidate            Emit a PDF/UA-1 candidate (`render` only)
+  --pdfua1-candidate            PDF/UA-1 candidate; validate each PDF externally and review with screen reader and keyboard
   --deterministic               Strip volatile metadata, subset fonts, and emit SHA-256 `/ID` (`render` only)
 ";
 

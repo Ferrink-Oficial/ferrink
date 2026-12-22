@@ -88,9 +88,33 @@ pub(super) fn build(
     for (page_idx, page) in display.pages.iter().enumerate() {
         let _ = write!(nums, "{page_idx} [");
         for (mcid, op) in page.ops.iter().enumerate() {
-            let DrawOp::TextRun { glyphs, .. } = op else {
+            let DrawOp::TextRun {
+                glyphs,
+                color,
+                x_pt,
+                baseline_y_pt,
+                font_size_pt,
+                ..
+            } = op
+            else {
                 return Err(unsupported());
             };
+            // This subset allows only black text on an unpainted white page.
+            // Other paint and transparency are rejected by the DrawOp check above.
+            if color.r != 0.0
+                || color.g != 0.0
+                || color.b != 0.0
+                || !x_pt.is_finite()
+                || !baseline_y_pt.is_finite()
+                || !font_size_pt.is_finite()
+                || *font_size_pt <= 0.0
+                || *x_pt < 0.0
+                || *x_pt >= page.width_pt
+                || *baseline_y_pt <= 0.0
+                || *baseline_y_pt >= page.height_pt
+            {
+                return Err(unsupported());
+            }
             if glyphs.is_empty() {
                 return Err(unsupported());
             }

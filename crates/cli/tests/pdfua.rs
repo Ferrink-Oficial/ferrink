@@ -59,3 +59,29 @@ fn candidate_flag_is_render_only() {
         .unwrap();
     assert!(!result.status.success());
 }
+
+#[test]
+fn invisible_and_unverifiable_paint_fails_closed() {
+    for style in [
+        "color:white",
+        "color:red;background:red",
+        "color:inherit",
+        "opacity:0",
+        "visibility:hidden",
+        "color:transparent",
+    ] {
+        let html = format!(
+            "<html lang='en' style='color:white'><title>Example</title><body style='color:white'><p style='{style}'>hidden text</p></body></html>"
+        );
+        let out = render(&html);
+        assert!(!out.status.success(), "{style}");
+    }
+    let visible = render(
+        "<html lang='en'><title>Example</title><body><p style='color:black'>Visible text</p></body></html>",
+    );
+    assert!(
+        visible.status.success(),
+        "{}",
+        String::from_utf8_lossy(&visible.stderr)
+    );
+}
