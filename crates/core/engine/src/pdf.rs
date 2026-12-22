@@ -335,7 +335,7 @@ pub(crate) fn serialize_pdf_with_options(
     }
 
     let tags = if let Some(source) = source {
-        ua::build(source, display_list, &page_obj_ids, &mut objects)?
+        ua::build(source, display_list, fonts, &page_obj_ids, &mut objects)?
     } else {
         String::new()
     };

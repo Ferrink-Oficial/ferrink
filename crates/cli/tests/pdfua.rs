@@ -101,3 +101,24 @@ fn candidate_rejects_small_and_off_page_text() {
     );
     assert!(!render("<html lang='en'><title>Test</title><p style='position:relative;left:1000pt'>Text</p></html>").status.success());
 }
+
+#[test]
+fn blocks_without_visible_ink_are_rejected() {
+    for text in [
+        "\u{200b}",
+        "\u{00ad}",
+        "\u{034f}",
+        "\u{200b}\u{00ad}\u{034f}",
+        "\u{fe0f}",
+        "\u{200d}",
+    ] {
+        let html =
+            format!("<html lang='en'><title>Example</title><body><p>{text}</p></body></html>");
+        assert!(!render(&html).status.success(), "{text:?}");
+    }
+    for text in ["Visible", "A\u{200d}B"] {
+        let html =
+            format!("<html lang='en'><title>Example</title><body><p>{text}</p></body></html>");
+        assert!(render(&html).status.success(), "{text:?}");
+    }
+}

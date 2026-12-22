@@ -1,6 +1,7 @@
 //! Restricted text tagging. Reject any ambiguous mapping to painted runs.
 use super::{DisplayList, DrawOp, ErrorCode, PipelineStage, RenderError, format_pdf_text_string};
 use crate::semantics::SemanticNode;
+use skrifa::MetadataProvider;
 use std::fmt::Write;
 
 fn unsupported() -> RenderError {
@@ -27,6 +28,7 @@ fn language(value: Option<&str>) -> Result<&str, RenderError> {
 pub(super) fn build(
     source: &SemanticNode,
     display: &DisplayList,
+    fonts: &crate::fonts::FontCatalog,
     pages: &[usize],
     objects: &mut Vec<Vec<u8>>,
 ) -> Result<String, RenderError> {
@@ -84,6 +86,7 @@ pub(super) fn build(
     }
     let mut index = 0;
     let mut offset = 0;
+    let mut has_ink = false;
     let mut nums = String::new();
     for (page_idx, page) in display.pages.iter().enumerate() {
         let _ = write!(nums, "{page_idx} [");
@@ -91,6 +94,7 @@ pub(super) fn build(
         for (mcid, op) in page.ops.iter().enumerate() {
             let DrawOp::TextRun {
                 glyphs,
+                font_id,
                 color,
                 x_pt,
                 baseline_y_pt,
@@ -124,7 +128,19 @@ pub(super) fn build(
             let mut cursor = *x_pt;
             let mut left = cursor;
             let mut right = cursor;
+            let face = fonts.get(*font_id).ok_or_else(unsupported)?;
+            let font = skrifa::FontRef::new(&face.bytes).map_err(|_| unsupported())?;
+            let metrics = font.glyph_metrics(
+                skrifa::instance::Size::unscaled(),
+                skrifa::instance::LocationRef::default(),
+            );
             for g in glyphs {
+                if g.unicode.chars().any(|c| !c.is_whitespace() && !c.is_control()
+                    && !matches!(c as u32, 0x00ad | 0x034f | 0x061c | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f | 0xfeff | 0xffa0 | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a | 0xe0000..=0xe0fff))
+                    && let Some(b) = metrics.bounds(skrifa::GlyphId::from(g.glyph_id))
+                    && b.x_max > b.x_min && b.y_max > b.y_min {
+                    has_ink = true;
+                }
                 if !g.x_advance_pt.is_finite()
                     || !g.y_advance_pt.is_finite()
                     || !g.x_offset_pt.is_finite()
@@ -169,6 +185,10 @@ pub(super) fn build(
             );
             let _ = write!(nums, "{id} 0 R ");
             if offset == text.len() {
+                if !has_ink {
+                    return Err(unsupported());
+                }
+                has_ink = false;
                 index += 1;
                 offset = 0;
             }
