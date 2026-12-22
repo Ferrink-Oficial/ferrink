@@ -4272,7 +4272,9 @@ fn build_shaped_line(
             GroupedSegment::InlineBox(ib) => {
                 let outer_h = ib.outer_height_pt;
                 max_rep_outer_h = max_rep_outer_h.max(outer_h);
-                ascent_pt = ascent_pt.max(outer_h);
+                if !matches!(ib.vertical_align, VerticalAlign::Top | VerticalAlign::Bottom) {
+                    ascent_pt = ascent_pt.max(outer_h);
+                }
                 let start_x = width_pt;
                 width_pt += ib.outer_width_pt;
                 raw_boxes.push((start_x, ib));

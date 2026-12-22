@@ -185,6 +185,7 @@ pub(crate) fn serialize_pdf_with_options(
     objects.push(Vec::new());
 
     let mut font_obj_ids: BTreeMap<FontId, (usize, String)> = BTreeMap::new();
+    let mut font_gid_maps: BTreeMap<FontId, BTreeMap<u16, u16>> = BTreeMap::new();
     for (font_id, info) in &used_fonts {
         let face = fonts.get(*font_id).ok_or_else(|| {
             RenderError::new(
@@ -201,23 +202,43 @@ pub(crate) fn serialize_pdf_with_options(
         let tounicode_id = type0_id + 4;
 
         let base_ps_name = sanitize_pdf_name(&face.postscript_name);
-        let tounicode_stream = build_tounicode_stream(&info.used_gids);
-        let w_array = build_widths_array(face, &info.used_gids);
-
         let subset_fonts = deterministic || options.is_none_or(|o| o.subset_fonts);
-        let (ps_name, font_bytes) = if subset_fonts {
+        let (ps_name, font_bytes, gid_map) = if subset_fonts {
             let gid_set: BTreeSet<u16> = info.used_gids.keys().copied().collect();
             if let Some(subset) = crate::font_subset::subset_truetype_deterministic(face, &gid_set)
             {
                 (
                     format!("{}+{base_ps_name}", subset.subset_tag),
                     subset.bytes,
+                    Some(subset.gid_map),
                 )
             } else {
-                (base_ps_name, face.bytes.as_ref().clone())
+                (base_ps_name, face.bytes.as_ref().clone(), None)
             }
         } else {
-            (base_ps_name, face.bytes.as_ref().clone())
+            (base_ps_name, face.bytes.as_ref().clone(), None)
+        };
+
+        let (tounicode_stream, w_array) = if let Some(ref map) = gid_map {
+            let remapped_gids: BTreeMap<u16, String> = info
+                .used_gids
+                .iter()
+                .filter_map(|(&old_gid, text)| map.get(&old_gid).map(|&new_gid| (new_gid, text.clone())))
+                .collect();
+            let w_pairs: Vec<(u16, u16)> = info
+                .used_gids
+                .keys()
+                .filter_map(|&old_gid| map.get(&old_gid).map(|&new_gid| (new_gid, old_gid)))
+                .collect();
+            (
+                build_tounicode_stream(&remapped_gids),
+                build_widths_array_mapped(face, &w_pairs),
+            )
+        } else {
+            (
+                build_tounicode_stream(&info.used_gids),
+                build_widths_array(face, &info.used_gids),
+            )
         };
         let compressed_font = deflate_bytes(&font_bytes)?;
 
@@ -257,6 +278,9 @@ pub(crate) fn serialize_pdf_with_options(
         ));
         objects.push(build_stream_object(&tounicode_stream, &[]));
 
+        if let Some(map) = gid_map {
+            font_gid_maps.insert(*font_id, map);
+        }
         font_obj_ids.insert(*font_id, (type0_id, info.pdf_name.clone()));
     }
 
@@ -414,6 +438,7 @@ pub(crate) fn serialize_pdf_with_options(
             page,
             fonts,
             &font_obj_ids,
+            &font_gid_maps,
             &image_obj_ids,
             &ext_gstate_obj_ids,
             &op_shading_names,
@@ -1014,6 +1039,7 @@ fn build_page_content(
     page: &crate::draw::PageDisplayList,
     fonts: &FontCatalog,
     font_obj_ids: &BTreeMap<FontId, (usize, String)>,
+    font_gid_maps: &BTreeMap<FontId, BTreeMap<u16, u16>>,
     image_obj_ids: &BTreeMap<ContentHash, (usize, String)>,
     ext_gstate_obj_ids: &BTreeMap<(u16, u16), (usize, String)>,
     op_shading_names: &[Option<String>],
@@ -1236,6 +1262,7 @@ fn build_page_content(
                     fmt_f32(*baseline_y_pt),
                 );
 
+                let gid_map = font_gid_maps.get(font_id);
                 let has_y_offsets = glyphs.iter().any(|g| g.y_offset_pt.abs() > 1e-3);
                 if !has_y_offsets {
                     let mut tj = String::from("[");
@@ -1250,7 +1277,10 @@ fn build_page_content(
                         if pre_1000 != 0 {
                             let _ = write!(tj, "{pre_1000} ");
                         }
-                        let _ = write!(tj, "<{:04X}>", g.glyph_id);
+                        let emitted_gid = gid_map
+                            .and_then(|m| m.get(&g.glyph_id).copied())
+                            .unwrap_or(g.glyph_id);
+                        let _ = write!(tj, "<{:04X}>", emitted_gid);
                         let post_1000 = ((nominal_pt + g.x_offset_pt - g.x_advance_pt)
                             / *font_size_pt
                             * 1000.0)
@@ -1288,7 +1318,10 @@ fn build_page_content(
                         if pre_1000 != 0 {
                             let _ = write!(tj, "{pre_1000} ");
                         }
-                        let _ = write!(tj, "<{:04X}>", g.glyph_id);
+                        let emitted_gid = gid_map
+                            .and_then(|m| m.get(&g.glyph_id).copied())
+                            .unwrap_or(g.glyph_id);
+                        let _ = write!(tj, "<{:04X}>", emitted_gid);
                         let post_1000 = ((nominal_pt + g.x_offset_pt - g.x_advance_pt)
                             / *font_size_pt
                             * 1000.0)
@@ -1323,6 +1356,19 @@ fn build_widths_array(face: &FontFaceData, used_gids: &BTreeMap<u16, String>) ->
         let adv = face.glyph_hor_advance(gid);
         let w = (adv * scale).round() as i32;
         parts.push(format!("{gid} [{w}]"));
+    }
+    parts.join(" ")
+}
+
+fn build_widths_array_mapped(face: &FontFaceData, mapped_pairs: &[(u16, u16)]) -> String {
+    let scale = 1000.0 / f32::from(face.units_per_em);
+    let mut sorted = mapped_pairs.to_vec();
+    sorted.sort_by_key(|&(new_gid, _)| new_gid);
+    let mut parts = Vec::new();
+    for (new_gid, old_gid) in sorted {
+        let adv = face.glyph_hor_advance(old_gid);
+        let w = (adv * scale).round() as i32;
+        parts.push(format!("{new_gid} [{w}]"));
     }
     parts.join(" ")
 }
