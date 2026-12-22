@@ -3,6 +3,8 @@
 
 ## Sin publicar
 
+- Añade el perfil estático de factura de M4 (`ferrink-static-invoice-v1`, `tests/invoice_profile.json`) documentando el subconjunto admitido de HTML/CSS/SVG/fuentes/paginación/tablas, contratos de las 7 etapas del pipeline, limitaciones y dependencias CSS/bidi/JS de M8 (`#35`, `#36`); amplía `tests/corpus/real/catalog.json` con metadatos de origen/licencia `Apache-2.0` y dos plantillas multipágina anonimizadas (`multipage-invoice`, `enterprise-statement`) verificadas frente a WeasyPrint 70.0, dos lectores e ISO 32000 / `qpdf` (`tests/evidence/m4-invoice-profile-evidence.json`, [guía del perfil de factura](invoice-profile.md); Issue `#34`).
+
 - Añade un [inventario semántico de la fuente](source-semantics.md) provisional como base para PDF/UA; no emite PDF etiquetados ni valida conformidad.
 - Amplía el `@page size` nativo con tamaños de papel con nombre, orientación y longitudes cuadradas; los selectores de página con nombre siguen sin admitirse.
 

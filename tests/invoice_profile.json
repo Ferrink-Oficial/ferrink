@@ -1,0 +1,163 @@
+{
+  "version": "1.0.0",
+  "profile_id": "ferrink-static-invoice-v1",
+  "license": "Apache-2.0",
+  "origin": "ferrink-synthetic-corpus",
+  "font_manifest_path": "assets/fonts/MANIFEST.json",
+  "font_manifest_sha256": "5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3",
+  "compatibility_mode": "CompatibilityMode::Strict",
+  "coverage_api": "render_core::coverage_matrix()",
+  "subset": {
+    "html_elements": [
+      "html", "head", "meta", "title", "style", "link[rel=stylesheet]",
+      "body", "header", "footer", "main", "section", "article", "nav", "aside", "address",
+      "div", "p", "h1", "h2", "h3", "h4", "h5", "h6",
+      "span", "strong", "b", "em", "i", "small", "code", "pre", "br", "hr", "sub", "sup", "u", "s", "del", "mark",
+      "ul", "ol", "li", "dl", "dt", "dd", "blockquote", "figure", "figcaption", "a",
+      "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "th", "td",
+      "img", "svg"
+    ],
+    "css_properties": [
+      "display", "box-sizing", "width", "height", "margin*", "padding*",
+      "background", "background-color", "border*", "border-radius", "border-collapse", "border-spacing",
+      "table-layout", "vertical-align", "opacity",
+      "font", "font-family", "font-size", "font-weight", "font-style", "line-height",
+      "color", "text-align", "text-decoration", "text-transform", "letter-spacing", "text-indent", "white-space",
+      "direction", "orphans", "widows",
+      "column-count", "column-width", "column-gap", "column-rule",
+      "break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside"
+    ],
+    "css_selectors": [
+      "*", "type", ".class", "#id", "selector-list",
+      "descendant", ">", "+", "~",
+      "[attr]", "[attr=val]", "[attr~=val]", "[attr|=val]", "[attr^=val]", "[attr$=val]", "[attr*=val]",
+      ":first-child", ":last-child", ":only-child", ":nth-child", ":empty"
+    ],
+    "css_at_rules": [
+      "@page", "@top-left", "@top-center", "@top-right",
+      "@bottom-left", "@bottom-center", "@bottom-right",
+      "@font-face", "counter(page)", "counter(pages)"
+    ],
+    "svg_primitives": [
+      "rect", "circle", "ellipse", "line", "polyline", "polygon",
+      "path", "g", "defs", "use", "clipPath", "linearGradient", "radialGradient", "stop", "text", "tspan", "transform"
+    ],
+    "pinned_fonts": [
+      { "family": "DejaVu Sans", "weights": [400, 700], "styles": ["normal"], "license": "Bitstream Vera / DejaVu" },
+      { "family": "DejaVu Serif", "weights": [400, 700], "styles": ["normal"], "license": "Bitstream Vera / DejaVu" },
+      { "family": "DejaVu Sans Mono", "weights": [400, 700], "styles": ["normal", "oblique"], "license": "Bitstream Vera / DejaVu" },
+      { "family": "Liberation Sans", "weights": [400, 700], "styles": ["normal", "italic"], "license": "SIL Open Font License 1.1" }
+    ],
+    "pagination_rules": [
+      "@page size: A4 (595.28pt x 841.89pt)",
+      "@page margin boxes with counter(page) and counter(pages)",
+      "break-before / break-after: auto | avoid | page",
+      "break-inside: auto | avoid",
+      "orphans and widows integer constraints"
+    ],
+    "table_rules": [
+      "table-layout: fixed",
+      "border-collapse: collapse | separate",
+      "border-spacing",
+      "caption kept with table header",
+      "repeated thead across page breaks",
+      "section-scoped colspan and rowspan",
+      "oversized tbody row splitting between text lines"
+    ]
+  },
+  "pipeline_contracts": {
+    "parse": {
+      "module": "crates/core/engine/src/parse.rs",
+      "input": "RenderInput::HtmlBytes | HtmlFile with declared or detected encoding (UTF-8, UTF-16LE/BE, Windows-1252, ISO-8859-1)",
+      "output": "ParsedDom",
+      "invariants": [
+        "Enforces max_input_bytes, max_dom_nodes, and max_dom_depth (CancelToken is checked between stages in lib.rs)",
+        "Preserves source IDs, metadata, href/src attributes, and inline style/script nodes for diagnostics"
+      ]
+    },
+    "normalize": {
+      "module": "crates/core/engine/src/normalize.rs",
+      "input": "ParsedDom + ResourceResolver + AssetCache + RenderLimits",
+      "output": "NormalizedDocument",
+      "invariants": [
+        "DenyAllResolver by default; relative files require AuthorizedFileResolver::with_directory",
+        "Rejects path traversal, symlinks escaping base_dir, and unauthorized schemes",
+        "Extracts document metadata (/Title, /Author, /Subject, /Keywords), links, and image assets",
+        "Enforces max_resource_bytes, max_images, max_image_pixels, and max_decoded_image_bytes; invokes svg.rs for SVG DTD/ENTITY rejection and max_svg_nodes"
+      ]
+    },
+    "styles": {
+      "module": "crates/core/engine/src/styles.rs",
+      "input": "NormalizedDocument + CompatibilityMode",
+      "output": "StyledDocument",
+      "invariants": [
+        "Denies @import under resource policy and handles @font-face extraction/loading bounded by max_fonts",
+        "Resolves cascade specificity, !important, inline style, and inheritance",
+        "Unknown CSS properties (--* custom properties) and invalid values (including current var()/calc() expressions) emit IgnoredByStandard diagnostics and do not fail closed in Strict mode",
+        "Unsupported layout-affecting properties (display: flex|inline-flex|grid|inline-grid|contents, flex*, grid*, position) fail closed in Strict mode"
+      ]
+    },
+    "layout": {
+      "module": "crates/core/engine/src/layout.rs",
+      "input": "StyledDocument + FontCatalog + AssetCache",
+      "output": "LayoutDocument",
+      "invariants": [
+        "Uses pinned fonts with harfrust shaping, UAX #9 bidi reordering (bidi.rs), and UAX #14 line breaking",
+        "Builds fixed-layout tables with occupancy grid bounded by max_table_cells (200,000)",
+        "Computes exact box geometry in points and preserves DOM IDs for LayoutReport and internal links",
+        "Enforces max_glyphs and cooperative CancelToken checks"
+      ]
+    },
+    "fragment": {
+      "module": "crates/core/engine/src/fragment.rs",
+      "input": "LayoutDocument + PageStyle",
+      "output": "PaginatedDocument",
+      "invariants": [
+        "Applies @page size/margins, break-before/after/inside, orphans/widows, and repeated thead headers",
+        "Splits oversized body rows between lines; fails closed if a header or indivisible line cannot fit",
+        "Resolves counter(page) and counter(pages) across margin boxes and enforces max_pages"
+      ]
+    },
+    "draw": {
+      "module": "crates/core/engine/src/draw.rs",
+      "input": "PaginatedDocument + FontCatalog + AssetCache",
+      "output": "DisplayList",
+      "invariants": [
+        "Emits vector paths, clips, gradients, images (with /SMask alpha), text runs, links, and outlines",
+        "Provides exact coordinate basis for optional LayoutReport JSON sidecar and SVG previews without reparsing PDF bytes"
+      ]
+    },
+    "pdf": {
+      "module": "crates/core/engine/src/pdf.rs",
+      "input": "DisplayList + RenderOptions + RenderLimits",
+      "output": "Pdf (PDF 1.7 bytes)",
+      "invariants": [
+        "Embeds Type0/CIDFontType2 Identity-H fonts with /ToUnicode CMaps and FlateDecode streams",
+        "Emits /Annots (/URI and /Dest), hierarchical /Outlines, and /Info metadata",
+        "Supports optional deterministic mode (font_subset.rs, canonical BTreeMap ordering, SHA-256 /ID, stripped timestamps)",
+        "Enforces max_pdf_bytes and validates basic framing (%PDF- ... %%EOF)"
+      ]
+    }
+  },
+  "limitations": [
+    "No JavaScript execution (<script> is diagnosed as Unsupported and rejected in Strict mode)",
+    "No display: flex, display: grid, var(--*), calc(), or CSS positioning (relative/absolute/fixed)",
+    "No automatic table-layout (only fixed-layout table semantics are guaranteed for invoices)",
+    "Synthetic oblique (-12 deg) is used when a native italic face is absent (e.g., DejaVu Sans/Serif)",
+    "No PDF/A, PDF/UA, Factur-X/ZUGFeRD XML attachment, or PAdES digital signature emission (tracked in M7)",
+    "PNG display-list raster preview export remains planned (SVG preview and JSON LayoutReport are available)"
+  ],
+  "m8_dependencies": [
+    { "feature": "CSS unicode-bidi overrides", "milestone": "M8", "issue": "#35" },
+    { "feature": "CSS logical box properties (margin-inline, padding-inline, border-inline, text-align: start|end)", "milestone": "M8", "issue": "#35" },
+    { "feature": "CSS Flexbox and Grid (display: flex, display: grid)", "milestone": "M8", "issue": "#35" },
+    { "feature": "CSS custom properties (var(--*)) and calc()", "milestone": "M8", "issue": "#35" },
+    { "feature": "CSS positioning (relative, absolute, fixed)", "milestone": "M8", "issue": "#35" },
+    { "feature": "JavaScript DOM runtime (scripted-summary)", "milestone": "M8", "issue": "#36" }
+  ],
+  "baseline_fixture": "invoice",
+  "corpus_templates": [
+    "multipage-invoice",
+    "enterprise-statement"
+  ]
+}

@@ -39,6 +39,14 @@ const DOCS = [
     },
   },
   {
+    id: 'invoice-profile',
+    sources: {
+      en: 'docs/en/invoice-profile.md',
+      'pt-BR': 'docs/invoice-profile.md',
+      es: 'docs/es/invoice-profile.md',
+    },
+  },
+  {
     id: 'worker-protocol',
     sources: {
       en: 'docs/en/worker-protocol.md',

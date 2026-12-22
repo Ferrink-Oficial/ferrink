@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Enterprise Billing Statement STM-2026-Q4</title>
+  <meta name="author" content="Meridian Synthetic Ledger Office">
+  <meta name="subject" content="Consolidated Enterprise Billing Statement">
+  <meta name="keywords" content="statement, invoice, ledger, svg, jpeg, border-spacing, pagination">
+  <link rel="stylesheet" href="assets/shared.css">
+  <style>
+    .hero-banner {
+      border: 1px solid #1e3a5f;
+      border-radius: 2mm;
+      padding: 2mm;
+      margin-bottom: 4mm;
+      background-color: #f8fafc;
+    }
+    .hero-banner img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .toc {
+      background-color: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 2mm;
+      padding: 3mm 4mm;
+      margin-bottom: 4mm;
+      break-inside: avoid;
+    }
+    .toc ol {
+      margin: 1.5mm 0 0 5mm;
+      padding: 0;
+      font-size: 9pt;
+    }
+    table.summary {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 1.5mm;
+      table-layout: fixed;
+      margin: 3mm 0 4mm 0;
+    }
+    table.summary th, table.summary td {
+      border: 1px solid #94a3b8;
+      padding: 2mm 2.5mm;
+      font-size: 9pt;
+      background-color: #f8fafc;
+      text-align: left;
+    }
+    table.summary th {
+      background-color: #e2e8f0;
+    }
+    table.summary td.num, table.summary th.num {
+      text-align: right;
+    }
+    table.ledger {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      margin: 3mm 0 5mm 0;
+    }
+    table.ledger th, table.ledger td {
+      border: 1px solid #cbd5e1;
+      padding: 1.8mm 2mm;
+      font-size: 8.5pt;
+      text-align: left;
+    }
+    table.ledger th {
+      background-color: #0f172a;
+      color: #ffffff;
+    }
+    table.ledger td.num, table.ledger th.num {
+      text-align: right;
+    }
+    figure {
+      margin: 4mm 0;
+      padding: 3mm;
+      border: 1px solid #cbd5e1;
+      border-radius: 2mm;
+      break-inside: avoid;
+    }
+    figcaption {
+      font-size: 8.5pt;
+      color: #475569;
+      margin-top: 2mm;
+    }
+    p.legal {
+      orphans: 3;
+      widows: 3;
+      text-align: justify;
+      font-size: 9pt;
+    }
+    .page-start {
+      break-before: page;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="sec-statement">Enterprise Billing Statement STM-2026-Q4</h1>
+    <p class="muted">Account: SYN-ENT-4020 &mdash; Period: 2026-10-01 to 2026-12-31 &mdash; Synthetic Statement (Apache-2.0)</p>
+  </header>
+
+  <div class="hero-banner keep">
+    <img src="assets/hero-photo.jpg" alt="Synthetic Account Header Banner">
+  </div>
+
+  <nav class="toc">
+    <h2>Statement Contents</h2>
+    <ol>
+      <li><a href="#sec-overview">Executive Billing Summary</a></li>
+      <li><a href="#sec-chart">Quarterly Spend Distribution</a></li>
+      <li><a href="#sec-ledger">Consolidated Invoice Ledger (48 Entries)</a></li>
+      <li><a href="#sec-legal">Terms and Reconciliation Notes</a></li>
+    </ol>
+  </nav>
+
+  <section id="sec-overview">
+    <h2>1. Executive Billing Summary</h2>
+    <p class="justify">This consolidated statement aggregates 48 synthetic invoice entries across four cost centers. Full invoice references are published at <a href="https://example.org/statements/STM-2026-Q4">https://example.org/statements/STM-2026-Q4</a>.</p>
+    <table class="summary">
+      <colgroup>
+        <col style="width: 34%;">
+        <col style="width: 22%;">
+        <col style="width: 22%;">
+        <col style="width: 22%;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Cost Center</th>
+          <th class="num">Invoices</th>
+          <th class="num">Net USD</th>
+          <th class="num">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>CC-100 Assembly</td><td class="num">12</td><td class="num">3,120.00</td><td class="num">Open</td></tr>
+        <tr><td>CC-200 Calibration</td><td class="num">12</td><td class="num">2,880.00</td><td class="num">Open</td></tr>
+        <tr><td>CC-300 Logistics</td><td class="num">12</td><td class="num">2,400.00</td><td class="num">Paid</td></tr>
+        <tr><td>CC-400 Compliance</td><td class="num">12</td><td class="num">1,920.00</td><td class="num">Open</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="sec-chart">
+    <h2>2. Quarterly Spend Distribution</h2>
+    <figure>
+      <svg xmlns="http://www.w3.org/2000/svg" width="460" height="140" viewBox="0 0 460 140">
+        <defs>
+          <linearGradient id="stmtBar" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#1d4ed8"/>
+            <stop offset="100%" stop-color="#1e3a5f"/>
+          </linearGradient>
+          <clipPath id="stmtPlot">
+            <rect x="44" y="12" width="400" height="96"/>
+          </clipPath>
+        </defs>
+        <rect x="0" y="0" width="460" height="140" fill="#ffffff"/>
+        <line x1="44" y1="108" x2="444" y2="108" stroke="#334155" stroke-width="1"/>
+        <line x1="44" y1="12" x2="44" y2="108" stroke="#334155" stroke-width="1"/>
+        <g clip-path="url(#stmtPlot)">
+          <rect x="70" y="24" width="60" height="84" fill="url(#stmtBar)"/>
+          <rect x="164" y="34" width="60" height="74" fill="url(#stmtBar)"/>
+          <rect x="258" y="48" width="60" height="60" fill="url(#stmtBar)"/>
+          <rect x="352" y="60" width="60" height="48" fill="url(#stmtBar)"/>
+        </g>
+        <text x="80" y="126" font-family="DejaVu Sans" font-size="10" fill="#334155">CC-100</text>
+        <text x="174" y="126" font-family="DejaVu Sans" font-size="10" fill="#334155">CC-200</text>
+        <text x="268" y="126" font-family="DejaVu Sans" font-size="10" fill="#334155">CC-300</text>
+        <text x="362" y="126" font-family="DejaVu Sans" font-size="10" fill="#334155">CC-400</text>
+      </svg>
+      <figcaption>Synthetic Cost Center Distribution (Q4 2026, vector SVG bar chart with linearGradient and clipPath).</figcaption>
+    </figure>
+  </section>
+
+  <section id="sec-ledger" class="page-start">
+    <h2>3. Consolidated Invoice Ledger</h2>
+    <p>Ordered synthetic ledger verifying repeated table headers and strict sequence preservation across page boundaries.</p>
+    <table class="ledger">
+      <colgroup>
+        <col style="width: 16%;">
+        <col style="width: 16%;">
+        <col style="width: 34%;">
+        <col style="width: 17%;">
+        <col style="width: 17%;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Invoice ID</th>
+          <th>Date</th>
+          <th>Description</th>
+          <th>Cost Center</th>
+          <th class="num">Amount USD</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>INV-001</td><td>2026-10-02</td><td>Assembly batch charge 01</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-002</td><td>2026-10-04</td><td>Assembly batch charge 02</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-003</td><td>2026-10-06</td><td>Assembly batch charge 03</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-004</td><td>2026-10-08</td><td>Assembly batch charge 04</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-005</td><td>2026-10-10</td><td>Assembly batch charge 05</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-006</td><td>2026-10-12</td><td>Assembly batch charge 06</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-007</td><td>2026-10-14</td><td>Assembly batch charge 07</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-008</td><td>2026-10-16</td><td>Assembly batch charge 08</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-009</td><td>2026-10-18</td><td>Assembly batch charge 09</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-010</td><td>2026-10-20</td><td>Assembly batch charge 10</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-011</td><td>2026-10-22</td><td>Assembly batch charge 11</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-012</td><td>2026-10-24</td><td>Assembly batch charge 12</td><td>CC-100</td><td class="num">260.00</td></tr>
+        <tr><td>INV-013</td><td>2026-10-26</td><td>Calibration cycle fee 01</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-014</td><td>2026-10-28</td><td>Calibration cycle fee 02</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-015</td><td>2026-10-30</td><td>Calibration cycle fee 03</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-016</td><td>2026-11-01</td><td>Calibration cycle fee 04</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-017</td><td>2026-11-03</td><td>Calibration cycle fee 05</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-018</td><td>2026-11-05</td><td>Calibration cycle fee 06</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-019</td><td>2026-11-07</td><td>Calibration cycle fee 07</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-020</td><td>2026-11-09</td><td>Calibration cycle fee 08</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-021</td><td>2026-11-11</td><td>Calibration cycle fee 09</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-022</td><td>2026-11-13</td><td>Calibration cycle fee 10</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-023</td><td>2026-11-15</td><td>Calibration cycle fee 11</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-024</td><td>2026-11-17</td><td>Calibration cycle fee 12</td><td>CC-200</td><td class="num">240.00</td></tr>
+        <tr><td>INV-025</td><td>2026-11-19</td><td>Logistics dispatch fee 01</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-026</td><td>2026-11-21</td><td>Logistics dispatch fee 02</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-027</td><td>2026-11-23</td><td>Logistics dispatch fee 03</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-028</td><td>2026-11-25</td><td>Logistics dispatch fee 04</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-029</td><td>2026-11-27</td><td>Logistics dispatch fee 05</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-030</td><td>2026-11-29</td><td>Logistics dispatch fee 06</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-031</td><td>2026-12-01</td><td>Logistics dispatch fee 07</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-032</td><td>2026-12-02</td><td>Logistics dispatch fee 08</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-033</td><td>2026-12-03</td><td>Logistics dispatch fee 09</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-034</td><td>2026-12-04</td><td>Logistics dispatch fee 10</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-035</td><td>2026-12-05</td><td>Logistics dispatch fee 11</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-036</td><td>2026-12-06</td><td>Logistics dispatch fee 12</td><td>CC-300</td><td class="num">200.00</td></tr>
+        <tr><td>INV-037</td><td>2026-12-07</td><td>Compliance audit entry 01</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-038</td><td>2026-12-08</td><td>Compliance audit entry 02</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-039</td><td>2026-12-09</td><td>Compliance audit entry 03</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-040</td><td>2026-12-10</td><td>Compliance audit entry 04</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-041</td><td>2026-12-11</td><td>Compliance audit entry 05</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-042</td><td>2026-12-12</td><td>Compliance audit entry 06</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-043</td><td>2026-12-13</td><td>Compliance audit entry 07</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-044</td><td>2026-12-14</td><td>Compliance audit entry 08</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-045</td><td>2026-12-15</td><td>Compliance audit entry 09</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-046</td><td>2026-12-16</td><td>Compliance audit entry 10</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-047</td><td>2026-12-17</td><td>Compliance audit entry 11</td><td>CC-400</td><td class="num">160.00</td></tr>
+        <tr><td>INV-048</td><td>2026-12-18</td><td>Compliance audit entry 12</td><td>CC-400</td><td class="num">160.00</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="sec-legal">
+    <h2>4. Terms and Reconciliation Notes</h2>
+    <p class="legal">Statement totals reflect all posted invoices through 2026-12-18. Reconcile remittances by referencing the consolidated identifier STM-2026-Q4 alongside each listed invoice code in Section 3. Any synthetic adjustment posted after the cutoff date appears in the subsequent quarterly statement without modifying archived totals.</p>
+    <p class="legal">This document is generated strictly from synthetic test data under Apache-2.0 and contains no personal, customer, or payment instrument records. Return to <a href="#sec-statement">statement header</a>.</p>
+  </section>
+</body>
+</html>

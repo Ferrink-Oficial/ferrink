@@ -46,7 +46,7 @@ Las capacidades nativas se verifican con dos lectores PDF independientes (`pypdf
 - `python tests/table_fidelity.py --output runs/table-fidelity`
 - `python tests/real_document_validation.py --output runs/real-documents/report.json`
 
-El catálogo versionado de documentos reales se encuentra en [tests/corpus/real/catalog.json](../../tests/corpus/real/catalog.json) con sus umbrales diferenciales y pruebas negativas congelados en [tests/real_document_thresholds.json](../../tests/real_document_thresholds.json).
+El catálogo versionado de documentos reales se encuentra en [tests/corpus/real/catalog.json](../../tests/corpus/real/catalog.json) con sus umbrales diferenciales y pruebas negativas congelados en [tests/real_document_thresholds.json](../../tests/real_document_thresholds.json) y la matriz del perfil estático de factura en [tests/invoice_profile.json](../../tests/invoice_profile.json) (véase el [perfil estático de factura](invoice-profile.md)).
 
 ## Tamaño de página
 

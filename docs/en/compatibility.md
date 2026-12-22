@@ -46,7 +46,7 @@ Native capabilities are verified against two independent PDF readers (`pypdf` 7.
 - `python tests/table_fidelity.py --output runs/table-fidelity`
 - `python tests/real_document_validation.py --output runs/real-documents/report.json`
 
-The versioned real-document catalog lives in [tests/corpus/real/catalog.json](../../tests/corpus/real/catalog.json) with frozen differential and negative-check gates in [tests/real_document_thresholds.json](../../tests/real_document_thresholds.json).
+The versioned real-document catalog lives in [tests/corpus/real/catalog.json](../../tests/corpus/real/catalog.json) with frozen differential and negative-check gates in [tests/real_document_thresholds.json](../../tests/real_document_thresholds.json) and the static invoice profile matrix in [tests/invoice_profile.json](../../tests/invoice_profile.json) (see [static invoice profile](invoice-profile.md)).
 
 ## Page size
 

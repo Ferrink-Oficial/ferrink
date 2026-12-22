@@ -8,28 +8,36 @@
       "mime": "image/png",
       "sha256": "e55f46ab6138e2aa57a81d05ca7c667a042724f1e50a0f5caaad839a80660228",
       "provenance": "synthetic-generated",
-      "notes": "240x80 RGBA brand mark with transparency mask (/SMask)"
+      "notes": "240x80 RGBA brand mark with transparency mask (/SMask)",
+      "license": "Apache-2.0",
+      "origin": "ferrink-synthetic-corpus"
     },
     {
       "path": "assets/hero-photo.jpg",
       "mime": "image/jpeg",
       "sha256": "4b5870f3cea6d25bdaaf4ef87927ad93545c552892e44902f3e25a50a076822c",
       "provenance": "synthetic-generated",
-      "notes": "600x240 RGB synthetic gradient pattern banner"
+      "notes": "600x240 RGB synthetic gradient pattern banner",
+      "license": "Apache-2.0",
+      "origin": "ferrink-synthetic-corpus"
     },
     {
       "path": "assets/badge-vector.svg",
       "mime": "image/svg+xml",
       "sha256": "f4250e5d36151444c5a23a42d595872efc0eca2c5478ea9544ff05c9f7a52c8b",
       "provenance": "synthetic-generated",
-      "notes": "Vector SVG seal with linearGradient, clipPath, path, circle, and text"
+      "notes": "Vector SVG seal with linearGradient, clipPath, path, circle, and text",
+      "license": "Apache-2.0",
+      "origin": "ferrink-synthetic-corpus"
     },
     {
       "path": "assets/shared.css",
       "mime": "text/css",
       "sha256": "197b1f112fae080a42f1f8807810b5678f92428c7cba9fbb440d50f7b18085f1",
       "provenance": "synthetic-generated",
-      "notes": "Shared relative stylesheet with A4 @page counter rules"
+      "notes": "Shared relative stylesheet with A4 @page counter rules",
+      "license": "Apache-2.0",
+      "origin": "ferrink-synthetic-corpus"
     }
   ],
   "templates": [
@@ -65,7 +73,9 @@
         "/Author": "Synthetic Operations Office",
         "/Subject": "Annual Preventive Maintenance Renewal",
         "/Keywords": "renewal"
-      }
+      },
+      "license": "Apache-2.0",
+      "origin": "ferrink-synthetic-corpus"
     },
     {
       "name": "technical-report",
@@ -103,7 +113,9 @@
         "/Author": "Telemetry Verification Group",
         "/Subject": "Q4 Structural Audit and Spanned Metrics",
         "/Keywords": "telemetry"
-      }
+      },
+      "license": "Apache-2.0",
+      "origin": "ferrink-synthetic-corpus"
     },
     {
       "name": "product-brochure",
@@ -138,7 +150,9 @@
         "/Author": "Synthetic Catalog Studio",
         "/Subject": "Graphical Product Sheet with Columns and Badges",
         "/Keywords": "brochure"
-      }
+      },
+      "license": "Apache-2.0",
+      "origin": "ferrink-synthetic-corpus"
     },
     {
       "name": "inventory-labels",
@@ -217,6 +231,175 @@
         "/Author": "Synthetic Logistics Unit",
         "/Subject": "Paginated Inline-Block Asset Labels",
         "/Keywords": "labels"
+      },
+      "license": "Apache-2.0",
+      "origin": "ferrink-synthetic-corpus"
+    },
+    {
+      "name": "multipage-invoice",
+      "html": "multipage-invoice.html",
+      "sha256": "b40e6ea74f10c64797cf11cbcefa6ef8fea4da887f01f0b4409492c0a3b988ed",
+      "category": "invoice",
+      "license": "Apache-2.0",
+      "origin": "ferrink-synthetic-corpus",
+      "assets": [
+        "assets/shared.css",
+        "assets/logo-alpha.png",
+        "assets/badge-vector.svg"
+      ],
+      "min_pages": 3,
+      "max_pages": 3,
+      "required_text": [
+        "Commercial Invoice INV-2026-8841",
+        "Northwind Industrial Billing",
+        "Meridian Assembly Holdings",
+        "SKU-1001",
+        "SKU-3012",
+        "10,797.00",
+        "717.06",
+        "11,364.06",
+        "VERIFIED",
+        "Page 1 of 3",
+        "Page 3 of 3"
+      ],
+      "ordered_ids": [
+        "SKU-1001",
+        "SKU-1002",
+        "SKU-1003",
+        "SKU-1004",
+        "SKU-1005",
+        "SKU-1006",
+        "SKU-1007",
+        "SKU-1008",
+        "SKU-1009",
+        "SKU-1010",
+        "SKU-1011",
+        "SKU-1012",
+        "SKU-2001",
+        "SKU-2002",
+        "SKU-2003",
+        "SKU-2004",
+        "SKU-2005",
+        "SKU-2006",
+        "SKU-2007",
+        "SKU-2008",
+        "SKU-2009",
+        "SKU-2010",
+        "SKU-2011",
+        "SKU-2012",
+        "SKU-3001",
+        "SKU-3002",
+        "SKU-3003",
+        "SKU-3004",
+        "SKU-3005",
+        "SKU-3006",
+        "SKU-3007",
+        "SKU-3008",
+        "SKU-3009",
+        "SKU-3010",
+        "SKU-3011",
+        "SKU-3012"
+      ],
+      "expected_external_links": [
+        "https://example.org/invoices/INV-2026-8841",
+        "mailto:billing@example.org"
+      ],
+      "min_internal_links": 4,
+      "min_bookmarks": 4,
+      "expect_images": 1,
+      "expect_smask": true,
+      "expect_vector_svg": true,
+      "expected_metadata": {
+        "/Author": "Northwind Industrial Billing",
+        "/Subject": "Multipage Static Commercial Invoice Profile",
+        "/Keywords": "invoice"
+      }
+    },
+    {
+      "name": "enterprise-statement",
+      "html": "enterprise-statement.html",
+      "sha256": "526cab444ebcd4bd1431cd3ecad6c2051ad1a96c4c9c04c757e42ce2c156cbb7",
+      "category": "invoice",
+      "license": "Apache-2.0",
+      "origin": "ferrink-synthetic-corpus",
+      "assets": [
+        "assets/shared.css",
+        "assets/hero-photo.jpg"
+      ],
+      "min_pages": 4,
+      "max_pages": 4,
+      "required_text": [
+        "Enterprise Billing Statement STM-2026-Q4",
+        "SYN-ENT-4020",
+        "CC-100 Assembly",
+        "CC-400 Compliance",
+        "INV-001",
+        "INV-048",
+        "Page 1 of 4",
+        "Page 4 of 4"
+      ],
+      "ordered_ids": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012",
+        "INV-013",
+        "INV-014",
+        "INV-015",
+        "INV-016",
+        "INV-017",
+        "INV-018",
+        "INV-019",
+        "INV-020",
+        "INV-021",
+        "INV-022",
+        "INV-023",
+        "INV-024",
+        "INV-025",
+        "INV-026",
+        "INV-027",
+        "INV-028",
+        "INV-029",
+        "INV-030",
+        "INV-031",
+        "INV-032",
+        "INV-033",
+        "INV-034",
+        "INV-035",
+        "INV-036",
+        "INV-037",
+        "INV-038",
+        "INV-039",
+        "INV-040",
+        "INV-041",
+        "INV-042",
+        "INV-043",
+        "INV-044",
+        "INV-045",
+        "INV-046",
+        "INV-047",
+        "INV-048"
+      ],
+      "expected_external_links": [
+        "https://example.org/statements/STM-2026-Q4"
+      ],
+      "min_internal_links": 5,
+      "min_bookmarks": 5,
+      "expect_images": 1,
+      "expect_smask": false,
+      "expect_vector_svg": true,
+      "expected_metadata": {
+        "/Author": "Meridian Synthetic Ledger Office",
+        "/Subject": "Consolidated Enterprise Billing Statement",
+        "/Keywords": "statement"
       }
     }
   ]

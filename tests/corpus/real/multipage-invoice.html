@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Commercial Invoice INV-2026-8841</title>
+  <meta name="author" content="Northwind Industrial Billing">
+  <meta name="subject" content="Multipage Static Commercial Invoice Profile">
+  <meta name="keywords" content="invoice, multipage, tax, rowspan, colspan, smask, svg">
+  <link rel="stylesheet" href="assets/shared.css">
+  <style>
+    .inv-header {
+      border-bottom: 2px solid #1e3a5f;
+      padding-bottom: 4mm;
+      margin-bottom: 5mm;
+    }
+    .inv-header img.logo {
+      display: block;
+      width: 48mm;
+      height: auto;
+      margin-bottom: 2mm;
+    }
+    .inv-meta {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      margin-bottom: 5mm;
+    }
+    .inv-meta td {
+      border: 1px solid #cbd5e1;
+      padding: 2.5mm 3mm;
+      vertical-align: top;
+      font-size: 9pt;
+      background-color: #f8fafc;
+    }
+    .toc-links {
+      margin: 0 0 4mm 0;
+      font-size: 9pt;
+      color: #334155;
+    }
+    table.items {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      margin: 3mm 0 5mm 0;
+    }
+    table.items th, table.items td {
+      border: 1px solid #cbd5e1;
+      padding: 2mm 2.2mm;
+      font-size: 8.5pt;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.items th {
+      background-color: #1e3a5f;
+      color: #ffffff;
+      font-weight: bold;
+    }
+    table.items td.num, table.items th.num {
+      text-align: right;
+    }
+    table.items tr.section-row td {
+      background-color: #e2e8f0;
+      font-weight: bold;
+      color: #0f172a;
+    }
+    table.items tr.subtotal-row td {
+      background-color: #f1f5f9;
+      font-weight: bold;
+    }
+    table.tax-summary {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      margin: 3mm 0 5mm 0;
+      break-inside: avoid;
+    }
+    table.tax-summary th, table.tax-summary td {
+      border: 1px solid #94a3b8;
+      padding: 2mm 2.5mm;
+      font-size: 9pt;
+      vertical-align: top;
+    }
+    table.tax-summary th {
+      background-color: #e2e8f0;
+      text-align: left;
+    }
+    table.tax-summary td.num, table.tax-summary th.num {
+      text-align: right;
+    }
+    .totals-box {
+      border: 1.5px solid #1e3a5f;
+      border-radius: 2mm;
+      background-color: #f8fafc;
+      padding: 4mm;
+      margin: 4mm 0 5mm 0;
+      break-inside: avoid;
+    }
+    .totals-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    .totals-table td {
+      padding: 1.2mm 2mm;
+      font-size: 9.5pt;
+    }
+    .totals-table td.num {
+      text-align: right;
+    }
+    .totals-table tr.grand td {
+      border-top: 1.5px solid #1e3a5f;
+      font-weight: bold;
+      font-size: 11pt;
+      color: #0f172a;
+      padding-top: 2mm;
+    }
+    .seal-block {
+      border: 1px dashed #64748b;
+      border-radius: 2mm;
+      padding: 3mm 4mm;
+      margin-top: 4mm;
+      break-inside: avoid;
+    }
+    .seal-block img {
+      width: 36mm;
+      height: auto;
+    }
+  </style>
+</head>
+<body>
+  <header class="inv-header">
+    <img class="logo" src="assets/logo-alpha.png" alt="Northwind Synthetic Brand Mark">
+    <h1 id="top">Commercial Invoice INV-2026-8841</h1>
+    <p class="muted">Issued: 2026-12-01 &mdash; Due: 2026-12-31 &mdash; Currency: USD &mdash; Synthetic Invoice Fixture (Apache-2.0)</p>
+  </header>
+
+  <p class="toc-links">
+    Sections: <a href="#line-items">Line Items</a> &middot; <a href="#tax-summary">Tax Summary</a> &middot; <a href="#payment-terms">Payment Terms</a>
+  </p>
+
+  <table class="inv-meta">
+    <colgroup>
+      <col style="width: 50%;">
+      <col style="width: 50%;">
+    </colgroup>
+    <tbody>
+      <tr>
+        <td>
+          <strong>Supplier</strong><br>
+          Northwind Industrial Billing (Synthetic)<br>
+          100 Fabrication Parkway, Suite 400<br>
+          Example City, EX 00100<br>
+          Email: <a href="mailto:billing@example.org">billing@example.org</a>
+        </td>
+        <td>
+          <strong>Bill To</strong><br>
+          Meridian Assembly Holdings (Synthetic)<br>
+          250 Logistics Boulevard, Building C<br>
+          Sample Town, EX 00200<br>
+          Portal: <a href="https://example.org/invoices/INV-2026-8841">INV-2026-8841</a>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <section id="line-items">
+    <h2>1. Itemized Charges</h2>
+    <p>Detailed supply, calibration, and preventive service charges for the Q4 2026 operating window. All quantities and unit prices are synthetic values generated for deterministic pagination validation.</p>
+    <table class="items">
+      <colgroup>
+        <col style="width: 13%;">
+        <col style="width: 49%;">
+        <col style="width: 8%;">
+        <col style="width: 15%;">
+        <col style="width: 15%;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>SKU</th>
+          <th>Description</th>
+          <th class="num">Qty</th>
+          <th class="num">Unit USD</th>
+          <th class="num">Line USD</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="section-row"><td colspan="5">Hardware Assemblies &mdash; Lot A</td></tr>
+        <tr><td>SKU-1001</td><td>Thermal sensor module, calibrated Type K assembly</td><td class="num">4</td><td class="num">125.00</td><td class="num">500.00</td></tr>
+        <tr><td>SKU-1002</td><td>Pressure transducer housing, stainless steel flanged</td><td class="num">6</td><td class="num">90.00</td><td class="num">540.00</td></tr>
+        <tr><td>SKU-1003</td><td>Shielded telemetry cable harness, 5 meter run</td><td class="num">10</td><td class="num">42.50</td><td class="num">425.00</td></tr>
+        <tr><td>SKU-1004</td><td>DIN-rail power distribution block, 24V regulated</td><td class="num">3</td><td class="num">110.00</td><td class="num">330.00</td></tr>
+        <tr><td>SKU-1005</td><td>Industrial bus coupler interface board, rev 3</td><td class="num">2</td><td class="num">280.00</td><td class="num">560.00</td></tr>
+        <tr><td>SKU-1006</td><td>Enclosure mounting rail kit with metric fasteners</td><td class="num">8</td><td class="num">35.00</td><td class="num">280.00</td></tr>
+        <tr><td>SKU-1007</td><td>Relay isolation bank, 8-channel solid-state unit</td><td class="num">4</td><td class="num">145.00</td><td class="num">580.00</td></tr>
+        <tr><td>SKU-1008</td><td>Optical status indicator bezel, low-glare amber</td><td class="num">12</td><td class="num">18.00</td><td class="num">216.00</td></tr>
+        <tr><td>SKU-1009</td><td>Weather-sealed bulkhead gland pack, IP67 rated</td><td class="num">15</td><td class="num">14.00</td><td class="num">210.00</td></tr>
+        <tr><td>SKU-1010</td><td>Backup lithium memory module for edge logger</td><td class="num">5</td><td class="num">64.00</td><td class="num">320.00</td></tr>
+        <tr><td>SKU-1011</td><td>Diagnostic terminal adapter with strain relief</td><td class="num">6</td><td class="num">29.00</td><td class="num">174.00</td></tr>
+        <tr><td>SKU-1012</td><td>Acoustic damper pad set for compressor rack</td><td class="num">9</td><td class="num">22.00</td><td class="num">198.00</td></tr>
+        <tr class="section-row"><td colspan="5">Calibration &amp; Field Services &mdash; Lot B</td></tr>
+        <tr><td>SKU-2001</td><td>Bench calibration certificate, thermal range sweep</td><td class="num">4</td><td class="num">95.00</td><td class="num">380.00</td></tr>
+        <tr><td>SKU-2002</td><td>Pressure loop leak check and baseline report</td><td class="num">6</td><td class="num">75.00</td><td class="num">450.00</td></tr>
+        <tr><td>SKU-2003</td><td>On-site relay latency verification, shift window</td><td class="num">2</td><td class="num">320.00</td><td class="num">640.00</td></tr>
+        <tr><td>SKU-2004</td><td>Wiring continuity audit across bay distribution</td><td class="num">3</td><td class="num">180.00</td><td class="num">540.00</td></tr>
+        <tr><td>SKU-2005</td><td>Firmware checksum inspection and audit archive</td><td class="num">5</td><td class="num">88.00</td><td class="num">440.00</td></tr>
+        <tr><td>SKU-2006</td><td>Preventive torque check on primary frame mounts</td><td class="num">8</td><td class="num">40.00</td><td class="num">320.00</td></tr>
+        <tr><td>SKU-2007</td><td>Operator quick-reference sheet preparation</td><td class="num">4</td><td class="num">55.00</td><td class="num">220.00</td></tr>
+        <tr><td>SKU-2008</td><td>Spare part tagging and barcode verification</td><td class="num">12</td><td class="num">16.00</td><td class="num">192.00</td></tr>
+        <tr><td>SKU-2009</td><td>Environmental chamber soak cycle documentation</td><td class="num">2</td><td class="num">210.00</td><td class="num">420.00</td></tr>
+        <tr><td>SKU-2010</td><td>Safety interlock verification sign-off packet</td><td class="num">3</td><td class="num">130.00</td><td class="num">390.00</td></tr>
+        <tr><td>SKU-2011</td><td>Quarterly drift summary and trend chart review</td><td class="num">1</td><td class="num">450.00</td><td class="num">450.00</td></tr>
+        <tr><td>SKU-2012</td><td>Post-inspection corrective checklist closure</td><td class="num">4</td><td class="num">70.00</td><td class="num">280.00</td></tr>
+        <tr class="section-row"><td colspan="5">Packaging, Logistics &amp; Compliance &mdash; Lot C</td></tr>
+        <tr><td>SKU-3001</td><td>Anti-static crate lining and foam insert kit</td><td class="num">6</td><td class="num">38.00</td><td class="num">228.00</td></tr>
+        <tr><td>SKU-3002</td><td>Moisture barrier pouch with desiccant pack</td><td class="num">20</td><td class="num">6.50</td><td class="num">130.00</td></tr>
+        <tr><td>SKU-3003</td><td>Tamper-evident pallet seal strip, numbered lot</td><td class="num">10</td><td class="num">8.00</td><td class="num">80.00</td></tr>
+        <tr><td>SKU-3004</td><td>Regional ground freight handling surcharge</td><td class="num">1</td><td class="num">295.00</td><td class="num">295.00</td></tr>
+        <tr><td>SKU-3005</td><td>Consolidated customs invoice pack preparation</td><td class="num">2</td><td class="num">65.00</td><td class="num">130.00</td></tr>
+        <tr><td>SKU-3006</td><td>Archival digital record storage, 24-month tier</td><td class="num">1</td><td class="num">180.00</td><td class="num">180.00</td></tr>
+        <tr><td>SKU-3007</td><td>Shock indicator label attachment, dual axis</td><td class="num">8</td><td class="num">9.50</td><td class="num">76.00</td></tr>
+        <tr><td>SKU-3008</td><td>Calibration traceability dossier binding fee</td><td class="num">3</td><td class="num">45.00</td><td class="num">135.00</td></tr>
+        <tr><td>SKU-3009</td><td>Scheduled dock appointment coordination fee</td><td class="num">2</td><td class="num">50.00</td><td class="num">100.00</td></tr>
+        <tr><td>SKU-3010</td><td>Returnable container cleaning and restock</td><td class="num">4</td><td class="num">32.00</td><td class="num">128.00</td></tr>
+        <tr><td>SKU-3011</td><td>Thermal shipping label stock, weatherproof</td><td class="num">6</td><td class="num">15.00</td><td class="num">90.00</td></tr>
+        <tr><td>SKU-3012</td><td>Batch lot verification manifest certification</td><td class="num">2</td><td class="num">85.00</td><td class="num">170.00</td></tr>
+        <tr class="subtotal-row">
+          <td colspan="4" class="num">Itemized Subtotal (USD)</td>
+          <td class="num">10,797.00</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="tax-summary">
+    <h2>2. Tax Summary by Category</h2>
+    <table class="tax-summary">
+      <colgroup>
+        <col style="width: 24%;">
+        <col style="width: 34%;">
+        <col style="width: 16%;">
+        <col style="width: 12%;">
+        <col style="width: 14%;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Tax Group</th>
+          <th>Jurisdiction Rule</th>
+          <th class="num">Taxable Base</th>
+          <th class="num">Rate</th>
+          <th class="num">Tax USD</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td rowspan="2">Hardware &amp; Logistics</td>
+          <td>Standard industrial goods levy</td>
+          <td class="num">4,333.00</td>
+          <td class="num">8.00%</td>
+          <td class="num">346.64</td>
+        </tr>
+        <tr>
+          <td>Packaging and freight handling</td>
+          <td class="num">1,742.00</td>
+          <td class="num">5.00%</td>
+          <td class="num">87.10</td>
+        </tr>
+        <tr>
+          <td>Technical Services</td>
+          <td>Calibration and field verification</td>
+          <td class="num">4,722.00</td>
+          <td class="num">6.00%</td>
+          <td class="num">283.32</td>
+        </tr>
+        <tr class="subtotal-row">
+          <td colspan="4" class="num">Total Calculated Taxes (USD)</td>
+          <td class="num">717.06</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="totals-box">
+      <table class="totals-table">
+        <colgroup>
+          <col style="width: 72%;">
+          <col style="width: 28%;">
+        </colgroup>
+        <tbody>
+          <tr><td>Net Subtotal</td><td class="num">10,797.00 USD</td></tr>
+          <tr><td>Total Taxes</td><td class="num">717.06 USD</td></tr>
+          <tr><td>Contractual Volume Discount</td><td class="num">-150.00 USD</td></tr>
+          <tr class="grand"><td>Total Amount Due</td><td class="num">11,364.06 USD</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="payment-terms">
+    <h2>3. Payment Terms and Verification</h2>
+    <p class="justify">Payment is due within 30 calendar days from the invoice issue date under Net-30 commercial terms. Please reference invoice identifier INV-2026-8841 on all remittance confirmations so automated reconciliation matches this document without manual intervention.</p>
+    <p class="justify">All figures, entity names, SKUs, and tax calculations in this fixture are synthetic and contain zero personal or customer data. This document validates the Ferrink static invoice profile (ferrink-static-invoice-v1) under Apache-2.0.</p>
+    <div class="seal-block">
+      <img src="assets/badge-vector.svg" alt="Vector Approval Seal">
+      <p class="muted">Authorized verification stamp &mdash; Synthetic QA Billing Office &mdash; Back to <a href="#top">top</a>.</p>
+    </div>
+  </section>
+</body>
+</html>
