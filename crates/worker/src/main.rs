@@ -58,8 +58,11 @@ impl Drop for Delegate {
     }
 }
 
+#[cfg(feature = "javascript")]
+mod trusted;
+
 const USAGE: &str = "Usage:\n  \
-  pdf-worker [--session] --native [--profile-protocol | --job-protocol] [--allow-asset-dir DIR] [session options]\n  \
+  pdf-worker --native --trusted-javascript ABSOLUTE_FILE [--job-protocol] (javascript feature only)\n  pdf-worker [--session] --native [--profile-protocol | --job-protocol] [--allow-asset-dir DIR] [session options]\n  \
   pdf-worker [--session] --delegate PROGRAM [ARG ...] [session options]\n  \
   pdf-worker --sandbox --job-dir DIR [--cpu-seconds N] [--memory-bytes N] [--wall-timeout-ms N] [--require-net-ns] [--allow-ro-path PATH] -- PROGRAM [ARG ...]";
 
@@ -428,9 +431,17 @@ fn run() -> io::Result<()> {
     if option.as_deref().is_some_and(|arg| arg == "--native") {
         let mut asset_dir = None;
         let mut profiled = false;
+        #[cfg(feature = "javascript")]
+        let mut trusted = None;
         let mut job_protocol = false;
         while let Some(flag) = args.next() {
             match flag.to_str() {
+                #[cfg(feature = "javascript")]
+                Some("--trusted-javascript") if trusted.is_none() => {
+                    trusted = Some(PathBuf::from(
+                        args.next().ok_or_else(|| io::Error::other(USAGE))?,
+                    ));
+                }
                 Some("--profile-protocol") if !profiled && !job_protocol => profiled = true,
                 Some("--job-protocol") if !job_protocol && !profiled => job_protocol = true,
                 Some("--allow-asset-dir") if asset_dir.is_none() => {
@@ -442,6 +453,20 @@ fn run() -> io::Result<()> {
                 }
                 _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE)),
             }
+        }
+        #[cfg(feature = "javascript")]
+        if let Some(path) = trusted {
+            if asset_dir.is_some() || profiled {
+                return Err(io::Error::other(USAGE));
+            }
+            let mut renderer = trusted::Trusted::new(path)?;
+            return if job_protocol {
+                protocol::serve_jobs(io::stdin().lock(), io::stdout().lock(), |path, mode| {
+                    renderer.job(path, mode)
+                })
+            } else {
+                protocol::serve(io::stdin().lock(), io::stdout().lock(), &mut renderer)
+            };
         }
         if let Some(dir) = asset_dir {
             let mut renderer = NativeRenderer::with_asset_dir(dir.into());
