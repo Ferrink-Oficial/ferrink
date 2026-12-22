@@ -221,6 +221,8 @@ pub struct LayoutColumns {
 /// A laid-out vertical block of lines, a table, or a multi-column container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutBlock {
+    /// Some for a flex column, including a zero gutter.
+    pub flex_gap_pt: Option<f32>,
     /// Paint translation only. Never included in flow measurements.
     pub relative_offset_pt: (f32, f32),
     pub margin_top_pt: f32,
@@ -753,6 +755,7 @@ fn layout_raw_items(
                     || !anchor_ids.is_empty();
                 if !lines.is_empty() || has_box_chrome {
                     layout_blocks.push(LayoutBlock {
+                        flex_gap_pt: None,
                         relative_offset_pt: if style.relative {
                             let [top, right, bottom, left] = style.insets_pt;
                             let dx = match (left, right) {
@@ -841,6 +844,7 @@ fn layout_raw_items(
                     )?;
                     if !cap_lines.is_empty() {
                         layout_blocks.push(LayoutBlock {
+                            flex_gap_pt: None,
                             relative_offset_pt: (0.0, 0.0),
                             margin_top_pt: cap_mt,
                             margin_bottom_pt: cap_mb,
@@ -881,6 +885,7 @@ fn layout_raw_items(
                     layout_table(&node, &style, containing_w, mode, limits, diagnostics, text)?;
                 let cap_present = !node.captions.is_empty();
                 layout_blocks.push(LayoutBlock {
+                    flex_gap_pt: None,
                     relative_offset_pt: (0.0, 0.0),
                     margin_top_pt: margin_top,
                     margin_bottom_pt: margin_bottom,
@@ -965,6 +970,7 @@ fn layout_raw_items(
                     color: style.column_rule.effective_color(style.color),
                 };
                 layout_blocks.push(LayoutBlock {
+                    flex_gap_pt: None,
                     relative_offset_pt: (0.0, 0.0),
                     margin_top_pt: margin_top,
                     margin_bottom_pt: margin_bottom,
@@ -1065,6 +1071,7 @@ fn layout_raw_items(
                     || !anchor_ids.is_empty()
                 {
                     layout_blocks.push(LayoutBlock {
+                        flex_gap_pt: style.flex_column.then_some(style.row_gap_pt),
                         relative_offset_pt: (0.0, 0.0),
                         margin_top_pt: margin_top,
                         margin_bottom_pt: margin_bottom,
@@ -1689,7 +1696,7 @@ fn collect_blocks(
                     });
 
                     let child_list = ListCounterState::from_container(tag, attrs, children);
-                    if element_has_box_chrome(style) {
+                    if style.flex_column || element_has_box_chrome(style) {
                         let mut container_items = Vec::new();
                         let inner_style = anonymous_wrapper_style(style);
                         let mut child_ids = Vec::new();
@@ -2018,7 +2025,7 @@ fn collect_inline_or_nested(
                     });
 
                     let child_list = ListCounterState::from_container(tag, attrs, children);
-                    if element_has_box_chrome(style) {
+                    if style.flex_column || element_has_box_chrome(style) {
                         let mut container_items = Vec::new();
                         let inner_style = anonymous_wrapper_style(style);
                         let mut inner_child_ids = Vec::new();

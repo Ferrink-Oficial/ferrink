@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- The `display: flex; flex-direction: column` subset requires both declarations in the same declaration block. The container must be a direct child of `body`, with direct leaf block children containing inline content and automatic sizes. `gap` accepts absolute lengths. Growth, shrinkage, wrapping, row direction, alignment and Grid are outside this subset (#35). [CLI](usage.md)
+
 - Adds a horizontal-margin subset of `@page :left` and `@page :right` (#9); see limits and an example in the [CLI guide](usage.md).
 
 - Adds `position: relative` on direct children of `body` that are blocks with inline content (#35). [CLI](usage.md)
