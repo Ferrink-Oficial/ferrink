@@ -57,7 +57,11 @@ pub fn parse_data_uri(uri: &str, max_bytes: usize) -> Result<DataUri, ResourceEr
         .strip_prefix("data:")
         .or_else(|| trimmed.strip_prefix("DATA:"))
         .or_else(|| {
-            if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("data:") {
+            if trimmed
+                .as_bytes()
+                .get(..5)
+                .is_some_and(|p| p.eq_ignore_ascii_case(b"data:"))
+            {
                 Some(&trimmed[5..])
             } else {
                 None
@@ -252,7 +256,11 @@ pub fn resolve_asset_uri(
     max_bytes: usize,
 ) -> Result<ResolvedAsset, ResourceError> {
     let trimmed = uri.trim();
-    if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("data:") {
+    if trimmed
+        .as_bytes()
+        .get(..5)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"data:"))
+    {
         let data = parse_data_uri(trimmed, max_bytes)?;
         let content_hash = sha256(&data.bytes);
         return Ok(ResolvedAsset {

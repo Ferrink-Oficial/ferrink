@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -89,14 +89,13 @@ pub fn run_sandboxed_job(
         if start.elapsed() >= cfg.wall_timeout {
             timed_out = true;
             #[cfg(unix)]
+            if let Ok(pgid) = i32::try_from(child.id())
+                && pgid > 0
             {
-                let pgid = child.id();
-                let _ = Command::new("kill")
-                    .args(["-9", &format!("-{pgid}")])
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
+                let _ = nix::sys::signal::killpg(
+                    nix::unistd::Pid::from_raw(pgid),
+                    nix::sys::signal::Signal::SIGKILL,
+                );
             }
             let _ = child.kill();
             break child.wait()?;
@@ -124,4 +123,28 @@ pub fn run_sandboxed_job(
         timed_out,
         isolation,
     })
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wall_timeout_kills_child_group_without_signalling_caller() {
+        let job_dir =
+            std::env::temp_dir().join(format!("ferrink-supervisor-timeout-{}", std::process::id()));
+        let cfg = SupervisorConfig {
+            worker_bin: PathBuf::from("sh"),
+            worker_args: vec!["-c".into(), "sleep 10".into()],
+            wall_timeout: Duration::from_millis(250),
+            sandbox: SandboxConfig {
+                job_dir: job_dir.clone(),
+                ..SandboxConfig::default()
+            },
+            cleanup_job_dir: true,
+        };
+        let res = run_sandboxed_job(&cfg, b"").expect("supervisor run should return");
+        assert!(res.timed_out);
+        assert!(res.exit_code.is_none() || res.exit_code != Some(0));
+    }
 }
