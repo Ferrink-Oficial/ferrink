@@ -529,6 +529,8 @@ pub struct RenderOptions {
     /// When enabled, strips volatile PDF timestamps, normalizes producer/creator metadata,
     /// embeds deterministic TrueType subsets, and derives `/ID` from SHA-256 of the body.
     pub deterministic: bool,
+    /// Restricted tagged text candidate requiring external PDF/UA-1 validation.
+    pub pdfua1_candidate: bool,
     /// Execute trusted inline classic scripts in a fresh QuickJS runtime.
     #[cfg(feature = "javascript")]
     pub javascript: bool,
@@ -551,6 +553,7 @@ impl Default for RenderOptions {
             cancel_token: None,
             tenant_id: None,
             deterministic: false,
+            pdfua1_candidate: false,
             #[cfg(feature = "javascript")]
             javascript: false,
             xml_attachment: None,

@@ -11,6 +11,10 @@ Esta matriz resume os recursos suportados pelo motor nativo `render-core`, os re
 
 A medição isolada de typography está registrada nas [evidências](../tests/evidence/typography-m8.txt); ela não encerra M8.
 
+## Candidato PDF/UA-1
+
+Use `ferrink render input.html -o output.pdf --pdfua1-candidate` ou defina `RenderOptions::pdfua1_candidate = true`. Este recorte aceita apenas `h1`–`h6` e `p` filhos diretos de `body`, contendo somente texto. Exige título e `lang` em `html`, considera o idioma de cada bloco e rejeita sequências de texto incompatíveis ou não suportadas, links, imagens, tabelas, listas e conteúdo gerado. Emite uma árvore marcada `Document` e identificação PDF/UA-1 para validação. Isso não estabelece conformidade; a revisão técnica humana permanece pendente.
+
 ## JavaScript confiável no worker
 
 Compile com `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /caminho/absoluto/arquivo.html`. A opção autoriza apenas o caminho absoluto exato aprovado pelo operador, com bytes fixados na inicialização; bytes alterados são recusados. Outros caminhos continuam estáticos. A opção não admite assets, perfil, sessão ou delegação. Funciona nos protocolos clássico e `--job-protocol`. Use apenas arquivos locais confiáveis; use um supervisor de processo para cancelamento.

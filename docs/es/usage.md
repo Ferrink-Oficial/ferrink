@@ -2,6 +2,10 @@
 
 La **engine** es el motor de renderización; la **biblioteca** lo expone a programas Rust; el **worker** es un proceso con protocolo de entrada y salida enmarcado. Esta guía describe el motor nativo y sus límites actuales. Las funciones planeadas se siguen en la [hoja de ruta](roadmap.md).
 
+## Candidato PDF/UA-1
+
+Use `ferrink render input.html -o output.pdf --pdfua1-candidate` o configure `RenderOptions::pdfua1_candidate = true`. Este subconjunto acepta solo elementos `h1`–`h6` y `p` hijos directos de `body` que contengan únicamente texto. Exige título y `lang` en `html`, considera el idioma de cada bloque y rechaza secuencias de texto incompatibles o no admitidas, enlaces, imágenes, tablas, listas y contenido generado. Emite un árbol marcado `Document` e identificación PDF/UA-1 para validación. Esto no establece conformidad; la revisión técnica humana sigue pendiente.
+
 ## JavaScript confiable en el worker
 
 Compile con `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /ruta/absoluta/archivo.html`. La opción autoriza solo la ruta absoluta exacta aprobada por el operador, con bytes fijados al inicio; se rechazan bytes modificados. Las demás rutas siguen estáticas. La opción no admite assets, perfil, sesión ni delegación. Funciona con los protocolos clásico y `--job-protocol`. Use solo archivos locales confiables; use un supervisor de proceso para la cancelación.

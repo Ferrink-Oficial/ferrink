@@ -3,6 +3,8 @@
 
 ## Não lançado
 
+- Use `ferrink render input.html -o output.pdf --pdfua1-candidate` ou defina `RenderOptions::pdfua1_candidate = true`. Este recorte aceita apenas `h1`–`h6` e `p` filhos diretos de `body`, contendo somente texto. Exige título e `lang` em `html`, considera o idioma de cada bloco e rejeita sequências de texto incompatíveis ou não suportadas, links, imagens, tabelas, listas e conteúdo gerado. Emite uma árvore marcada `Document` e identificação PDF/UA-1 para validação. Isso não estabelece conformidade; a revisão técnica humana permanece pendente.
+
 - Compile com `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /caminho/absoluto/arquivo.html`. A opção autoriza apenas o caminho absoluto exato aprovado pelo operador, com bytes fixados na inicialização; bytes alterados são recusados. Outros caminhos continuam estáticos. A opção não admite assets, perfil, sessão ou delegação. Funciona nos protocolos clássico e `--job-protocol`. Use apenas arquivos locais confiáveis; use um supervisor de processo para cancelamento.
 
 - Regras `@page :first`, `@page :left` e `@page :right` permitem sobrescrever somente `content` nas seis caixas `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` e `@bottom-right`: literais e `counter(page)`/`counter(pages)` são aceitos; `none` e `normal` suprimem a caixa. O estilo vem da caixa base. A precedência é `:first` > lado > base; dentro do mesmo seletor prevalece a última regra. Use regras separadas das regras de margens espelhadas. Os lados exigem raiz LTR (#49); `!important` nos overrides não é suportado. [CLI](usage.md)
