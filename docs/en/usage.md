@@ -103,4 +103,14 @@ The native `@page size` accepts `auto`, `portrait` or `landscape` using the conf
 
 ```sh
 ferrink render crates/core/engine/examples/publishing/page-size.html -o page-size.pdf
+
+## Print geometry (Rust API)
+
+Set `options.page.print` to `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (import `ferrink::options::PrintOptions`). The page size is the trim size. A uniform bleed of 0–144 pt expands `/BleedBox`; crop marks add 18.125 pt outside the bleed, with 12 pt black lines separated from the bleed edge by 6 pt. These settings apply to every page and leave pagination and link coordinates unchanged. Invalid or non-finite bleed fails rendering. The engine does not extend artwork beyond the trim edge; authors must not assume this creates printable bleed. CSS `bleed` and `marks`, ICC profiles, CMYK conversion, separations and professional preflight remain unsupported. This is not a PDF/X or print-production compliance claim.
+
+```rust
+use ferrink::options::{PrintOptions, RenderOptions};
+
+let mut options = RenderOptions::default();
+options.page.print = PrintOptions { bleed_pt: 9.0, crop_marks: true };
 ```

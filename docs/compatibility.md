@@ -46,3 +46,7 @@ O catálogo versionado de documentos reais fica em [tests/corpus/real/catalog.js
 ## Tamanho da página
 
 O `@page size` nativo aceita `auto`, `portrait` ou `landscape` usando o tamanho configurado; um comprimento positivo produz um quadrado e dois definem largura e altura. Os tamanhos nomeados são `A3`, `A4`, `A5`, `B4`, `B5`, `JIS-B4`, `JIS-B5`, `letter`, `legal` e `ledger`; a orientação pode vir antes ou depois do nome. Valores inválidos são ignorados com diagnóstico. Seletores de página nomeada continuam não suportados. Veja o [exemplo executável](../crates/core/engine/examples/publishing/page-size.html).
+
+## Geometria de impressão (API Rust)
+
+Configure `options.page.print` com `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (importe `ferrink::options::PrintOptions`). O tamanho da página é o tamanho de corte. Uma sangria uniforme de 0–144 pt amplia `/BleedBox`; as marcas de corte adicionam 18,125 pt fora da sangria, com linhas pretas de 12 pt separadas 6 pt da borda da sangria. Aplica-se a todas as páginas sem alterar a paginação nem as coordenadas dos links. Sangria inválida ou não finita causa erro. O motor não estende a arte além da borda de corte; não se deve supor que isso crie sangria imprimível. CSS `bleed` e `marks`, perfis ICC, conversão CMYK, separações e preflight profissional continuam sem suporte. Isso não declara conformidade com PDF/X ou produção gráfica.

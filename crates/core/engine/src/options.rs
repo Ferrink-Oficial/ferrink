@@ -133,10 +133,20 @@ impl Default for Margins {
     }
 }
 
+/// Optional PDF print geometry in points. Artwork is not extended into the bleed area.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PrintOptions {
+    /// Uniform bleed around the trim edge, from 0 to 144 points inclusive.
+    pub bleed_pt: f32,
+    /// Draw black crop marks outside the bleed area on every page.
+    pub crop_marks: bool,
+}
+
 /// Page configuration and initial document metadata.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageOptions {
     pub size: PageSize,
+    pub print: PrintOptions,
     pub margins: Margins,
     pub default_font_family: Vec<String>,
     pub default_font_size_pt: f32,
@@ -153,6 +163,7 @@ impl Default for PageOptions {
     fn default() -> Self {
         Self {
             size: PageSize::A4,
+            print: PrintOptions::default(),
             margins: Margins::default(),
             default_font_family: vec!["sans-serif".to_string()],
             default_font_size_pt: 10.0,

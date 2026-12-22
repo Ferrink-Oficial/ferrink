@@ -46,3 +46,7 @@ The versioned real-document catalog lives in [tests/corpus/real/catalog.json](..
 ## Page size
 
 The native `@page size` accepts `auto`, `portrait` or `landscape` using the configured page size; one positive length produces a square, and two positive lengths set width and height. Named sizes are `A3`, `A4`, `A5`, `B4`, `B5`, `JIS-B4`, `JIS-B5`, `letter`, `legal`, and `ledger`; an orientation may precede or follow a name. Invalid values are ignored with a diagnostic. Named page selectors remain unsupported. See the [runnable example](../../crates/core/engine/examples/publishing/page-size.html).
+
+## Print geometry (Rust API)
+
+Set `options.page.print` to `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (import `ferrink::options::PrintOptions`). The page size is the trim size. A uniform bleed of 0–144 pt expands `/BleedBox`; crop marks add 18.125 pt outside the bleed, with 12 pt black lines separated from the bleed edge by 6 pt. These settings apply to every page and leave pagination and link coordinates unchanged. Invalid or non-finite bleed fails rendering. The engine does not extend artwork beyond the trim edge; authors must not assume this creates printable bleed. CSS `bleed` and `marks`, ICC profiles, CMYK conversion, separations and professional preflight remain unsupported. This is not a PDF/X or print-production compliance claim.

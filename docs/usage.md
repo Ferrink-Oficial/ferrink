@@ -103,4 +103,14 @@ O `@page size` nativo aceita `auto`, `portrait` ou `landscape` usando o tamanho 
 
 ```sh
 ferrink render crates/core/engine/examples/publishing/page-size.html -o page-size.pdf
+
+## Geometria de impressão (API Rust)
+
+Configure `options.page.print` com `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (importe `ferrink::options::PrintOptions`). O tamanho da página é o tamanho de corte. Uma sangria uniforme de 0–144 pt amplia `/BleedBox`; as marcas de corte adicionam 18,125 pt fora da sangria, com linhas pretas de 12 pt separadas 6 pt da borda da sangria. Aplica-se a todas as páginas sem alterar a paginação nem as coordenadas dos links. Sangria inválida ou não finita causa erro. O motor não estende a arte além da borda de corte; não se deve supor que isso crie sangria imprimível. CSS `bleed` e `marks`, perfis ICC, conversão CMYK, separações e preflight profissional continuam sem suporte. Isso não declara conformidade com PDF/X ou produção gráfica.
+
+```rust
+use ferrink::options::{PrintOptions, RenderOptions};
+
+let mut options = RenderOptions::default();
+options.page.print = PrintOptions { bleed_pt: 9.0, crop_marks: true };
 ```
