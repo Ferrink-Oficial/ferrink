@@ -106,6 +106,22 @@ En Rust, defina `RenderOptions::deterministic = true` para salida reproducible b
 
 Consulte [Resiliencia e Integración de Producción](resilience-production.md) para políticas de seguridad, límites y SLOs.
 
+## Páginas enfrentadas
+
+El subconjunto de `@page :left` y `@page :right` admite un par explícito de `margin-left` y `margin-right` en cada regla, con longitudes absolutas no negativas. La suma horizontal de cada regla debe ser igual a la de la regla base. En progresión LTR, las páginas impares son `:right` y las pares son `:left`. Los contadores y cajas de margen de la regla base siguen aplicándose. No se admiten cambios de margen vertical o tamaño, cajas de margen anidadas en reglas laterales ni páginas con nombre. Esto no completa M9 (#9).
+
+```sh
+cat > facing.html <<'HTML'
+<style>
+@page { margin: 20pt; }
+@page :left { margin-left: 30pt; margin-right: 10pt; }
+@page :right { margin-left: 10pt; margin-right: 30pt; }
+</style>
+<p>Page 1</p><p style="break-before: page">Page 2</p>
+HTML
+ferrink render facing.html -o facing.pdf --strict
+```
+
 ## Tamaño de página
 
 El `@page size` nativo acepta `auto`, `portrait` o `landscape` usando el tamaño configurado; una longitud positiva produce un cuadrado y dos definen ancho y alto. Los tamaños con nombre son `A3`, `A4`, `A5`, `B4`, `B5`, `JIS-B4`, `JIS-B5`, `letter`, `legal` y `ledger`; la orientación puede preceder o seguir al nombre. Los valores inválidos se ignoran con un diagnóstico. Los selectores de página con nombre siguen sin admitirse. Véase el [ejemplo ejecutable](https://github.com/Ferrink-Oficial/ferrink/blob/main/crates/core/engine/examples/publishing/page-size.html).

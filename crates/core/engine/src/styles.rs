@@ -296,6 +296,9 @@ pub struct PageMarginBoxStyle {
 /// Resolved `@page` rule properties and margin boxes.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PageStyle {
+    /// Horizontal margins (left, right) for even and odd pages in LTR progression.
+    pub left_page: Option<(f32, f32)>,
+    pub right_page: Option<(f32, f32)>,
     pub size: Option<PageSize>,
     pub margins: Option<Margins>,
     pub top_left: Option<PageMarginBoxStyle>,
@@ -1107,6 +1110,29 @@ pub fn resolve_styles_with_cache(
             &mut custom_fonts,
             diagnostics,
         )?;
+    }
+
+    // Validate after all stylesheets, including a later unqualified @page.
+    let margins = page_style.margins.unwrap_or(page.margins);
+    for (selector, pair) in [
+        (":left", &mut page_style.left_page),
+        (":right", &mut page_style.right_page),
+    ] {
+        if let Some((left, right)) = *pair
+            && (left + right - (margins.left + margins.right)).abs() > 0.0001
+        {
+            diagnostics.push(
+                Diagnostic::new(
+                    DiagnosticKind::Unsupported,
+                    "unsupported-css-page-margins",
+                    PipelineStage::Styles,
+                    selector,
+                    "Facing pages must preserve the base content width",
+                )
+                .with_affects_layout(true),
+            );
+            *pair = None;
+        }
     }
 
     let root_style = ComputedStyle::root_default(page);
@@ -2005,6 +2031,29 @@ fn parse_page_at_rule(
         return Ok(());
     };
     let prelude = stmt["@page".len()..open_brace].trim();
+    if prelude.eq_ignore_ascii_case(":left") || prelude.eq_ignore_ascii_case(":right") {
+        let body = stmt[open_brace + 1..].strip_suffix('}').unwrap_or_default();
+        if let Some(pair) = facing_margins(body) {
+            if prelude.eq_ignore_ascii_case(":left") {
+                page_style.left_page = Some(pair);
+            } else {
+                page_style.right_page = Some(pair);
+            }
+        } else {
+            diagnostics.push(
+                Diagnostic::new(
+                    DiagnosticKind::Unsupported,
+                    "unsupported-css-page-margins",
+                    PipelineStage::Styles,
+                    prelude,
+                    "Facing pages require only margin-left and margin-right with absolute lengths",
+                )
+                .with_location(Some(loc))
+                .with_affects_layout(true),
+            );
+        }
+        return Ok(());
+    }
     if !prelude.is_empty() {
         diagnostics.push(
             Diagnostic::new(
@@ -4251,6 +4300,21 @@ fn parse_four_border_colors(val: &str) -> Option<[Option<Color>; 4]> {
 
 fn parse_positive_length_pt(s: &str) -> Option<f32> {
     parse_nonneg_length_pt(s).filter(|&v| v > 0.0)
+}
+
+fn facing_margins(body: &str) -> Option<(f32, f32)> {
+    let mut left = None;
+    let mut right = None;
+    for decl in body.split(';').map(str::trim).filter(|d| !d.is_empty()) {
+        let (name, value) = decl.split_once(':')?;
+        let length = parse_nonneg_length_pt(&value.trim().to_ascii_lowercase())?;
+        match name.trim().to_ascii_lowercase().as_str() {
+            "margin-left" => left = Some(length),
+            "margin-right" => right = Some(length),
+            _ => return None,
+        }
+    }
+    left.zip(right)
 }
 
 fn parse_nonneg_length_pt(s: &str) -> Option<f32> {

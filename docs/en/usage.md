@@ -105,6 +105,22 @@ In Rust, set `RenderOptions::deterministic = true` for bit-reproducible output (
 
 See [Resilience and Production Integration](resilience-production.md) for security policies, limits, and SLOs.
 
+## Facing pages
+
+The `@page :left` and `@page :right` subset accepts an explicit `margin-left` and `margin-right` pair in each rule, using nonnegative absolute lengths. Each rule’s horizontal total must equal the base margin total. With LTR progression, odd pages are `:right` and even pages are `:left`. Base-rule counters and margin boxes continue to apply. Vertical margin or size overrides, nested margin boxes in side rules, and named pages are unsupported. This does not complete M9 (#9).
+
+```sh
+cat > facing.html <<'HTML'
+<style>
+@page { margin: 20pt; }
+@page :left { margin-left: 30pt; margin-right: 10pt; }
+@page :right { margin-left: 10pt; margin-right: 30pt; }
+</style>
+<p>Page 1</p><p style="break-before: page">Page 2</p>
+HTML
+ferrink render facing.html -o facing.pdf --strict
+```
+
 ## Page size
 
 The native `@page size` accepts `auto`, `portrait` or `landscape` using the configured page size; one positive length produces a square, and two positive lengths set width and height. Named sizes are `A3`, `A4`, `A5`, `B4`, `B5`, `JIS-B4`, `JIS-B5`, `letter`, `legal`, and `ledger`; an orientation may precede or follow a name. Invalid values are ignored with a diagnostic. Named page selectors remain unsupported. See the [runnable example](https://github.com/Ferrink-Oficial/ferrink/blob/main/crates/core/engine/examples/publishing/page-size.html).
