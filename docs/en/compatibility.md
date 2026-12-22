@@ -11,6 +11,18 @@ This matrix summarizes the features supported by the native `render-core` engine
 
 The isolated typography measurement is recorded in [the evidence](../../tests/evidence/typography-m8.txt); it does not close M8.
 
+## Horizontal flex
+
+Declare display and direction in the same rule. The auto-sized container must be a direct child of body. Items are leaf text blocks with fixed widths of at least 1pt, content-box sizing and no padding, background or borders. Unequal widths, margins, LTR/RTL direction and absolute gaps are supported. wrap starts a line when the next item does not fit. Page breaks move the whole line and discard the inter-line gap. Required shrinking, measured horizontal overflow and lines taller than a page cause errors. Growth, custom alignment and intrinsic sizing are outside this subset.
+
+```html
+<style>
+.cards { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10pt }
+.cards div { width: 125pt }
+</style>
+<section class="cards"><div>Alpha</div><div>Beta</div><div>Gamma</div></section>
+```
+
 ## Page numbering
 
 In headers and footers, page and total counters accept decimal, Roman and alphabetic formats. Numbering is continuous. Roman numerals fall back to decimal above 3999. Named pages, per-section size changes and counter resets remain pending.

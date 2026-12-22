@@ -116,3 +116,55 @@ fn margins_add_to_gap_and_mixed_text_keeps_its_geometry() {
         assert!((coord(item, 1) - coord(&items[0], 1) - 42.).abs() < 0.001);
     }
 }
+
+#[test]
+fn fixed_rows_wrap_with_asymmetric_margins_and_direction() {
+    for (dir, expected) in [("ltr", [22., 95., 20.]), ("rtl", [117., 30., 120.])] {
+        let html = format!(
+            "<style>@page{{size:200pt 200pt;margin:20pt}}body{{margin:0}}section{{display:flex;flex-direction:column;flex-wrap:wrap;gap:10pt}} #r{{flex-direction:row!important}}div{{width:60pt;line-height:20pt;text-align:left}}.a{{margin:2pt 3pt 4pt 2pt}}.b{{width:75pt}}</style><section dir='{dir}' id='r' style='flex-direction:column'><div class='a'>A</div><div class='b'>B</div><div>C</div></section>"
+        );
+        let doc = inspect(&html, "--strict").unwrap();
+        let items = doc["pages"][0]["elements"].as_array().unwrap();
+        assert_eq!(items.len(), 3);
+        for (i, x) in expected.iter().enumerate() {
+            assert!((coord(&items[i], 0) - x).abs() < 0.01, "{dir} {items:?}");
+            assert!((coord(&items[i], 1) - [22., 20., 56.][i]).abs() < 0.01);
+        }
+    }
+}
+
+#[test]
+fn fixed_rows_move_together_without_gap_on_new_page() {
+    for (height, forced) in [(85, ""), (200, "break-before:page")] {
+        let html = format!(
+            "<style>@page{{size:200pt {height}pt;margin:20pt}}body{{margin:0}}section{{display:flex;flex-direction:row;flex-wrap:wrap;gap:10pt}}div{{width:75pt;line-height:20pt}}</style><section><div>A</div><div>B</div><div>C</div><div style='{forced}'>D</div></section>"
+        );
+        let doc = inspect(&html, "--strict").unwrap();
+        assert_eq!(doc["page_count"], 2);
+        for i in 0..2 {
+            let items = doc["pages"][i]["elements"].as_array().unwrap();
+            assert_eq!(items.len(), 2);
+            assert_eq!(coord(&items[0], 1), 20.);
+            assert_eq!(coord(&items[1], 0), 105.);
+        }
+    }
+}
+
+#[test]
+fn fixed_rows_reject_unknown_geometry_and_shrink() {
+    for css in [
+        "width:50%",
+        "width:90pt",
+        "width:180pt",
+        "width:40pt;order:2",
+        "width:40pt;padding:4pt",
+        "width:40pt;flex-grow:1",
+        "width:40pt;align-self:center",
+        "width:40pt;line-height:250pt",
+    ] {
+        let html = format!(
+            "<style>@page{{size:200pt 200pt;margin:20pt}}section{{display:flex;flex-direction:row}}div{{{css}}}</style><section><div>A</div><div>B</div></section>"
+        );
+        assert!(inspect(&html, "--strict").is_err(), "{css}");
+    }
+}

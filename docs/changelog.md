@@ -3,6 +3,7 @@
 
 ## Não lançado
 
+- Flex horizontal (#35) · `flex-direction: row`, `flex-wrap: wrap`, `gap`.
 - Em cabeçalhos e rodapés, os contadores de página e total aceitam formatos decimais, romanos e alfabéticos. (#9)
 
 - O subconjunto `display: grid; grid-template-columns: 1fr 1fr` aceita de 2 a 8 trilhas literais `1fr` e `gap` em comprimento absoluto, por exemplo `gap: 10pt`. O contêiner deve ser filho direto de `body`, com itens de tamanho automático que sejam blocos folha. Itens fluem em linhas na ordem normal, com suporte a LTR e RTL. Linhas são atômicas nas quebras de página; uma linha maior que a área disponível causa erro. Cada item exige texto em linha. Fundos e bordas dos itens, posicionamento explícito e spans ficam fora do recorte. Conteúdo que excede a largura da trilha pode causar erro.

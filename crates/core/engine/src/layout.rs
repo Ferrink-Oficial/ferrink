@@ -1068,7 +1068,20 @@ fn layout_raw_items(
                 } else {
                     None
                 };
-                let children = if style.grid {
+                let children = if style.flex_row {
+                    let rights: Vec<_> = items
+                        .iter()
+                        .filter_map(|item| match item {
+                            RawItem::Block { style, .. } => {
+                                Some(style.margin_right.resolve(content_width))
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    let cells =
+                        layout_raw_items(items, content_width, mode, limits, diagnostics, text)?;
+                    flex_rows(cells, rights, &style, content_width, diagnostics)?
+                } else if style.grid {
                     let gap = style.column_gap_pt.unwrap_or_default();
                     let track = (content_width - gap * (style.grid_tracks - 1) as f32)
                         / style.grid_tracks as f32;
@@ -1105,7 +1118,8 @@ fn layout_raw_items(
                 {
                     layout_blocks.push(LayoutBlock {
                         grid_row: false,
-                        flex_gap_pt: (style.flex_column || style.grid).then_some(style.row_gap_pt),
+                        flex_gap_pt: (style.flex_column || style.flex_row || style.grid)
+                            .then_some(style.row_gap_pt),
                         relative_offset_pt: (0.0, 0.0),
                         margin_top_pt: margin_top,
                         margin_bottom_pt: margin_bottom,
@@ -1150,15 +1164,6 @@ fn grid_rows(
     width: f32,
     stride: f32,
 ) -> Vec<LayoutBlock> {
-    fn boundary(values: impl Iterator<Item = BreakValue>) -> BreakValue {
-        values
-            .max_by_key(|b| match b {
-                BreakValue::Auto => 0,
-                BreakValue::Avoid => 1,
-                BreakValue::Page => 2,
-            })
-            .unwrap_or_default()
-    }
     let mut rows = Vec::new();
     let mut cells = cells.into_iter();
     while cells.len() > 0 {
@@ -1171,39 +1176,109 @@ fn grid_rows(
             };
             c.margin_left_pt += col as f32 * stride;
         }
-        rows.push(LayoutBlock {
-            grid_row: true,
-            flex_gap_pt: None,
-            relative_offset_pt: (0., 0.),
-            margin_top_pt: 0.,
-            margin_bottom_pt: 0.,
-            margin_left_pt: 0.,
-            available_width_pt: width,
-            padding_top_pt: 0.,
-            padding_right_pt: 0.,
-            padding_bottom_pt: 0.,
-            padding_left_pt: 0.,
-            box_width_pt: width,
-            box_height_pt: None,
-            background_color: None,
-            borders: ResolvedBorders::default(),
-            border_radius_pt: 0.,
-            opacity: 1.,
-            lines: Vec::new(),
-            list_marker: None,
-            table: None,
-            columns: None,
-            break_before: boundary(children.iter().map(|c| c.break_before)),
-            break_after: boundary(children.iter().map(|c| c.break_after)),
-            break_inside: BreakValue::Avoid,
-            orphans: 1,
-            widows: 1,
-            anchor_ids: Vec::new(),
-            heading: None,
-            children,
-        });
+        rows.push(horizontal_row(children, width));
     }
     rows
+}
+
+fn flex_rows(
+    cells: Vec<LayoutBlock>,
+    rights: Vec<f32>,
+    style: &ComputedStyle,
+    width: f32,
+    diagnostics: &[Diagnostic],
+) -> Result<Vec<LayoutBlock>, RenderError> {
+    let error = || {
+        RenderError::new(
+            ErrorCode::UnsupportedFeature,
+            PipelineStage::Layout,
+            "Flex rows require fixed items that fit without shrinking or overflow",
+            diagnostics.to_vec(),
+        )
+    };
+    if cells.len() != rights.len() {
+        return Err(error());
+    }
+    let mut rows = Vec::new();
+    let mut line = Vec::new();
+    let mut used = 0.;
+    let gap = style.column_gap_pt.unwrap_or_default();
+    for (mut cell, right) in cells.into_iter().zip(rights) {
+        let outer = cell.margin_left_pt + cell.box_width_pt + right;
+        if outer > width + 1e-4
+            || cell
+                .lines
+                .iter()
+                .any(|l| l.width_pt + l.x_indent_pt > cell.available_width_pt + 1e-4)
+        {
+            return Err(error());
+        }
+        if !line.is_empty() {
+            if used + gap + outer > width + 1e-4 {
+                if !style.flex_wrap {
+                    return Err(error());
+                }
+                rows.push(horizontal_row(std::mem::take(&mut line), width));
+                used = 0.;
+            } else {
+                used += gap;
+            }
+        }
+        cell.margin_left_pt += if style.direction == crate::styles::TextDirection::Rtl {
+            width - used - outer
+        } else {
+            used
+        };
+        used += outer;
+        line.push(cell);
+    }
+    if !line.is_empty() {
+        rows.push(horizontal_row(line, width));
+    }
+    Ok(rows)
+}
+
+fn horizontal_row(children: Vec<LayoutBlock>, width: f32) -> LayoutBlock {
+    fn boundary(values: impl Iterator<Item = BreakValue>) -> BreakValue {
+        values
+            .max_by_key(|b| match b {
+                BreakValue::Auto => 0,
+                BreakValue::Avoid => 1,
+                BreakValue::Page => 2,
+            })
+            .unwrap_or_default()
+    }
+    LayoutBlock {
+        grid_row: true,
+        flex_gap_pt: None,
+        relative_offset_pt: (0., 0.),
+        margin_top_pt: 0.,
+        margin_bottom_pt: 0.,
+        margin_left_pt: 0.,
+        available_width_pt: width,
+        padding_top_pt: 0.,
+        padding_right_pt: 0.,
+        padding_bottom_pt: 0.,
+        padding_left_pt: 0.,
+        box_width_pt: width,
+        box_height_pt: None,
+        background_color: None,
+        borders: ResolvedBorders::default(),
+        border_radius_pt: 0.,
+        opacity: 1.,
+        lines: Vec::new(),
+        list_marker: None,
+        table: None,
+        columns: None,
+        break_before: boundary(children.iter().map(|c| c.break_before)),
+        break_after: boundary(children.iter().map(|c| c.break_after)),
+        break_inside: BreakValue::Avoid,
+        orphans: 1,
+        widows: 1,
+        anchor_ids: Vec::new(),
+        heading: None,
+        children,
+    }
 }
 
 /// Shapes a single pre-resolved text string using a [`ComputedStyle`], used for `@page` margin boxes.
@@ -1794,7 +1869,11 @@ fn collect_blocks(
                     });
 
                     let child_list = ListCounterState::from_container(tag, attrs, children);
-                    if style.grid || style.flex_column || element_has_box_chrome(style) {
+                    if style.grid
+                        || style.flex_row
+                        || style.flex_column
+                        || element_has_box_chrome(style)
+                    {
                         let mut container_items = Vec::new();
                         let inner_style = anonymous_wrapper_style(style);
                         let mut child_ids = Vec::new();
@@ -2123,7 +2202,11 @@ fn collect_inline_or_nested(
                     });
 
                     let child_list = ListCounterState::from_container(tag, attrs, children);
-                    if style.grid || style.flex_column || element_has_box_chrome(style) {
+                    if style.grid
+                        || style.flex_row
+                        || style.flex_column
+                        || element_has_box_chrome(style)
+                    {
                         let mut container_items = Vec::new();
                         let inner_style = anonymous_wrapper_style(style);
                         let mut inner_child_ids = Vec::new();
