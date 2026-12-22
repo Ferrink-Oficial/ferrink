@@ -96,3 +96,11 @@ python -m bench.release rollout --binary target/release/pdf-worker --output runs
 In Rust, set `RenderOptions::deterministic = true` for bit-reproducible output (canonical `BTreeMap` resource ordering, volatile timestamp stripping, normalized `/Producer` and `/Creator`, deterministic SHA-256 `/ID`, and pure-Rust deterministic TrueType subsetting). Use `ferrink::security::sanitize_for_log` to redact credentials, tokens, URIs, emails, CPFs, SSNs, and Luhn-valid card numbers before emitting operational logs.
 
 See [Resilience and Production Integration](resilience-production.md) for security policies, limits, and SLOs.
+
+## Page size
+
+The native `@page size` accepts `auto`, `portrait` or `landscape` using the configured page size; one positive length produces a square, and two positive lengths set width and height. Named sizes are `A3`, `A4`, `A5`, `B4`, `B5`, `JIS-B4`, `JIS-B5`, `letter`, `legal`, and `ledger`; an orientation may precede or follow a name. Invalid values are ignored with a diagnostic. Named page selectors remain unsupported. See the [runnable example](../../crates/core/engine/examples/publishing/page-size.html).
+
+```sh
+ferrink render crates/core/engine/examples/publishing/page-size.html -o page-size.pdf
+```

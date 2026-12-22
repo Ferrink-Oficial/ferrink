@@ -42,3 +42,7 @@ Native capabilities are verified against two independent PDF readers (`pypdf` 7.
 - `python tests/real_document_validation.py --output runs/real-documents/report.json`
 
 The versioned real-document catalog lives in [tests/corpus/real/catalog.json](../../tests/corpus/real/catalog.json) with frozen differential and negative-check gates in [tests/real_document_thresholds.json](../../tests/real_document_thresholds.json).
+
+## Page size
+
+The native `@page size` accepts `auto`, `portrait` or `landscape` using the configured page size; one positive length produces a square, and two positive lengths set width and height. Named sizes are `A3`, `A4`, `A5`, `B4`, `B5`, `JIS-B4`, `JIS-B5`, `letter`, `legal`, and `ledger`; an orientation may precede or follow a name. Invalid values are ignored with a diagnostic. Named page selectors remain unsupported. See the [runnable example](../../crates/core/engine/examples/publishing/page-size.html).

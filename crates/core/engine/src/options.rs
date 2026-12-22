@@ -73,6 +73,9 @@ impl RenderInput {
 }
 
 /// Physical page dimensions in PostScript points (1 pt = 1/72 in).
+///
+/// `@page size: auto` uses this configured size; `portrait` and `landscape`
+/// orient it. Explicit CSS page sizes override it for the document.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PageSize {
     pub width_pt: f32,

@@ -395,3 +395,80 @@ fn overlong_keep_chain_does_not_move_a_block_away_from_a_fitting_suffix() {
     assert_eq!(lines(&pages[0]), ["INTRO", "ONE"]);
     assert_eq!(lines(&pages[1]), ["TWO", "THREE"]);
 }
+
+#[test]
+fn page_size_names_orientations_and_square_lengths() {
+    let mm = |value: f32| value * 72.0 / 25.4;
+    for (value, width, height) in [
+        ("A3", mm(297.0), mm(420.0)),
+        ("a5", mm(148.0), mm(210.0)),
+        ("b4", mm(250.0), mm(353.0)),
+        ("b5", mm(176.0), mm(250.0)),
+        ("jis-b4", mm(257.0), mm(364.0)),
+        ("jis-b5", mm(182.0), mm(257.0)),
+        ("legal", 612.0, 1008.0),
+        ("ledger", 792.0, 1224.0),
+        ("landscape a5", mm(210.0), mm(148.0)),
+        ("a5 landscape", mm(210.0), mm(148.0)),
+        ("100pt", 100.0, 100.0),
+        ("100pt 120pt", 100.0, 120.0),
+    ] {
+        let html = format!(
+            "<style>@page {{ size: {value}; margin: 5pt; }} p {{ break-after: page }}</style><p>ONE</p><p>TWO</p>"
+        );
+        let pages = render(&html);
+        assert_eq!(pages.len(), 2, "{value}");
+        for page in &pages {
+            assert!((page.width_pt - width).abs() < 0.01, "{value}");
+            assert!((page.height_pt - height).abs() < 0.01, "{value}");
+        }
+        assert_eq!(
+            pages.iter().flat_map(lines).collect::<Vec<_>>(),
+            ["ONE", "TWO"]
+        );
+    }
+}
+
+#[test]
+fn page_size_auto_and_orientation_use_configured_default_and_invalid_values_do_not_override() {
+    let mut options = RenderOptions::default();
+    options.page.size = render_core::PageSize::custom(300.0, 200.0);
+    for (value, width, height) in [
+        ("auto", 300.0, 200.0),
+        ("portrait", 200.0, 300.0),
+        ("landscape", 300.0, 200.0),
+    ] {
+        let html = format!(
+            "<style>@page {{ size: 150pt; size: {value}; margin: 5pt }}</style><p>TEXT</p>"
+        );
+        let result = Engine::default()
+            .render_debug(&RenderInput::from_bytes(html.as_bytes()), &options)
+            .unwrap();
+        let page = &result.artifacts.paginated.pages[0];
+        assert_eq!((page.width_pt, page.height_pt), (width, height));
+    }
+    for value in [
+        "0pt",
+        "-1pt",
+        "infinitypt",
+        "landscape 100pt",
+        "a5 auto",
+        "a5 landscape portrait",
+    ] {
+        let html = format!(
+            "<style>@page {{ size: 150pt; size: {value}; margin: 5pt }}</style><p>TEXT</p>"
+        );
+        let result = Engine::default()
+            .render_debug(&RenderInput::from_bytes(html.as_bytes()), &options)
+            .unwrap();
+        let page = &result.artifacts.paginated.pages[0];
+        assert_eq!((page.width_pt, page.height_pt), (150.0, 150.0), "{value}");
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "css-invalid-value" && d.feature == "size"),
+            "{value}"
+        );
+    }
+}

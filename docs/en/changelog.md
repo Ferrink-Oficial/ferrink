@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add a provisional [source semantics inventory](source-semantics.md) for PDF/UA groundwork; it does not emit tagged PDFs or validate conformance.
+- Extend native `@page size` with named paper sizes, orientation and square lengths; named page selectors remain unsupported.
 
 - Advance M6 resilience and production controls: consolidate the premature pre-`v0.1` `protocol_v2` / `--protocol v2` worker interface into `session` (`--session`, `version: 1`, `crates/worker/src/session.rs`); wire `--ops-max-attempts`, `--metrics-prometheus-file`, `PublishStage` crash-consistency hooks, zombie lock cleanup, and cross-tenant idempotency isolation; add `RenderLimits::max_table_cells` (default `200_000`) and layout/pagination `CancelToken` checks; add the `fuzz_asset_decoders` target, seed corpora, minimized regressions replayed on stable Rust (`crates/core/engine/tests/fuzz_regressions.rs`), OSS-Fuzz config (`fuzz/oss-fuzz/`), and `.github/workflows/fuzz.yml`; add opt-in `RenderOptions::deterministic` / `ferrink render --deterministic` with pure-Rust deterministic TrueType subsetting (`render_core::font_subset`), canonical `BTreeMap` resource ordering, volatile timestamp stripping, and SHA-256 `/ID`; share LGPD/GDPR redaction (`render_core::security::{sanitize_for_log, sanitize_uri_for_log}`) across core, CLI, and worker; and add the 4-target cross-platform CI matrix (`.github/workflows/determinism.yml` for Linux, Windows, macOS, and `wasm32-wasip1`, pending remote execution before closing Issue #6).
 
