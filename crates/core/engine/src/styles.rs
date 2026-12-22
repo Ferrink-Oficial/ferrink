@@ -381,6 +381,8 @@ pub struct ComputedStyle {
     pub max_width: Dimension,
     pub min_height: Dimension,
     pub max_height: Dimension,
+    pub flex_column: bool,
+    pub row_gap_pt: f32,
     pub relative: bool,
     /// Physical offsets in top, right, bottom, left order. None means auto.
     pub insets_pt: [Option<f32>; 4],
@@ -452,6 +454,8 @@ impl ComputedStyle {
             max_width: Dimension::Auto,
             min_height: Dimension::Auto,
             max_height: Dimension::Auto,
+            flex_column: false,
+            row_gap_pt: 0.,
             relative: false,
             insets_pt: [None; 4],
             margin_top_pt: 0.0,
@@ -519,6 +523,8 @@ impl ComputedStyle {
             max_width: Dimension::Auto,
             min_height: Dimension::Auto,
             max_height: Dimension::Auto,
+            flex_column: false,
+            row_gap_pt: 0.,
             relative: false,
             insets_pt: [None; 4],
             margin_top_pt: 0.0,
@@ -990,6 +996,8 @@ enum CssPropertyValue {
     MaxWidth(DimensionSpec),
     MinHeight(DimensionSpec),
     MaxHeight(DimensionSpec),
+    FlexColumn,
+    RowGap(f32),
     Relative(bool),
     Inset(usize, Option<f32>),
     MarginTop(LengthSpec),
@@ -1369,6 +1377,40 @@ fn style_node(
                 diagnostics,
             )?;
 
+            if computed.flex_column
+                && (ancestors.last().is_none_or(|a| a.element.tag != "body")
+                    || parent_style.column_count.is_some()
+                    || parent_style.column_width_pt.is_some()
+                    || !auto_column_box(&computed)
+                    || children.iter().any(|item| match item {
+                        StyledNode::Text(t) => !t.trim().is_empty(),
+                        StyledNode::LineBreak => true,
+                        StyledNode::Element {
+                            style, children, ..
+                        } => {
+                            style.display != Display::None
+                                && (style.display != Display::Block
+                                    || !auto_column_box(style)
+                                    || children.iter().all(
+                                        |n| matches!(n, StyledNode::Text(t) if t.trim().is_empty()),
+                                    )
+                                    || contains_block(children))
+                        }
+                    }))
+            {
+                diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::Unsupported,
+                        "unsupported-css-value",
+                        PipelineStage::Styles,
+                        "display",
+                        "Flex columns require an auto-sized body child with leaf block items",
+                    )
+                    .with_affects_layout(true),
+                );
+                computed.flex_column = false;
+            }
+
             // Nested containers, cells and columns have different fragmentation paths.
             if computed.relative
                 && (computed.display != Display::Block
@@ -1405,6 +1447,21 @@ fn style_node(
             })
         }
     }
+}
+
+fn auto_column_box(style: &ComputedStyle) -> bool {
+    style.column_count.is_none()
+        && style.column_width_pt.is_none()
+        && [
+            style.width,
+            style.height,
+            style.min_width,
+            style.min_height,
+            style.max_width,
+            style.max_height,
+        ]
+        .iter()
+        .all(|v| *v == Dimension::Auto)
 }
 
 fn contains_block(nodes: &[StyledNode]) -> bool {
@@ -1657,7 +1714,13 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
             style.text_align_explicit = true;
         }
         CssPropertyValue::Color(c) => style.color = *c,
+        CssPropertyValue::FlexColumn => {
+            style.display = Display::Block;
+            style.flex_column = true;
+        }
+        CssPropertyValue::RowGap(gap) => style.row_gap_pt = *gap,
         CssPropertyValue::Display(d) => {
+            style.flex_column = false;
             style.display = *d;
             style.is_block = d.is_block_like();
         }
@@ -3222,6 +3285,18 @@ fn parse_declaration_block(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<Vec<ParsedDeclaration>, RenderError> {
     let cleaned = strip_css_comments(block);
+    // Keep the existing strict diagnostic for implicit row layout, even
+    // on unused selectors. Only an explicit column in this block opts in.
+    let has_column = cleaned
+        .split(';')
+        .filter_map(|d| d.split_once(':'))
+        .any(|(p, v)| {
+            p.trim().eq_ignore_ascii_case("flex-direction")
+                && v.trim()
+                    .trim_end_matches("!important")
+                    .trim()
+                    .eq_ignore_ascii_case("column")
+        });
     let mut result = Vec::new();
     let mut cur_line = base_line;
     let mut cur_col = base_col;
@@ -3312,7 +3387,23 @@ fn parse_declaration_block(
             continue;
         }
 
-        match parse_supported_property(&prop, val_no_imp) {
+        let parsed = match prop.as_str() {
+            "display" if has_column && val_no_imp.eq_ignore_ascii_case("flex") => {
+                PropertyParse::Supported(CssPropertyValue::FlexColumn)
+            }
+            "flex-direction" if val_no_imp.eq_ignore_ascii_case("column") => continue,
+            "gap" | "row-gap" if has_column => {
+                parse_nonneg_length_pt(&val_no_imp.to_ascii_lowercase())
+                    .map(|v| PropertyParse::Supported(CssPropertyValue::RowGap(v)))
+                    .unwrap_or_else(|| {
+                        PropertyParse::UnsupportedFeature(
+                            "column gap requires a single absolute length".into(),
+                        )
+                    })
+            }
+            _ => parse_supported_property(&prop, val_no_imp),
+        };
+        match parsed {
             PropertyParse::Supported(value) => {
                 result.push(ParsedDeclaration { value, important });
             }

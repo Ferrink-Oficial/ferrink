@@ -3,6 +3,8 @@
 
 ## Sin publicar
 
+- El subconjunto `display: flex; flex-direction: column` exige ambas declaraciones en el mismo bloque. El contenedor debe ser hijo directo de `body`, con hijos directos que sean bloques hoja con contenido en línea y tamaños automáticos. `gap` acepta longitudes absolutas. Crecimiento, contracción, ajuste de línea, dirección en fila, alineación y Grid quedan fuera de este subconjunto (#35). [CLI](usage.md)
+
 - Añade un subconjunto de márgenes horizontales para `@page :left` y `@page :right` (#9); véanse los límites y un ejemplo en la [guía CLI](usage.md).
 
 - Añade `position: relative` en bloques hijos directos de `body` con contenido en línea (#35). [CLI](usage.md)

@@ -10,6 +10,18 @@ Adds `position: relative` on direct children of `body` that are blocks with inli
 echo '<div style="position:relative;left:16px;top:6pt">A</div><div>B</div>' | ferrink inspect - --strict
 ```
 
+## Column flex
+
+The `display: flex; flex-direction: column` subset requires both declarations in the same declaration block. The container must be a direct child of `body`, with direct leaf block children containing inline content and automatic sizes. `gap` accepts absolute lengths. Growth, shrinkage, wrapping, row direction, alignment and Grid are outside this subset (#35).
+
+```sh
+cat > flex.html <<'HTML'
+<style>.stack { display: flex; flex-direction: column; gap: 10pt; } .stack > div { margin: 0; }</style>
+<div class="stack"><div>First</div><div>Second</div></div>
+HTML
+ferrink render flex.html -o flex.pdf --strict
+```
+
 ## Rust library and `ferrink` CLI
 
 The `ferrink` crate provides the narrow public Rust facade (`render_html`, `Engine`, `EngineBuilder`, `RenderInput`, `RenderOptions`, `CompatibilityMode::{Strict, Compatible}`, `LayoutReport`, `validate_pdf`, `coverage_matrix`) without exposing internal pipeline representations:
@@ -59,7 +71,7 @@ Within the workspace, `render-core` remains the internal implementation crate (`
 - **Fonts, media, navigation & PDF:** bundles 11 pinned open-license TrueType faces (`DejaVu Sans`, `DejaVu Serif`, `DejaVu Sans Mono`, `Liberation Sans`) recorded in [assets/fonts/MANIFEST.json](../../assets/fonts/MANIFEST.json) plus custom `@font-face` faces. Shapes text with `harfrust`, breaks lines with UAX #14 (`unicode-linebreak`), embeds PNG (including `/SMask` alpha transparency) and JPEG images, emits pure-vector SVG graphics (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, transforms, `clipPath`, `linearGradient`, `radialGradient`, `<use>`, `text`/`tspan`), embeds every used font compressed with `/FlateDecode` (`Type0` / `CIDFontType2` / `/FontFile2`), and emits ISO 32000-2 `/ToUnicode` CMaps, internal (`#id`) and external (`https://`, `http://`, `mailto:`) `/Annots` links, hierarchical `/Outlines` bookmarks (controlled by `PageOptions::generate_bookmarks`), and `/Info` metadata (`author`, `subject`, `keywords`) using `RenderOptions::clock`.
 - **Security & limits:** external resources are denied by default (`DenyAllResolver`); `AuthorizedFileResolver` permits only explicitly whitelisted canonical file paths or directory scopes via `AuthorizedFileResolver::with_directory`. Cooperative bounds (`RenderLimits`) cap input bytes (16 MiB), DOM nodes (200,000), DOM depth (256), CSS bytes (2 MiB), pages (1,000), shaped glyphs (2,000,000), SVG nodes/depth, decompressed images, PDF bytes (128 MiB), and secondary resources (4 MiB). OS-level sandboxing is still required when processing untrusted inputs.
 
-The paginator repeats table headers and splits oversized body rows between cell lines, honoring `orphans`/`widows`, multi-column balancing, and `display: inline-block` flows. Pagination returns an unsupported-feature error if a repeated header leaves no room for the body or if an individual line cannot fit below it. Remaining later features include `display: flex`, `display: grid`, scripts/forms/canvas, PDF/A and PDF/UA profiles, and full Unicode bidi (`dir="rtl"` and Arabic RTL fail closed in `Strict` mode).
+The paginator repeats table headers and splits oversized body rows between cell lines, honoring `orphans`/`widows`, multi-column balancing, and `display: inline-block` flows. Pagination returns an unsupported-feature error if a repeated header leaves no room for the body or if an individual line cannot fit below it. Remaining features include Flex beyond the column subset, `display: grid`, scripts/forms/canvas, PDF/A and PDF/UA profiles, and full Unicode bidi.
 
 Blocks and boundaries between body rows support `break-before` and `break-after` with `page`, `avoid`, or `avoid-page`. Blocks and tables support `break-inside: avoid`. The legacy `page-break-*` aliases and a single adjacent sibling combinator (`A + B`) are supported.
 

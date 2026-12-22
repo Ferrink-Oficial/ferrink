@@ -10,6 +10,18 @@ Adiciona `position: relative` em blocos filhos diretos de `body` com conteúdo e
 echo '<div style="position:relative;left:16px;top:6pt">A</div><div>B</div>' | ferrink inspect - --strict
 ```
 
+## Flex em coluna
+
+O subconjunto de `display: flex; flex-direction: column` exige ambas as declarações no mesmo bloco. O contêiner deve ser filho direto de `body`, com filhos diretos que sejam blocos folha com conteúdo em linha e tamanhos automáticos. `gap` aceita comprimentos absolutos. Crescimento, encolhimento, quebra de linha, direção em linha, alinhamento e Grid não são suportados neste recorte (#35).
+
+```sh
+cat > flex.html <<'HTML'
+<style>.stack { display: flex; flex-direction: column; gap: 10pt; } .stack > div { margin: 0; }</style>
+<div class="stack"><div>First</div><div>Second</div></div>
+HTML
+ferrink render flex.html -o flex.pdf --strict
+```
+
 ## Biblioteca Rust e CLI `ferrink`
 
 O crate `ferrink` expõe a fachada pública enxuta em Rust (`render_html`, `Engine`, `EngineBuilder`, `RenderInput`, `RenderOptions`, `CompatibilityMode::{Strict, Compatible}`, `LayoutReport`, `validate_pdf`, `coverage_matrix`) sem expor representações internas das etapas do pipeline:
@@ -59,7 +71,7 @@ No workspace, `render-core` permanece como o crate interno de implementação (`
 - **Fontes, mídia, navegação e PDF:** empacota 11 faces TrueType fixadas de licença aberta (`DejaVu Sans`, `DejaVu Serif`, `DejaVu Sans Mono`, `Liberation Sans`) registradas em [assets/fonts/MANIFEST.json](../assets/fonts/MANIFEST.json) além de `@font-face`. Executa shaping com `harfrust`, quebra de linha UAX #14 (`unicode-linebreak`), incorpora imagens PNG (inclusive transparência `/SMask`) e JPEG, emite SVG em vetor puro (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, transformações, `clipPath`, `linearGradient`, `radialGradient`, `<use>`, `text`/`tspan`), incorpora todas as fontes utilizadas comprimidas com `/FlateDecode` (`Type0` / `CIDFontType2` / `/FontFile2`) e emite mapas `/ToUnicode`, anotações de links internos (`#id`) e externos (`https://`, `http://`, `mailto:`), marcadores `/Outlines` hierárquicos (`PageOptions::generate_bookmarks`) e metadados `/Info` (`author`, `subject`, `keywords`) a partir de `RenderOptions::clock`.
 - **Segurança e limites:** recursos externos são negados por padrão (`DenyAllResolver`); `AuthorizedFileResolver` autoriza apenas arquivos canônicos listados explicitamente ou diretórios via `AuthorizedFileResolver::with_directory`. Limites cooperativos (`RenderLimits`) limitam bytes de entrada (16 MiB), nós DOM (200.000), profundidade do DOM (256), CSS (2 MiB), páginas (1.000), glifos (2.000.000), nós/profundidade SVG, imagens descomprimidas, PDF (128 MiB) e recursos secundários (4 MiB). Isolamento em nível de sistema operacional continua necessário para entradas não confiáveis.
 
-O paginador repete cabeçalhos de tabela e divide linhas altas do corpo entre linhas de texto das células, respeitando `orphans`/`widows`, balanceamento em multicolunas e fluxos `display: inline-block`. A paginação retorna erro de recurso não suportado se o cabeçalho repetido não deixar espaço para o corpo ou se uma linha de texto não couber abaixo dele. Os recursos posteriores restantes incluem `display: flex`, `display: grid`, scripts/formulários/canvas, perfis PDF/A e PDF/UA e bidi Unicode completo (`dir="rtl"` e escrita árabe RTL falham de forma fechada em modo `Strict`).
+O paginador repete cabeçalhos de tabela e divide linhas altas do corpo entre linhas de texto das células, respeitando `orphans`/`widows`, balanceamento em multicolunas e fluxos `display: inline-block`. A paginação retorna erro de recurso não suportado se o cabeçalho repetido não deixar espaço para o corpo ou se uma linha de texto não couber abaixo dele. Recursos restantes incluem Flex além do subconjunto em coluna, `display: grid`, scripts/formulários/canvas, perfis PDF/A e PDF/UA e bidi Unicode completo.
 
 Blocos e limites entre linhas do corpo aceitam `break-before` e `break-after` com `page`, `avoid` ou `avoid-page`. Blocos e tabelas aceitam `break-inside: avoid`. Também são aceitos os aliases legados `page-break-*` e um único combinador de irmãos adjacentes (`A + B`).
 
