@@ -16,6 +16,17 @@ Rules `@page :first`, `@page :left` and `@page :right` can override only `conten
 
 ```sh
 echo '<style>@page {margin:30pt; @bottom-center {content:counter(page)}} @page :first {@bottom-center {content:none}} @page :left {@top-left {content:"Book"}} @page :right {@top-right {content:"Chapter"}} p {break-before:page}</style><p>A</p><p>B</p><p>C</p>' | ferrink render - -o book.pdf --strict --deterministic
+
+```
+
+## Opt-in inline JavaScript
+
+Build with `cargo build --locked -p ferrink-cli --features javascript` and pass `--javascript` to `render` or `inspect`; for the library, build with the feature and set `RenderOptions.javascript = true`. Use trusted inputs only. After parsing, embedded QuickJS runs classic inline scripts in document order and drains microtasks after each script. `document.getElementById` can change `textContent` only on existing `div`, `span` or `p` elements with zero children or one text node. Local events use `new Event(type)`, `addEventListener(type, callback)` and `dispatchEvent` without propagation. External scripts are rejected. Network, files, timers, modules, `Date` and `Math.random` are unavailable. A promise rejection without an immediate handler fails the job. Each document gets a fresh runtime with a 250 ms cooperative interrupt, 16 MiB JS heap and 256 KiB stack. This is not a production sandbox; the worker does not run JavaScript.
+
+```sh
+cargo build --locked -p ferrink-cli --features javascript
+printf '%s' '<p id="name">Before</p><script>document.getElementById("name").textContent = "After";</script>' > inline.html
+target/debug/ferrink render inline.html -o inline.pdf --javascript
 ```
 
 ## Column flex
@@ -79,7 +90,7 @@ Within the workspace, `render-core` remains the internal implementation crate (`
 - **Fonts, media, navigation & PDF:** bundles 11 pinned open-license TrueType faces (`DejaVu Sans`, `DejaVu Serif`, `DejaVu Sans Mono`, `Liberation Sans`) recorded in [assets/fonts/MANIFEST.json](../../assets/fonts/MANIFEST.json) plus custom `@font-face` faces. Shapes text with `harfrust`, breaks lines with UAX #14 (`unicode-linebreak`), embeds PNG (including `/SMask` alpha transparency) and JPEG images, emits pure-vector SVG graphics (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, transforms, `clipPath`, `linearGradient`, `radialGradient`, `<use>`, `text`/`tspan`), embeds every used font compressed with `/FlateDecode` (`Type0` / `CIDFontType2` / `/FontFile2`), and emits ISO 32000-2 `/ToUnicode` CMaps, internal (`#id`) and external (`https://`, `http://`, `mailto:`) `/Annots` links, hierarchical `/Outlines` bookmarks (controlled by `PageOptions::generate_bookmarks`), and `/Info` metadata (`author`, `subject`, `keywords`) using `RenderOptions::clock`.
 - **Security & limits:** external resources are denied by default (`DenyAllResolver`); `AuthorizedFileResolver` permits only explicitly whitelisted canonical file paths or directory scopes via `AuthorizedFileResolver::with_directory`. Cooperative bounds (`RenderLimits`) cap input bytes (16 MiB), DOM nodes (200,000), DOM depth (256), CSS bytes (2 MiB), pages (1,000), shaped glyphs (2,000,000), SVG nodes/depth, decompressed images, PDF bytes (128 MiB), and secondary resources (4 MiB). OS-level sandboxing is still required when processing untrusted inputs.
 
-The paginator repeats table headers and splits oversized body rows between cell lines, honoring `orphans`/`widows`, multi-column balancing, and `display: inline-block` flows. Pagination returns an unsupported-feature error if a repeated header leaves no room for the body or if an individual line cannot fit below it. Remaining features include Flex beyond the column subset, `display: grid`, scripts/forms/canvas, PDF/A and PDF/UA profiles, and full Unicode bidi.
+The paginator repeats table headers and splits oversized body rows between cell lines, honoring `orphans`/`widows`, multi-column balancing, and `display: inline-block` flows. Pagination returns an unsupported-feature error if a repeated header leaves no room for the body or if an individual line cannot fit below it. Remaining features include Flex beyond the column subset, `display: grid`, scripts beyond the inline subset/forms/canvas, PDF/A and PDF/UA profiles, and full Unicode bidi.
 
 Blocks and boundaries between body rows support `break-before` and `break-after` with `page`, `avoid`, or `avoid-page`. Blocks and tables support `break-inside: avoid`. The legacy `page-break-*` aliases and a single adjacent sibling combinator (`A + B`) are supported.
 

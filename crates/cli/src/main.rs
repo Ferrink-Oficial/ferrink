@@ -37,6 +37,7 @@ Options for `render` and `inspect`:
   --diagnostics-json <FILE>     Write structured diagnostics report as JSON (`render` only)
   --layout-json <FILE>          Write structured paginated layout sidecar as JSON (`render` only)
   --preview-svg-dir <DIR>       Export per-page SVG previews from the display list (`render` only)
+  --javascript                  Run trusted inline scripts (requires javascript feature)
   --deterministic               Strip volatile metadata, subset fonts, and emit SHA-256 `/ID` (`render` only)
 ";
 
@@ -82,6 +83,8 @@ fn cmd_render(args: &[String]) -> ExitCode {
     let mut mode = CompatibilityMode::Strict;
     let mut mode_set = false;
     let mut allow_dir: Option<PathBuf> = None;
+    #[cfg(feature = "javascript")]
+    let mut javascript = false;
     let mut diag_json: Option<PathBuf> = None;
     let mut layout_json: Option<PathBuf> = None;
     let mut preview_svg_dir: Option<PathBuf> = None;
@@ -118,6 +121,11 @@ fn cmd_render(args: &[String]) -> ExitCode {
                 }
                 mode = CompatibilityMode::Compatible;
                 mode_set = true;
+                i += 1;
+            }
+            #[cfg(feature = "javascript")]
+            "--javascript" => {
+                javascript = true;
                 i += 1;
             }
             "--allow-asset-dir" => {
@@ -219,6 +227,11 @@ fn cmd_render(args: &[String]) -> ExitCode {
     };
 
     let options = build_options(mode, allow_dir, deterministic);
+    #[cfg(feature = "javascript")]
+    let options = RenderOptions {
+        javascript,
+        ..options
+    };
     let engine = Engine::new();
     let need_inspection = layout_json.is_some() || preview_svg_dir.is_some();
     let need_svgs = preview_svg_dir.is_some();
@@ -371,6 +384,8 @@ fn cmd_inspect(args: &[String]) -> ExitCode {
     let mut mode = CompatibilityMode::Strict;
     let mut mode_set = false;
     let mut allow_dir: Option<PathBuf> = None;
+    #[cfg(feature = "javascript")]
+    let mut javascript = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -403,6 +418,11 @@ fn cmd_inspect(args: &[String]) -> ExitCode {
                 }
                 mode = CompatibilityMode::Compatible;
                 mode_set = true;
+                i += 1;
+            }
+            #[cfg(feature = "javascript")]
+            "--javascript" => {
+                javascript = true;
                 i += 1;
             }
             "--allow-asset-dir" => {
@@ -442,6 +462,11 @@ fn cmd_inspect(args: &[String]) -> ExitCode {
     };
 
     let options = build_options(mode, allow_dir, false);
+    #[cfg(feature = "javascript")]
+    let options = RenderOptions {
+        javascript,
+        ..options
+    };
     let engine = Engine::new();
     match engine.inspect_layout(&render_input, &options) {
         Ok(report) => {
