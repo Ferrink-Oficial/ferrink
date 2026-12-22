@@ -97,3 +97,10 @@ python -m bench.release rollout --binary target/release/pdf-worker --output runs
 En Rust, defina `RenderOptions::deterministic = true` para salida reproducible bit a bit (ordenación canónica de recursos mediante `BTreeMap`, eliminación de marcas de tiempo volátiles, `/Producer` y `/Creator` normalizados, `/ID` determinista con SHA-256 y subsetting TrueType determinista en Rust puro). Use `ferrink::security::sanitize_for_log` para ocultar credenciales, tokens, URIs, correos electrónicos, CPF, SSN y tarjetas válidas según Luhn antes de emitir registros operativos.
 
 Consulte [Resiliencia e Integración de Producción](resilience-production.md) para políticas de seguridad, límites y SLOs.
+
+
+`text-align: start|end` lógico sigue la dirección resuelta de cada párrafo, incluidos valores heredados y `dir="auto"`. Flexbox, Grid, posicionamiento, propiedades CSS personalizadas, `unicode-bidi` y propiedades lógicas de caja siguen incompletos. El modo estricto informa de las funciones no admitidas reconocidas en reglas comunes; los diagnósticos de variables en @page y cajas de margen siguen incompletos; esto no demuestra conformidad WPT ni finalización de M8.
+
+```html
+<p dir="rtl" style="text-align: start">שלום Hello</p>
+```

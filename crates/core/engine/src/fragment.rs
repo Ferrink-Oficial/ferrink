@@ -1295,9 +1295,9 @@ fn emit_line_to_page(
     line: &LayoutLine,
 ) {
     let align_offset = match line.text_align {
-        TextAlign::Left | TextAlign::Justify => 0.0,
+        TextAlign::Left | TextAlign::Justify | TextAlign::Start => 0.0,
         TextAlign::Center => ((available_width_pt - line.width_pt) * 0.5).max(0.0),
-        TextAlign::Right => (available_width_pt - line.width_pt).max(0.0),
+        TextAlign::Right | TextAlign::End => (available_width_pt - line.width_pt).max(0.0),
     };
     for img in &line.images {
         emit_replaced_chrome(
@@ -2670,9 +2670,9 @@ fn render_page_margin_boxes(
                 ));
             }
             let x = match line.text_align {
-                TextAlign::Left | TextAlign::Justify => 0.0,
+                TextAlign::Left | TextAlign::Justify | TextAlign::Start => 0.0,
                 TextAlign::Center => horizontal_space * 0.5,
-                TextAlign::Right => horizontal_space,
+                TextAlign::Right | TextAlign::End => horizontal_space,
             }
             .max(0.0);
             let right = x + line.width_pt;

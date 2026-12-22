@@ -399,7 +399,7 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
             feature: "bidi-rtl-scripts",
             status: CoverageStatus::Supported,
             milestone: "M4",
-            notes: "UAX #9 visual run reordering via unicode-bidi, harfrust RTL shaping (Arabic contextual joining/ligatures), HTML dir=\"ltr|rtl|auto\", CSS direction: ltr|rtl, and RTL default right alignment; unicode-bidi CSS property and logical box properties remain planned",
+            notes: "UAX #9 visual run reordering via unicode-bidi, harfrust RTL shaping (Arabic contextual joining/ligatures), HTML dir=\"ltr|rtl|auto\", CSS direction: ltr|rtl, RTL default right alignment, and logical text-align start/end resolved per paragraph; unicode-bidi CSS property and logical box properties remain planned",
         },
         CoverageEntry {
             category: "pdf",

@@ -96,3 +96,10 @@ python -m bench.release rollout --binary target/release/pdf-worker --output runs
 In Rust, set `RenderOptions::deterministic = true` for bit-reproducible output (canonical `BTreeMap` resource ordering, volatile timestamp stripping, normalized `/Producer` and `/Creator`, deterministic SHA-256 `/ID`, and pure-Rust deterministic TrueType subsetting). Use `ferrink::security::sanitize_for_log` to redact credentials, tokens, URIs, emails, CPFs, SSNs, and Luhn-valid card numbers before emitting operational logs.
 
 See [Resilience and Production Integration](resilience-production.md) for security policies, limits, and SLOs.
+
+
+Logical `text-align: start|end` follows each paragraph’s resolved direction, including inherited values and `dir="auto"`. Flexbox, Grid, positioned boxes, CSS custom properties, `unicode-bidi` and logical box properties remain incomplete. Strict mode reports recognized unsupported features in ordinary style rules; @page and margin-box variable diagnostics remain incomplete; this does not establish WPT or full M8 conformance.
+
+```html
+<p dir="rtl" style="text-align: start">שלום Hello</p>
+```
