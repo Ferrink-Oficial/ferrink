@@ -3,6 +3,8 @@
 
 ## Sin publicar
 
+- Las reglas `@page :first`, `@page :left` y `@page :right` permiten cambiar solo `content` en seis cajas: `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` y `@bottom-right`. Se admiten literales y `counter(page)`/`counter(pages)`; `none` y `normal` suprimen la caja. El estilo procede de la caja base. La precedencia es `:first` > lado > base; dentro del mismo selector prevalece la última regla. Use reglas separadas de las de márgenes enfrentados. Los lados requieren raíz LTR (#49); no se admite `!important` en los cambios. [CLI](usage.md)
+
 - El subconjunto `display: flex; flex-direction: column` exige ambas declaraciones en el mismo bloque. El contenedor debe ser hijo directo de `body`, con hijos directos que sean bloques hoja con contenido en línea y tamaños automáticos. `gap` acepta longitudes absolutas. Crecimiento, contracción, ajuste de línea, dirección en fila, alineación y Grid quedan fuera de este subconjunto (#35). [CLI](usage.md)
 
 - Añade un subconjunto de márgenes horizontales para `@page :left` y `@page :right` (#9); véanse los límites y un ejemplo en la [guía CLI](usage.md).

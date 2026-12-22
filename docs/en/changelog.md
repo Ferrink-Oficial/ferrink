@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- Rules `@page :first`, `@page :left` and `@page :right` can override only `content` in six boxes: `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`. Literals and `counter(page)`/`counter(pages)` are accepted; `none` and `normal` suppress the box. Style comes from the base box. Precedence is `:first` > side > base; the last rule wins within a selector. Use separate rules from facing margins. Sides require an LTR root (#49); `!important` on overrides is unsupported. [CLI](usage.md)
+
 - The `display: flex; flex-direction: column` subset requires both declarations in the same declaration block. The container must be a direct child of `body`, with direct leaf block children containing inline content and automatic sizes. `gap` accepts absolute lengths. Growth, shrinkage, wrapping, row direction, alignment and Grid are outside this subset (#35). [CLI](usage.md)
 
 - Adds a horizontal-margin subset of `@page :left` and `@page :right` (#9); see limits and an example in the [CLI guide](usage.md).

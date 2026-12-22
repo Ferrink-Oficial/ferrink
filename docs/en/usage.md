@@ -10,6 +10,14 @@ Adds `position: relative` on direct children of `body` that are blocks with inli
 echo '<div style="position:relative;left:16px;top:6pt">A</div><div>B</div>' | ferrink inspect - --strict
 ```
 
+## Page-specific margin-box content
+
+Rules `@page :first`, `@page :left` and `@page :right` can override only `content` in six boxes: `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`. Literals and `counter(page)`/`counter(pages)` are accepted; `none` and `normal` suppress the box. Style comes from the base box. Precedence is `:first` > side > base; the last rule wins within a selector. Use separate rules from facing margins. Sides require an LTR root (#49); `!important` on overrides is unsupported.
+
+```sh
+echo '<style>@page {margin:30pt; @bottom-center {content:counter(page)}} @page :first {@bottom-center {content:none}} @page :left {@top-left {content:"Book"}} @page :right {@top-right {content:"Chapter"}} p {break-before:page}</style><p>A</p><p>B</p><p>C</p>' | ferrink render - -o book.pdf --strict --deterministic
+```
+
 ## Column flex
 
 The `display: flex; flex-direction: column` subset requires both declarations in the same declaration block. The container must be a direct child of `body`, with direct leaf block children containing inline content and automatic sizes. `gap` accepts absolute lengths. Growth, shrinkage, wrapping, row direction, alignment and Grid are outside this subset (#35).
@@ -119,7 +127,7 @@ See [Resilience and Production Integration](resilience-production.md) for securi
 
 ## Facing pages
 
-The `@page :left` and `@page :right` subset accepts an explicit `margin-left` and `margin-right` pair in each rule, using nonnegative absolute lengths. Each rule’s horizontal total must equal the base margin total. With LTR progression, odd pages are `:right` and even pages are `:left`. Base-rule counters and margin boxes continue to apply. Vertical margin or size overrides, nested margin boxes in side rules, and named pages are unsupported. This does not complete M9 (#9).
+The `@page :left` and `@page :right` subset accepts an explicit `margin-left` and `margin-right` pair in each rule, using nonnegative absolute lengths. Each rule’s horizontal total must equal the base margin total. With LTR progression, odd pages are `:right` and even pages are `:left`. Base-rule counters and margin boxes continue to apply. Vertical margin or size overrides, other styles in side margin boxes, and named pages are unsupported. This does not complete M9 (#9).
 
 Side rules with `!important` are diagnosed as unsupported. With RTL root direction, `dir="auto"` or an uncertain cascade, strict mode fails and compatible mode uses base margins with a diagnostic.
 

@@ -293,9 +293,38 @@ pub struct PageMarginBoxStyle {
     pub style: ComputedStyle,
 }
 
+// Slots follow reading order: top left through bottom right.
+type BoxContents = [Option<Vec<PageMarginContentPart>>; 6];
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PageBoxOverrides {
+    first: BoxContents,
+    left: BoxContents,
+    right: BoxContents,
+    important: [bool; 6],
+}
+
+impl PageBoxOverrides {
+    pub(crate) fn content(&self, page: usize, slot: usize) -> Option<&[PageMarginContentPart]> {
+        if self.important[slot] {
+            return None;
+        }
+        let side = if page.is_multiple_of(2) {
+            &self.left
+        } else {
+            &self.right
+        };
+        if page == 1 && self.first[slot].is_some() {
+            return self.first[slot].as_deref();
+        }
+        side[slot].as_deref()
+    }
+}
+
 /// Resolved `@page` rule properties and margin boxes.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PageStyle {
+    pub overrides: PageBoxOverrides,
     /// Horizontal margins (left, right) for even and odd pages in LTR progression.
     pub left_page: Option<(f32, f32)>,
     pub right_page: Option<(f32, f32)>,
@@ -1120,7 +1149,15 @@ pub fn resolve_styles_with_cache(
         )?;
     }
 
-    if page_style.left_page.is_some() || page_style.right_page.is_some() {
+    if page_style.left_page.is_some()
+        || page_style.right_page.is_some()
+        || page_style
+            .overrides
+            .left
+            .iter()
+            .chain(&page_style.overrides.right)
+            .any(Option::is_some)
+    {
         let initial = ComputedStyle::root_default(page);
         let root_direction = if let Some(root) = &doc.root_element {
             let node = NormalizedNode::Element(root.clone());
@@ -1155,6 +1192,8 @@ pub fn resolve_styles_with_cache(
             ).with_affects_layout(true));
             page_style.left_page = None;
             page_style.right_page = None;
+            page_style.overrides.left = Default::default();
+            page_style.overrides.right = Default::default();
         }
     }
 
@@ -2132,7 +2171,9 @@ fn parse_page_at_rule(
         return Ok(());
     };
     let prelude = stmt["@page".len()..open_brace].trim();
-    if prelude.eq_ignore_ascii_case(":left") || prelude.eq_ignore_ascii_case(":right") {
+    let side = prelude.eq_ignore_ascii_case(":left") || prelude.eq_ignore_ascii_case(":right");
+    let first = prelude.eq_ignore_ascii_case(":first");
+    if side && !stmt[open_brace + 1..].contains('@') {
         let body = stmt[open_brace + 1..].strip_suffix('}').unwrap_or_default();
         if let Some(pair) = facing_margins(body) {
             if prelude.eq_ignore_ascii_case(":left") {
@@ -2155,7 +2196,7 @@ fn parse_page_at_rule(
         }
         return Ok(());
     }
-    if !prelude.is_empty() {
+    if !prelude.is_empty() && !side && !first {
         diagnostics.push(
             Diagnostic::new(
                 DiagnosticKind::Unsupported,
@@ -2215,6 +2256,20 @@ fn parse_page_at_rule(
         i += ch.len_utf8();
     }
 
+    if (side || first) && (!page_decls_text.trim().is_empty() || margin_boxes.is_empty()) {
+        diagnostics.push(
+            Diagnostic::new(
+                DiagnosticKind::Unsupported,
+                "unsupported-css-page-margins",
+                PipelineStage::Styles,
+                prelude,
+                "Use separate page rules for margin-box content and facing margins",
+            )
+            .with_location(Some(loc))
+            .with_affects_layout(true),
+        );
+        return Ok(());
+    }
     let mut page_box_style = ComputedStyle::root_default(page_opts);
     // @page default line-height matches normal CSS unless overridden
     for raw_decl in page_decls_text.split(';') {
@@ -2345,10 +2400,13 @@ fn parse_page_at_rule(
 
     for (box_name, box_body, box_line) in margin_boxes {
         let mut style = page_box_style.clone();
-        style.text_align = match box_name.as_str() {
-            "@top-left" | "@bottom-left" => TextAlign::Left,
-            "@top-center" | "@bottom-center" => TextAlign::Center,
-            "@top-right" | "@bottom-right" => TextAlign::Right,
+        let (slot, target, align) = match box_name.as_str() {
+            "@top-left" => (0, &mut page_style.top_left, TextAlign::Left),
+            "@top-center" => (1, &mut page_style.top_center, TextAlign::Center),
+            "@top-right" => (2, &mut page_style.top_right, TextAlign::Right),
+            "@bottom-left" => (3, &mut page_style.bottom_left, TextAlign::Left),
+            "@bottom-center" => (4, &mut page_style.bottom_center, TextAlign::Center),
+            "@bottom-right" => (5, &mut page_style.bottom_right, TextAlign::Right),
             other => {
                 diagnostics.push(
                     Diagnostic::new(
@@ -2364,7 +2422,41 @@ fn parse_page_at_rule(
                 continue;
             }
         };
+        style.text_align = align;
+        if first || side {
+            // Stage a complete override before changing the fallback box.
+            match parse_box_override(&box_body) {
+                Ok(content) => {
+                    let overrides = &mut page_style.overrides;
+                    let slots = if first {
+                        &mut overrides.first
+                    } else if prelude.eq_ignore_ascii_case(":left") {
+                        &mut overrides.left
+                    } else {
+                        &mut overrides.right
+                    };
+                    slots[slot] = Some(content);
+                    target.get_or_insert_with(|| PageMarginBoxStyle {
+                        content: Vec::new(),
+                        style,
+                    });
+                }
+                Err(msg) => diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::Unsupported,
+                        "unsupported-css-page-box-override",
+                        PipelineStage::Styles,
+                        &box_name,
+                        msg,
+                    )
+                    .with_location(Some(make_location(box_line, 1, source_label)))
+                    .with_affects_layout(true),
+                ),
+            }
+            continue;
+        }
         let mut content = Vec::new();
+        let mut important = false;
         for raw_decl in box_body.split(';') {
             let trimmed = raw_decl.trim();
             if trimmed.is_empty() {
@@ -2381,7 +2473,12 @@ fn parse_page_at_rule(
                 .unwrap_or(raw_val.trim());
             if prop == "content" {
                 match parse_margin_box_content(val) {
-                    Ok(parts) => content = parts,
+                    Ok(parts) => {
+                        if !important || raw_val.trim().ends_with("!important") {
+                            important = raw_val.trim().ends_with("!important");
+                            content = parts;
+                        }
+                    }
                     Err(msg) => diagnostics.push(
                         Diagnostic::new(
                             DiagnosticKind::Unsupported,
@@ -2441,15 +2538,9 @@ fn parse_page_at_rule(
                 }
             }
         }
-        let box_style = PageMarginBoxStyle { content, style };
-        match box_name.as_str() {
-            "@top-left" => page_style.top_left = Some(box_style),
-            "@top-center" => page_style.top_center = Some(box_style),
-            "@top-right" => page_style.top_right = Some(box_style),
-            "@bottom-left" => page_style.bottom_left = Some(box_style),
-            "@bottom-center" => page_style.bottom_center = Some(box_style),
-            "@bottom-right" => page_style.bottom_right = Some(box_style),
-            _ => {}
+        if important || !page_style.overrides.important[slot] {
+            page_style.overrides.important[slot] = important;
+            *target = Some(PageMarginBoxStyle { content, style });
         }
     }
 
@@ -2792,6 +2883,21 @@ fn named_page_size(name: &str) -> Option<PageSize> {
         "ledger" => Some(PageSize::custom(792.0, 1224.0)),
         _ => None,
     }
+}
+
+fn parse_box_override(body: &str) -> Result<Vec<PageMarginContentPart>, String> {
+    let mut content = None;
+    for declaration in body.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some((name, value)) = declaration.split_once(':')
+            && name.trim().eq_ignore_ascii_case("content")
+            && !value.trim().is_empty()
+        {
+            content = Some(parse_margin_box_content(value)?);
+        } else {
+            return Err("Only content declarations are supported in selected page boxes".into());
+        }
+    }
+    content.ok_or_else(|| "Missing margin-box content".into())
 }
 
 fn parse_margin_box_content(val: &str) -> Result<Vec<PageMarginContentPart>, String> {

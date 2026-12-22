@@ -3,6 +3,8 @@
 
 ## Não lançado
 
+- Regras `@page :first`, `@page :left` e `@page :right` permitem sobrescrever somente `content` nas seis caixas `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` e `@bottom-right`: literais e `counter(page)`/`counter(pages)` são aceitos; `none` e `normal` suprimem a caixa. O estilo vem da caixa base. A precedência é `:first` > lado > base; dentro do mesmo seletor prevalece a última regra. Use regras separadas das regras de margens espelhadas. Os lados exigem raiz LTR (#49); `!important` nos overrides não é suportado. [CLI](usage.md)
+
 - O subconjunto de `display: flex; flex-direction: column` exige ambas as declarações no mesmo bloco. O contêiner deve ser filho direto de `body`, com filhos diretos que sejam blocos folha com conteúdo em linha e tamanhos automáticos. `gap` aceita comprimentos absolutos. Crescimento, encolhimento, quebra de linha, direção em linha, alinhamento e Grid não são suportados neste recorte (#35). [CLI](usage.md)
 
 - Adiciona um subconjunto de margens horizontais para `@page :left` e `@page :right` (#9); veja limites e exemplo na [CLI](usage.md).
