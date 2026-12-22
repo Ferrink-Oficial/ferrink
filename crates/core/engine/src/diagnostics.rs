@@ -396,6 +396,13 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
         },
         CoverageEntry {
             category: "css",
+            feature: "flex-row-fixed",
+            status: CoverageStatus::Supported,
+            milestone: "M8",
+            notes: "Explicit row direction, fixed text blocks, optional wrapping and atomic lines",
+        },
+        CoverageEntry {
+            category: "css",
             feature: "flex-column",
             status: CoverageStatus::Supported,
             milestone: "M8",
@@ -413,7 +420,7 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
             feature: "flex-and-grid-layout",
             status: CoverageStatus::PlannedLaterMilestone,
             milestone: "Planned",
-            notes: "Flex rows, wrapping and general Grid placement remain unsupported and fail closed in Strict mode",
+            notes: "Flexible sizing, column wrapping and general Grid placement remain unsupported and fail closed in Strict mode",
         },
         CoverageEntry {
             category: "text",

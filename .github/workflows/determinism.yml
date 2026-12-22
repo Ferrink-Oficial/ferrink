@@ -2,8 +2,14 @@ name: Cross-platform determinism
 
 on:
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
   workflow_dispatch:
 
 permissions:
@@ -21,7 +27,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        # Pin macos-15 instead of macos-latest (macos-26 arm64) to avoid
+        # 15m hosted-runner acquisition cancellations due to capacity constraints.
+        # macos-15 deprecation: 2027-08-02; retirement: 2027-11-29.
+        os: [ubuntu-24.04, windows-latest, macos-15]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -117,7 +126,7 @@ jobs:
             --output runs/determinism/compare-report.json \
             runs/determinism/digests-ubuntu-24.04.json \
             runs/determinism/digests-windows-latest.json \
-            runs/determinism/digests-macos-latest.json \
+            runs/determinism/digests-macos-15.json \
             runs/determinism/digests-wasm32-wasip1.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

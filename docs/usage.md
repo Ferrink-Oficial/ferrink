@@ -2,6 +2,18 @@
 
 A **engine** é o motor de renderização; a **biblioteca** é a interface Rust que o incorpora; o **worker** é o executável com protocolo de entrada e saída. Este guia descreve o motor nativo e seus limites atuais. Os recursos planejados estão no [roadmap](roadmap.md).
 
+## Flex horizontal
+
+Use as declarações de exibição e direção na mesma regra. O contêiner de tamanho automático deve ser filho direto de body. Os itens são blocos folha com texto, largura fixa de pelo menos 1pt, content-box, sem padding, fundo ou bordas. Larguras diferentes, margens, direção LTR/RTL e gap absoluto são aceitos. wrap inicia uma linha quando o próximo item não cabe. A quebra de página move a linha inteira e descarta o intervalo entre linhas. A redução de largura, o conteúdo que excede a largura medida e as linhas maiores que a página causam erro. Crescimento, alinhamento personalizado e tamanhos intrínsecos ficam fora do recorte.
+
+```html
+<style>
+.cards { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10pt }
+.cards div { width: 125pt }
+</style>
+<section class="cards"><div>Alpha</div><div>Beta</div><div>Gamma</div></section>
+```
+
 ## Numeração de páginas
 
 Em cabeçalhos e rodapés, os contadores de página e total aceitam formatos decimais, romanos e alfabéticos. A contagem é contínua. Acima de 3999, os romanos usam decimal. Páginas nomeadas, mudanças de dimensão por seção e reinício da contagem continuam pendentes.

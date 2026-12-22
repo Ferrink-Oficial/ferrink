@@ -11,6 +11,18 @@ Esta matriz resume las funciones admitidas por el motor nativo `render-core`, la
 
 La medición aislada de typography está registrada en [la evidencia](../../tests/evidence/typography-m8.txt); no cierra M8.
 
+## Flex horizontal
+
+Declare display y dirección en la misma regla. El contenedor de tamaño automático debe ser hijo directo de body. Los elementos son bloques hoja con texto, ancho fijo de al menos 1pt, content-box, sin padding, fondo ni bordes. Se admiten anchos diferentes, márgenes, dirección LTR/RTL y gap absoluto. wrap inicia una línea cuando el siguiente elemento no cabe. El salto de página mueve la línea completa y descarta el espacio entre líneas. La reducción necesaria, el desbordamiento horizontal medido y las líneas más altas que la página causan errores. Quedan fuera el crecimiento, la alineación personalizada y los tamaños intrínsecos.
+
+```html
+<style>
+.cards { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10pt }
+.cards div { width: 125pt }
+</style>
+<section class="cards"><div>Alpha</div><div>Beta</div><div>Gamma</div></section>
+```
+
 ## Numeración de páginas
 
 En encabezados y pies, los contadores de página y total admiten formatos decimales, romanos y alfabéticos. La numeración es continua. Por encima de 3999 se usa decimal en vez de números romanos. Quedan pendientes las páginas con nombre, los cambios de tamaño por sección y el reinicio de la cuenta.

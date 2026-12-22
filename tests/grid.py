@@ -44,6 +44,10 @@ def inspect(path):
 
 if __name__ == '__main__':
     binary = str(Path(sys.argv[1]).resolve())
+    if sys.argv[2:] == ['--flex-row']:
+        SOURCE = SOURCE.replace(b'display:grid;grid-template-columns:1fr 1fr',
+                                b'display:flex;flex-direction:row;flex-wrap:wrap')
+        SOURCE = SOURCE.replace(b'</style>', b'.grid div {width:125pt}</style>')
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
         source = directory / 'grid.html'

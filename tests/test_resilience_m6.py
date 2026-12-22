@@ -171,7 +171,7 @@ class PilotAndEvidenceTests(unittest.TestCase):
             candidate_results=ok_jobs,
             baseline_p95_ms=25.0,
             slo_policy=policy,
-            candidate_class_durations_ms={"short": [20.0] * 5},
+            candidate_class_durations_ms={"short": [20.0] * 3, "long": [20.0], "graphical": [20.0]},
         )
         self.assertTrue(passed["slo_passed"])
         self.assertFalse(passed["rollback_triggered"])
@@ -221,6 +221,55 @@ class PilotAndEvidenceTests(unittest.TestCase):
         )
         self.assertFalse(ceiling_res["slo_passed"])
         self.assertIn("class_p95_ceiling_exceeded", ceiling_res["breaches"])
+
+    def test_missing_classes_and_stratified_sampling(self) -> None:
+        import random
+        from tools.validation.pilot import evaluate_canary_step, stratified_indices
+        policy = self._load_policy()
+        jobs = [{"status": "ok", "_valid_pdf": True, "duration_ms": 20.0}] * 5
+        for classes in (None, {}, {"short": [20.0] * 5}, {"short": [20.0], "long": [], "graphical": [20.0]}):
+            result = evaluate_canary_step(percent=10, candidate_results=jobs, baseline_p95_ms=25,
+                slo_policy=policy, candidate_class_durations_ms=classes)
+            self.assertFalse(result["slo_passed"])
+            self.assertTrue(any(b.startswith("missing_latency_classes:") for b in result["breaches"]))
+        workload = [{"latency_class": c} for c in ["short"] * 6 + ["long"] * 2 + ["graphical"] * 2]
+        indices = stratified_indices(workload, 10, 5, random.Random(42))
+        self.assertEqual(indices, stratified_indices(workload, 10, 5, random.Random(42)))
+        self.assertEqual(len(set(indices)), 5)
+        self.assertEqual({workload[i]["latency_class"] for i in indices}, {"short", "long", "graphical"})
+
+    def test_rollback_binding_rejects_changed_files_and_wrong_target(self) -> None:
+        from bench.release import sha256_file
+        from tools.validation.pilot import verify_rollback_binding
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            candidate, baseline, sbom, manifest = (tmp / n for n in ("candidate", "baseline", "sbom", "manifest"))
+            candidate.write_bytes(b"candidate")
+            baseline.write_bytes(b"baseline")
+            generate_sbom(output_path=sbom)
+            policy = ROOT / "release" / "slo-policy.json"
+            def create(target):
+                generate_manifest(binary_path=candidate, sbom_path=sbom, slo_policy_path=policy,
+                                  rollback_target_sha256=sha256_file(target), output_path=manifest)
+                return sha256_file(manifest)
+            def verify(digest, target):
+                verify_rollback_binding(manifest_path=manifest, expected_manifest_sha=digest,
+                    candidate=candidate, baseline=target, sbom=sbom, policy=policy)
+            digest = create(baseline)
+            verify(digest, baseline)
+            baseline.write_bytes(b"altered")
+            with self.assertRaises(ValueError): verify(digest, baseline)
+            baseline.write_bytes(b"baseline")
+            candidate.write_bytes(b"altered")
+            with self.assertRaises(ValueError): verify(digest, baseline)
+            candidate.write_bytes(b"candidate")
+            wrong = create(candidate)
+            with self.assertRaises(ValueError): verify(wrong, baseline)
+            with self.assertRaises(ValueError): verify(digest, baseline)
+            same = create(candidate)
+            verify(same, candidate)
+            manifest.write_text("{}")
+            with self.assertRaises(ValueError): verify(same, candidate)
 
     def test_evaluate_rollback_fails_closed_on_missing_trigger_or_bad_recovery(self) -> None:
         from tools.validation.pilot import evaluate_rollback

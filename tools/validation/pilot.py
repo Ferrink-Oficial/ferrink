@@ -223,6 +223,33 @@ def run_session_jobs(
     return results, pdfs, stderr_bytes.decode("utf-8", errors="replace")
 
 
+def verify_rollback_binding(*, manifest_path: Path, expected_manifest_sha: str,
+                            candidate: Path, baseline: Path, sbom: Path, policy: Path) -> None:
+    """Revalidate the frozen local manifest and the exact recovery executable."""
+    if sha256_file(manifest_path) != expected_manifest_sha:
+        raise ValueError("candidate manifest changed")
+    verified = verify_manifest(manifest_path=manifest_path, binary_path=candidate,
+                               sbom_path=sbom, slo_policy_path=policy)
+    if verified["rollback_sha256"] != sha256_file(baseline):
+        raise ValueError("rollback target does not match baseline executable")
+
+
+def stratified_indices(workload: list[dict[str, Any]], percent: int, minimum: int, rng: random.Random) -> list[int]:
+    """Sample without replacement, covering available classes before adding more."""
+    groups: dict[str, list[int]] = {}
+    for i, item in enumerate(workload):
+        groups.setdefault(item["latency_class"], []).append(i)
+    for indices in groups.values():
+        rng.shuffle(indices)
+    target = min(len(workload), max(minimum, (len(workload) * percent + 99) // 100, len(groups)))
+    chosen: list[int] = []
+    while len(chosen) < target:
+        for name in sorted(groups):
+            if groups[name] and len(chosen) < target:
+                chosen.append(groups[name].pop())
+    return chosen
+
+
 def evaluate_canary_step(
     *,
     percent: int,
@@ -282,6 +309,13 @@ def evaluate_canary_step(
         breaches.append(f"invalid_pdf_count:{invalid_count}>{max_invalid}")
     if p95_ratio > max_p95_ratio:
         breaches.append(f"p95_regression_ratio:{p95_ratio:.3f}>{max_p95_ratio}")
+    missing = sorted(set(class_ceilings) - {k for k, v in (candidate_class_durations_ms or {}).items() if v})
+    if missing:
+        breaches.append("missing_latency_classes:" + ",".join(missing))
+    if set(candidate_class_durations_ms or {}) - set(class_ceilings):
+        breaches.append("unknown_latency_classes")
+    if candidate_class_durations_ms and sum(len(v) for v in candidate_class_durations_ms.values()) != total:
+        breaches.append("latency_sample_count_mismatch")
     if not class_ok:
         breaches.append("class_p95_ceiling_exceeded")
 
@@ -511,6 +545,7 @@ def _verify_visual_vs_weasyprint(
 def run_pilot(
     *,
     worker_bin: Path = DEFAULT_WORKER,
+    baseline_worker_bin: Path | None = None,
     cli_bin: Path = DEFAULT_CLI,
     catalog_path: Path = DEFAULT_CATALOG,
     real_dir: Path = DEFAULT_REAL_DIR,
@@ -518,6 +553,9 @@ def run_pilot(
     seed: int = 42,
 ) -> dict[str, Any]:
     worker_bin = worker_bin.resolve()
+    baseline_worker_bin = (baseline_worker_bin or worker_bin).resolve()
+    if not baseline_worker_bin.is_file():
+        raise FileNotFoundError(f"baseline worker binary not found: {baseline_worker_bin}")
     cli_bin = cli_bin.resolve()
     catalog_path = catalog_path.resolve()
     real_dir = real_dir.resolve()
@@ -539,8 +577,14 @@ def run_pilot(
         sbom_path = tmp / "sbom.cdx.json"
         manifest_path = tmp / "release-manifest.json"
         sbom = generate_sbom(output_path=sbom_path)
+        baseline_snapshot = tmp / "baseline-worker"
+        baseline_digest = sha256_file(baseline_worker_bin)
+        shutil.copy2(baseline_worker_bin, baseline_snapshot)
+        if sha256_file(baseline_snapshot) != baseline_digest:
+            raise ValueError("baseline changed while making local snapshot")
         manifest = generate_manifest(
             binary_path=worker_bin,
+            rollback_target_sha256=baseline_digest,
             sbom_path=sbom_path,
             slo_policy_path=slo_policy_path,
             output_path=manifest_path,
@@ -566,11 +610,20 @@ def run_pilot(
         except ValueError:
             tamper_rejected = True
 
+        manifest_digest = sha256_file(manifest_path)
+        verify_rollback_binding(manifest_path=manifest_path, expected_manifest_sha=manifest_digest,
+                                candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path)
+        baseline_manifest_path = tmp / "baseline-manifest.json"
+        baseline_manifest = generate_manifest(binary_path=baseline_snapshot, sbom_path=sbom_path,
+            slo_policy_path=slo_policy_path, output_path=baseline_manifest_path)
+        baseline_verified = verify_manifest(manifest_path=baseline_manifest_path,
+            binary_path=baseline_snapshot, sbom_path=sbom_path, slo_policy_path=slo_policy_path)
+
         # 2. Shadow mode + observability + PII redaction check on real-corpus + deterministic workload
         shadow_metrics_json = tmp / "shadow-metrics.json"
         shadow_metrics_prom = tmp / "shadow-metrics.prom"
         base_cmd = [
-            str(worker_bin),
+            str(baseline_snapshot),
             "--session",
             "--native",
             "--allow-asset-dir",
@@ -708,13 +761,7 @@ def run_pilot(
             if pct >= 100:
                 selected_idx = list(range(len(workload)))
             else:
-                selected_idx = [i for i in range(len(workload)) if rng.randint(1, 100) <= pct]
-                while len(selected_idx) < min_samples and len(selected_idx) < len(workload):
-                    for i in range(len(workload)):
-                        if i not in selected_idx:
-                            selected_idx.append(i)
-                            if len(selected_idx) >= min_samples:
-                                break
+                selected_idx = stratified_indices(workload, pct, min_samples, rng)
             step_jobs = [dict(workload[i]["frame"], job_id=f"canary-{pct}-{workload[i]['name']}") for i in selected_idx]
             step_res, _, _ = run_session_jobs(worker_run_cmd, step_jobs)
             class_durations: dict[str, list[float]] = {}
@@ -725,15 +772,17 @@ def run_pilot(
                 1.0,
                 _p95_ms([float(shadow_base_res[i].get("duration_ms", 0.0)) for i in selected_idx]),
             )
-            canary_reports.append(
-                evaluate_canary_step(
+            step_report = evaluate_canary_step(
                     percent=pct,
                     candidate_results=step_res,
                     baseline_p95_ms=paired_baseline_p95_ms,
                     slo_policy=slo_policy,
                     candidate_class_durations_ms=class_durations,
                 )
-            )
+            step_report.update({"population_size": len(workload), "sample_size": len(selected_idx),
+                "effective_percent": 100.0 * len(selected_idx) / len(workload) if workload else 0.0,
+                "sampling_note": "Local sample, not a traffic allocation; minimum sample and class coverage can exceed the requested percentage."})
+            canary_reports.append(step_report)
 
         # 5. Fault injection + automatic rollback + 100% recovery (structurally checked) on rollback target
         faulty_cmd = [
@@ -755,7 +804,11 @@ def run_pilot(
         recovery_res: list[dict[str, Any]] = []
         recovery_structural_ok = False
         if rollback_report["rollback_triggered"]:
-            recovery_res, recovery_pdfs, _ = run_session_jobs(worker_run_cmd, shadow_frames)
+            verify_rollback_binding(manifest_path=manifest_path, expected_manifest_sha=manifest_digest,
+                                    candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path)
+            recovery_res, recovery_pdfs, _ = run_session_jobs(base_cmd, shadow_frames)
+            verify_rollback_binding(manifest_path=manifest_path, expected_manifest_sha=manifest_digest,
+                                    candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path)
             structural_checks: list[bool] = []
             for item, r_pdf in zip(workload, recovery_pdfs):
                 if r_pdf is None:
@@ -811,6 +864,7 @@ def run_pilot(
 
     all_passed = (
         manifest_verified["verified"]
+        and baseline_verified["verified"]
         and tamper_rejected
         and shadow_all_valid
         and not byte_parity_mismatches
@@ -835,14 +889,20 @@ def run_pilot(
         "slo_policy_sha256": sha256_file(slo_policy_path),
         "catalog_sha256": sha256_file(catalog_path),
         "worker_sha256": manifest["artifact"]["sha256"],
+        "baseline_worker_sha256": baseline_manifest["artifact"]["sha256"],
+        "candidate_manifest_sha256": manifest_digest,
+        "rollback_target_sha256": manifest["rollback_target"]["sha256"],
+        "rollback_binding_checked_before_and_after_recovery": rollback_report["rollback_triggered"],
+        "binary_comparison": "same_binary" if manifest["artifact"]["sha256"] == baseline_manifest["artifact"]["sha256"] else "distinct_binaries",
+        "deployment_gate_passed": False,
         "workload_summary": {
             "total_documents": len(workload),
             "real_corpus_templates": len(catalog["templates"]),
             "deterministic_fixtures": len(DETERMINISTIC_FIXTURES),
             "note": "Local controlled Linux pilot exercising real catalog templates and deterministic fixtures; Azure cloud deployment remains an optional scenario when a target subscription exists.",
             "pilot_scope_notes": [
-                "Single-binary local exercise: shadow baseline, canary candidate, and rollback target invoke the same release pdf-worker binary (manifest rollback_target.sha256 defaults to self).",
-                "With 10 total documents and min_samples_per_step=5, the 10% canary step backfills to 5 documents (50% of the workload), and the seeded 50% step may omit a latency class.",
+                "Local exercise only; identical binary hashes do not demonstrate a version rollout. Distinct binaries do not establish a deployment gate.",
+                "Requested percentages select local samples, not traffic. Minimum sample and stratification may increase the effective fraction.",
                 "Real-corpus visual/link/bookmark/image/SVG/metadata checks are enforced separately by tests/real_document_validation.py (recorded in tests/evidence/real-document-evals.json).",
             ],
         },
@@ -851,6 +911,7 @@ def run_pilot(
             "sbom_spec_version": sbom["specVersion"],
             "sbom_components": len(sbom["components"]),
             "manifest_verified": manifest_verified["verified"],
+            "baseline_manifest_verified": baseline_verified["verified"],
             "tampered_manifest_rejected": tamper_rejected,
             "passed": manifest_verified["verified"] and tamper_rejected,
         },
@@ -905,6 +966,7 @@ def run_pilot(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Controlled M6 real-corpus pilot")
     parser.add_argument("--worker", type=Path, default=DEFAULT_WORKER)
+    parser.add_argument("--baseline-worker", type=Path, help="Baseline and recovery worker; defaults to candidate")
     parser.add_argument("--cli", type=Path, default=DEFAULT_CLI)
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
     parser.add_argument("--slo-policy", type=Path, default=DEFAULT_SLO_POLICY)
@@ -914,6 +976,7 @@ def main(argv: list[str] | None = None) -> int:
 
     report = run_pilot(
         worker_bin=args.worker,
+        baseline_worker_bin=args.baseline_worker,
         cli_bin=args.cli,
         catalog_path=args.catalog,
         real_dir=args.catalog.parent,
