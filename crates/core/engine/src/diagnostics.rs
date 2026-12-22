@@ -336,7 +336,7 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
             feature: "forms-canvas-media-scripts",
             status: CoverageStatus::PlannedLaterMilestone,
             milestone: "Planned",
-            notes: "Classified as Unsupported; interactive forms, canvas, video/audio and scripts are rejected in Strict mode",
+            notes: "Classified as Unsupported; interactive forms, canvas, video/audio and scripts are rejected in default Strict mode. Trusted inline classic scripts require the javascript feature and explicit opt-in",
         },
         CoverageEntry {
             category: "css",

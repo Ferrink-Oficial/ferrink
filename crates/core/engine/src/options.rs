@@ -529,6 +529,9 @@ pub struct RenderOptions {
     /// When enabled, strips volatile PDF timestamps, normalizes producer/creator metadata,
     /// embeds deterministic TrueType subsets, and derives `/ID` from SHA-256 of the body.
     pub deterministic: bool,
+    /// Execute trusted inline classic scripts in a fresh QuickJS runtime.
+    #[cfg(feature = "javascript")]
+    pub javascript: bool,
     /// Optional XML attachment; does not enable or claim PDF/A or fiscal conformance.
     pub xml_attachment: Option<XmlAttachment>,
     /// Request PDF/A-3b candidate metadata and output intent using caller-supplied ICC bytes.
@@ -548,6 +551,8 @@ impl Default for RenderOptions {
             cancel_token: None,
             tenant_id: None,
             deterministic: false,
+            #[cfg(feature = "javascript")]
+            javascript: false,
             xml_attachment: None,
             pdfa3b_rgb_icc: None,
         }

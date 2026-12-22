@@ -30,3 +30,7 @@ unicode-bidi = "0.3.18"
 unicode-linebreak = "0.1.5"
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1.13.3"
+rquickjs = { version = "=0.15.0", optional = true }
+
+[features]
+javascript = ["dep:rquickjs"]
