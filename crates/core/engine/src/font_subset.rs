@@ -1,8 +1,10 @@
 //! Pure-Rust deterministic TrueType (`glyf`/`loca`) font subsetter.
 //!
-//! Preserves original glyph IDs (zeroing unused `glyf` entries with a canonical
-//! 32-bit `loca` table) so PDF `Identity-H`, `/W`, and `/ToUnicode` tables remain
-//! exact, while normalizing `head` timestamps and sorting SFNT tables canonically.
+//! Compactly remaps retained glyph IDs (`.notdef` = 0, retained glyphs = `1..=N` in ascending
+//! original GID order) so `loca`, `hmtx`, and `glyf` only cover used glyphs (and transitive
+//! composite components). Replaces bloated `post` v2 glyph-name tables with format 3.0, trims
+//! `name` to essential identification records, emits a minimal valid format 4 `cmap`, normalizes
+//! `head` timestamps, and sorts SFNT tables canonically.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -10,11 +12,13 @@ use sha2::{Digest, Sha256};
 
 use crate::fonts::FontFaceData;
 
-/// Deterministically subsetted TrueType font binary and its ISO 32000-1 §9.6.4 prefix tag.
+/// Deterministically subsetted TrueType font binary, its ISO 32000-1 §9.6.4 prefix tag,
+/// and the dense `old_gid -> new_gid` mapping used to emit PDF `/W`, `/ToUnicode`, and text runs.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct SubsetFont {
     pub bytes: Vec<u8>,
     pub subset_tag: String,
+    pub gid_map: BTreeMap<u16, u16>,
 }
 
 const CANONICAL_TABLES: &[[u8; 4]] = &[
@@ -29,8 +33,8 @@ const MORE_COMPONENTS: u16 = 0x0020;
 const WE_HAVE_AN_X_AND_Y_SCALE: u16 = 0x0040;
 const WE_HAVE_A_TWO_BY_TWO: u16 = 0x0080;
 
-/// Produces a deterministic TrueType subset containing `.notdef` (GID 0), `used_gids`,
-/// and any transitively referenced composite component glyphs.
+/// Produces a deterministic, compactly remapped TrueType subset containing `.notdef` (GID 0),
+/// `used_gids`, and any transitively referenced composite component glyphs.
 ///
 /// Returns `None` for non-TrueType (e.g. CFF/OTF) or malformed font binaries so callers
 /// can fall back to embedding the full face safely.
@@ -72,10 +76,12 @@ pub fn subset_truetype_deterministic(
 
     let head = *source_tables.get(b"head")?;
     let maxp = *source_tables.get(b"maxp")?;
+    let hhea = *source_tables.get(b"hhea")?;
+    let hmtx = *source_tables.get(b"hmtx")?;
     let loca = *source_tables.get(b"loca")?;
     let glyf = *source_tables.get(b"glyf")?;
 
-    if head.len() < 54 || maxp.len() < 6 {
+    if head.len() < 54 || maxp.len() < 6 || hhea.len() < 36 {
         return None;
     }
 
@@ -83,6 +89,17 @@ pub fn subset_truetype_deterministic(
     if num_glyphs == 0 {
         return None;
     }
+    let orig_num_hmetrics = usize::from(read_u16_be(hhea, 34)?);
+    if orig_num_hmetrics == 0 || orig_num_hmetrics > num_glyphs {
+        return None;
+    }
+    let min_hmtx_len = orig_num_hmetrics
+        .checked_mul(4)?
+        .checked_add((num_glyphs - orig_num_hmetrics).checked_mul(2)?)?;
+    if hmtx.len() < min_hmtx_len {
+        return None;
+    }
+
     let index_to_loc_format = read_i16_be(head, 50)?;
     let offsets = parse_loca(loca, num_glyphs, index_to_loc_format, glyf.len())?;
 
@@ -148,32 +165,124 @@ pub fn subset_truetype_deterministic(
         }
     }
 
-    // Rebuild `glyf` and canonical 32-bit `loca` (indexToLocFormat = 1).
+    // Build deterministic dense GID remapping (0 stays 0, ascending original GID order).
+    let mut gid_map: BTreeMap<u16, u16> = BTreeMap::new();
+    let mut ordered_old_gids: Vec<u16> = Vec::with_capacity(retained.len());
+    for (new_idx, &old_gid) in retained.iter().enumerate() {
+        let new_gid = u16::try_from(new_idx).ok()?;
+        gid_map.insert(old_gid, new_gid);
+        ordered_old_gids.push(old_gid);
+    }
+    let new_num_glyphs = ordered_old_gids.len();
+    let new_num_glyphs_u16 = u16::try_from(new_num_glyphs).ok()?;
+
+    // Rebuild compact `glyf` (rewriting composite component GIDs) and collect byte offsets.
     let mut new_glyf = Vec::new();
-    let mut new_loca = Vec::with_capacity((num_glyphs + 1) * 4);
-    for gid in 0..num_glyphs {
-        let cur = u32::try_from(new_glyf.len()).ok()?;
-        new_loca.extend_from_slice(&cur.to_be_bytes());
-        if retained.contains(&(gid as u16)) {
-            let start = offsets[gid];
-            let end = offsets[gid + 1];
-            if end > start {
-                new_glyf.extend_from_slice(&glyf[start..end]);
-                while !new_glyf.len().is_multiple_of(4) {
-                    new_glyf.push(0);
+    let mut new_offsets: Vec<usize> = Vec::with_capacity(new_num_glyphs + 1);
+    for &old_gid in &ordered_old_gids {
+        new_offsets.push(new_glyf.len());
+        let idx = usize::from(old_gid);
+        let start = offsets[idx];
+        let end = offsets[idx + 1];
+        if end > start {
+            let mut glyph = glyf[start..end].to_vec();
+            if glyph.len() >= 10 && read_i16_be(&glyph, 0)? < 0 {
+                let mut cursor = 10usize;
+                loop {
+                    if cursor + 4 > glyph.len() {
+                        break;
+                    }
+                    let flags = read_u16_be(&glyph, cursor)?;
+                    let comp_gid = read_u16_be(&glyph, cursor + 2)?;
+                    let mapped = gid_map.get(&comp_gid).copied().unwrap_or(0);
+                    glyph[cursor + 2..cursor + 4].copy_from_slice(&mapped.to_be_bytes());
+                    cursor += 4;
+                    cursor += if flags & ARG_1_AND_2_ARE_WORDS != 0 {
+                        4
+                    } else {
+                        2
+                    };
+                    if flags & WE_HAVE_A_SCALE != 0 {
+                        cursor += 2;
+                    } else if flags & WE_HAVE_AN_X_AND_Y_SCALE != 0 {
+                        cursor += 4;
+                    } else if flags & WE_HAVE_A_TWO_BY_TWO != 0 {
+                        cursor += 8;
+                    }
+                    if flags & MORE_COMPONENTS == 0 {
+                        break;
+                    }
                 }
+            }
+            new_glyf.extend_from_slice(&glyph);
+            // 2-byte alignment satisfies short (16-bit) `loca` offsets and saves padding bytes.
+            if !new_glyf.len().is_multiple_of(2) {
+                new_glyf.push(0);
             }
         }
     }
-    let final_off = u32::try_from(new_glyf.len()).ok()?;
-    new_loca.extend_from_slice(&final_off.to_be_bytes());
+    new_offsets.push(new_glyf.len());
 
-    // Normalize `head` table (clear volatile timestamps and checkSumAdjustment; set loca format 1).
+    // Emit short 16-bit `loca` (indexToLocFormat = 0) when possible, otherwise 32-bit.
+    let use_short_loca =
+        new_glyf.len() <= 0x1FFFE && new_offsets.iter().all(|off| off.is_multiple_of(2));
+    let new_loca_format: i16 = if use_short_loca { 0 } else { 1 };
+    let new_loca = if use_short_loca {
+        let mut buf = Vec::with_capacity(new_offsets.len() * 2);
+        for off in &new_offsets {
+            let half = u16::try_from(*off / 2).ok()?;
+            buf.extend_from_slice(&half.to_be_bytes());
+        }
+        buf
+    } else {
+        let mut buf = Vec::with_capacity(new_offsets.len() * 4);
+        for off in &new_offsets {
+            let full = u32::try_from(*off).ok()?;
+            buf.extend_from_slice(&full.to_be_bytes());
+        }
+        buf
+    };
+
+    // Rebuild compact `hmtx` with one full (advanceWidth, lsb) record per retained glyph.
+    let last_advance = read_u16_be(hmtx, (orig_num_hmetrics - 1) * 4)?;
+    let mut new_hmtx = Vec::with_capacity(new_num_glyphs * 4);
+    for &old_gid in &ordered_old_gids {
+        let idx = usize::from(old_gid);
+        let (advance, lsb) = if idx < orig_num_hmetrics {
+            let adv = read_u16_be(hmtx, idx * 4)?;
+            let lsb = read_i16_be(hmtx, idx * 4 + 2)?;
+            (adv, lsb)
+        } else {
+            let lsb_off = orig_num_hmetrics * 4 + (idx - orig_num_hmetrics) * 2;
+            let lsb = read_i16_be(hmtx, lsb_off)?;
+            (last_advance, lsb)
+        };
+        new_hmtx.extend_from_slice(&advance.to_be_bytes());
+        new_hmtx.extend_from_slice(&lsb.to_be_bytes());
+    }
+
+    // Update `maxp.numGlyphs` and `hhea.numberOfHMetrics`.
+    let mut new_maxp = maxp.to_vec();
+    new_maxp[4..6].copy_from_slice(&new_num_glyphs_u16.to_be_bytes());
+
+    let mut new_hhea = hhea.to_vec();
+    new_hhea[34..36].copy_from_slice(&new_num_glyphs_u16.to_be_bytes());
+
+    // Normalize `head` table (clear volatile timestamps and checkSumAdjustment; set loca format).
     let mut new_head = head.to_vec();
     new_head[8..12].fill(0); // checkSumAdjustment
     new_head[20..28].fill(0); // created
     new_head[28..36].fill(0); // modified
-    new_head[50..52].copy_from_slice(&1i16.to_be_bytes()); // indexToLocFormat = long (32-bit)
+    new_head[50..52].copy_from_slice(&new_loca_format.to_be_bytes());
+
+    // Emit format 3.0 `post` table (32 bytes, strips all glyph name strings).
+    let new_post = build_post_v3(source_tables.get(b"post").copied());
+
+    // Trim `name` table to essential font identification records (IDs 1, 2, 4, 6).
+    let new_name = source_tables.get(b"name").and_then(|t| trim_name_table(t));
+
+    // Emit minimal valid format 4 `cmap` stub (PDF Identity-H uses `/ToUnicode`).
+    let new_cmap = build_minimal_cmap();
 
     // Collect canonical tables in strict ascending tag order via BTreeMap.
     let mut out_tables: BTreeMap<[u8; 4], Vec<u8>> = BTreeMap::new();
@@ -182,11 +291,31 @@ pub fn subset_truetype_deterministic(
             b"head" => {
                 out_tables.insert(*tag, new_head.clone());
             }
+            b"hhea" => {
+                out_tables.insert(*tag, new_hhea.clone());
+            }
+            b"hmtx" => {
+                out_tables.insert(*tag, new_hmtx.clone());
+            }
+            b"maxp" => {
+                out_tables.insert(*tag, new_maxp.clone());
+            }
             b"loca" => {
                 out_tables.insert(*tag, new_loca.clone());
             }
             b"glyf" => {
                 out_tables.insert(*tag, new_glyf.clone());
+            }
+            b"post" => {
+                out_tables.insert(*tag, new_post.clone());
+            }
+            b"cmap" => {
+                out_tables.insert(*tag, new_cmap.clone());
+            }
+            b"name" => {
+                if let Some(ref trimmed) = new_name {
+                    out_tables.insert(*tag, trimmed.clone());
+                }
             }
             other => {
                 if let Some(&slice) = source_tables.get(other) {
@@ -198,7 +327,121 @@ pub fn subset_truetype_deterministic(
 
     let bytes = assemble_sfnt(&out_tables)?;
     let subset_tag = compute_subset_tag(data, &retained);
-    Some(SubsetFont { bytes, subset_tag })
+    Some(SubsetFont {
+        bytes,
+        subset_tag,
+        gid_map,
+    })
+}
+
+fn build_post_v3(source_post: Option<&[u8]>) -> Vec<u8> {
+    let mut out = vec![0u8; 32];
+    out[0..4].copy_from_slice(&0x0003_0000u32.to_be_bytes()); // format 3.0
+    if let Some(src) = source_post
+        && src.len() >= 16
+    {
+        // Copy italicAngle (4..8), underlinePosition (8..10), underlineThickness (10..12),
+        // and isFixedPitch (12..16).
+        out[4..16].copy_from_slice(&src[4..16]);
+    }
+    out
+}
+
+fn trim_name_table(name: &[u8]) -> Option<Vec<u8>> {
+    if name.len() < 6 {
+        return None;
+    }
+    let count = usize::from(read_u16_be(name, 2)?);
+    let string_offset = usize::from(read_u16_be(name, 4)?);
+    let records_end = 6usize.checked_add(count.checked_mul(12)?)?;
+    if records_end > name.len() || string_offset > name.len() {
+        return None;
+    }
+
+    // Keep at most one record per essential nameID (1=family, 2=subfamily, 4=full, 6=PostScript),
+    // preferring Windows Unicode BMP (platform 3, encoding 1, US English 0x0409).
+    const ESSENTIAL_IDS: &[u16] = &[1, 2, 4, 6];
+    let mut chosen: BTreeMap<u16, (u16, u16, u16, &[u8])> = BTreeMap::new();
+    for i in 0..count {
+        let base = 6 + i * 12;
+        let platform_id = read_u16_be(name, base)?;
+        let encoding_id = read_u16_be(name, base + 2)?;
+        let language_id = read_u16_be(name, base + 4)?;
+        let name_id = read_u16_be(name, base + 6)?;
+        let length = usize::from(read_u16_be(name, base + 8)?);
+        let offset = usize::from(read_u16_be(name, base + 10)?);
+        if !ESSENTIAL_IDS.contains(&name_id) {
+            continue;
+        }
+        let start = string_offset.checked_add(offset)?;
+        let end = start.checked_add(length)?;
+        if end > name.len() {
+            continue;
+        }
+        let is_win_en = platform_id == 3 && encoding_id == 1 && language_id == 0x0409;
+        let is_mac_en = platform_id == 1 && encoding_id == 0 && language_id == 0;
+        if is_win_en || (is_mac_en && !chosen.contains_key(&name_id)) {
+            chosen.insert(
+                name_id,
+                (platform_id, encoding_id, language_id, &name[start..end]),
+            );
+        }
+    }
+
+    if chosen.is_empty() {
+        return None;
+    }
+
+    let new_count = u16::try_from(chosen.len()).ok()?;
+    let new_string_offset = 6 + chosen.len() * 12;
+    let new_string_offset_u16 = u16::try_from(new_string_offset).ok()?;
+
+    let mut header = Vec::with_capacity(new_string_offset);
+    header.extend_from_slice(&0u16.to_be_bytes()); // format 0
+    header.extend_from_slice(&new_count.to_be_bytes());
+    header.extend_from_slice(&new_string_offset_u16.to_be_bytes());
+
+    let mut strings = Vec::new();
+    for (&name_id, &(platform_id, encoding_id, language_id, slice)) in &chosen {
+        let len_u16 = u16::try_from(slice.len()).ok()?;
+        let off_u16 = u16::try_from(strings.len()).ok()?;
+        header.extend_from_slice(&platform_id.to_be_bytes());
+        header.extend_from_slice(&encoding_id.to_be_bytes());
+        header.extend_from_slice(&language_id.to_be_bytes());
+        header.extend_from_slice(&name_id.to_be_bytes());
+        header.extend_from_slice(&len_u16.to_be_bytes());
+        header.extend_from_slice(&off_u16.to_be_bytes());
+        strings.extend_from_slice(slice);
+    }
+
+    header.extend_from_slice(&strings);
+    Some(header)
+}
+
+fn build_minimal_cmap() -> Vec<u8> {
+    // cmap header (4 bytes) + 1 encoding record (8 bytes) + format 4 subtable (24 bytes) = 36 bytes.
+    let mut out = Vec::with_capacity(36);
+    // cmap header: version=0, numTables=1
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(&1u16.to_be_bytes());
+    // EncodingRecord: platformID=3 (Windows), encodingID=1 (Unicode BMP), offset=12
+    out.extend_from_slice(&3u16.to_be_bytes());
+    out.extend_from_slice(&1u16.to_be_bytes());
+    out.extend_from_slice(&12u32.to_be_bytes());
+    // Format 4 subtable with 1 sentinel segment (0xFFFF..=0xFFFF -> gid 0)
+    out.extend_from_slice(&4u16.to_be_bytes()); // format
+    out.extend_from_slice(&24u16.to_be_bytes()); // length
+    out.extend_from_slice(&0u16.to_be_bytes()); // language
+    out.extend_from_slice(&2u16.to_be_bytes()); // segCountX2 = 1 * 2
+    out.extend_from_slice(&2u16.to_be_bytes()); // searchRange = 2 * 2^floor(log2(1))
+    out.extend_from_slice(&0u16.to_be_bytes()); // entrySelector = floor(log2(1))
+    out.extend_from_slice(&0u16.to_be_bytes()); // rangeShift = segCountX2 - searchRange
+    out.extend_from_slice(&0xFFFFu16.to_be_bytes()); // endCode[0]
+    out.extend_from_slice(&0u16.to_be_bytes()); // reservedPad
+    out.extend_from_slice(&0xFFFFu16.to_be_bytes()); // startCode[0]
+    out.extend_from_slice(&1i16.to_be_bytes()); // idDelta[0] (0xFFFF + 1 = 0 mod 65536)
+    out.extend_from_slice(&0u16.to_be_bytes()); // idRangeOffset[0]
+    out
 }
 
 fn parse_loca(
