@@ -223,6 +223,17 @@ def run_session_jobs(
     return results, pdfs, stderr_bytes.decode("utf-8", errors="replace")
 
 
+def verify_rollback_binding(*, manifest_path: Path, expected_manifest_sha: str,
+                            candidate: Path, baseline: Path, sbom: Path, policy: Path) -> None:
+    """Revalidate the frozen local manifest and the exact recovery executable."""
+    if sha256_file(manifest_path) != expected_manifest_sha:
+        raise ValueError("candidate manifest changed")
+    verified = verify_manifest(manifest_path=manifest_path, binary_path=candidate,
+                               sbom_path=sbom, slo_policy_path=policy)
+    if verified["rollback_sha256"] != sha256_file(baseline):
+        raise ValueError("rollback target does not match baseline executable")
+
+
 def stratified_indices(workload: list[dict[str, Any]], percent: int, minimum: int, rng: random.Random) -> list[int]:
     """Sample without replacement, covering available classes before adding more."""
     groups: dict[str, list[int]] = {}
@@ -566,8 +577,14 @@ def run_pilot(
         sbom_path = tmp / "sbom.cdx.json"
         manifest_path = tmp / "release-manifest.json"
         sbom = generate_sbom(output_path=sbom_path)
+        baseline_snapshot = tmp / "baseline-worker"
+        baseline_digest = sha256_file(baseline_worker_bin)
+        shutil.copy2(baseline_worker_bin, baseline_snapshot)
+        if sha256_file(baseline_snapshot) != baseline_digest:
+            raise ValueError("baseline changed while making local snapshot")
         manifest = generate_manifest(
             binary_path=worker_bin,
+            rollback_target_sha256=baseline_digest,
             sbom_path=sbom_path,
             slo_policy_path=slo_policy_path,
             output_path=manifest_path,
@@ -593,17 +610,20 @@ def run_pilot(
         except ValueError:
             tamper_rejected = True
 
+        manifest_digest = sha256_file(manifest_path)
+        verify_rollback_binding(manifest_path=manifest_path, expected_manifest_sha=manifest_digest,
+                                candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path)
         baseline_manifest_path = tmp / "baseline-manifest.json"
-        baseline_manifest = generate_manifest(binary_path=baseline_worker_bin, sbom_path=sbom_path,
+        baseline_manifest = generate_manifest(binary_path=baseline_snapshot, sbom_path=sbom_path,
             slo_policy_path=slo_policy_path, output_path=baseline_manifest_path)
         baseline_verified = verify_manifest(manifest_path=baseline_manifest_path,
-            binary_path=baseline_worker_bin, sbom_path=sbom_path, slo_policy_path=slo_policy_path)
+            binary_path=baseline_snapshot, sbom_path=sbom_path, slo_policy_path=slo_policy_path)
 
         # 2. Shadow mode + observability + PII redaction check on real-corpus + deterministic workload
         shadow_metrics_json = tmp / "shadow-metrics.json"
         shadow_metrics_prom = tmp / "shadow-metrics.prom"
         base_cmd = [
-            str(baseline_worker_bin),
+            str(baseline_snapshot),
             "--session",
             "--native",
             "--allow-asset-dir",
@@ -784,7 +804,11 @@ def run_pilot(
         recovery_res: list[dict[str, Any]] = []
         recovery_structural_ok = False
         if rollback_report["rollback_triggered"]:
+            verify_rollback_binding(manifest_path=manifest_path, expected_manifest_sha=manifest_digest,
+                                    candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path)
             recovery_res, recovery_pdfs, _ = run_session_jobs(base_cmd, shadow_frames)
+            verify_rollback_binding(manifest_path=manifest_path, expected_manifest_sha=manifest_digest,
+                                    candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path)
             structural_checks: list[bool] = []
             for item, r_pdf in zip(workload, recovery_pdfs):
                 if r_pdf is None:
@@ -866,6 +890,9 @@ def run_pilot(
         "catalog_sha256": sha256_file(catalog_path),
         "worker_sha256": manifest["artifact"]["sha256"],
         "baseline_worker_sha256": baseline_manifest["artifact"]["sha256"],
+        "candidate_manifest_sha256": manifest_digest,
+        "rollback_target_sha256": manifest["rollback_target"]["sha256"],
+        "rollback_binding_checked_before_and_after_recovery": rollback_report["rollback_triggered"],
         "binary_comparison": "same_binary" if manifest["artifact"]["sha256"] == baseline_manifest["artifact"]["sha256"] else "distinct_binaries",
         "deployment_gate_passed": False,
         "workload_summary": {
