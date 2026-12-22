@@ -221,7 +221,8 @@ pub struct LayoutColumns {
 /// A laid-out vertical block of lines, a table, or a multi-column container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutBlock {
-    /// Some for a flex column, including a zero gutter.
+    pub grid_row: bool,
+    /// Some for a flex column or grid, including a zero gutter.
     pub flex_gap_pt: Option<f32>,
     /// Paint translation only. Never included in flow measurements.
     pub relative_offset_pt: (f32, f32),
@@ -755,6 +756,7 @@ fn layout_raw_items(
                     || !anchor_ids.is_empty();
                 if !lines.is_empty() || has_box_chrome {
                     layout_blocks.push(LayoutBlock {
+                        grid_row: false,
                         flex_gap_pt: None,
                         relative_offset_pt: if style.relative {
                             let [top, right, bottom, left] = style.insets_pt;
@@ -844,6 +846,7 @@ fn layout_raw_items(
                     )?;
                     if !cap_lines.is_empty() {
                         layout_blocks.push(LayoutBlock {
+                            grid_row: false,
                             flex_gap_pt: None,
                             relative_offset_pt: (0.0, 0.0),
                             margin_top_pt: cap_mt,
@@ -885,6 +888,7 @@ fn layout_raw_items(
                     layout_table(&node, &style, containing_w, mode, limits, diagnostics, text)?;
                 let cap_present = !node.captions.is_empty();
                 layout_blocks.push(LayoutBlock {
+                    grid_row: false,
                     flex_gap_pt: None,
                     relative_offset_pt: (0.0, 0.0),
                     margin_top_pt: margin_top,
@@ -970,6 +974,7 @@ fn layout_raw_items(
                     color: style.column_rule.effective_color(style.color),
                 };
                 layout_blocks.push(LayoutBlock {
+                    grid_row: false,
                     flex_gap_pt: None,
                     relative_offset_pt: (0.0, 0.0),
                     margin_top_pt: margin_top,
@@ -1063,15 +1068,44 @@ fn layout_raw_items(
                 } else {
                     None
                 };
-                let children =
-                    layout_raw_items(items, content_width, mode, limits, diagnostics, text)?;
+                let children = if style.grid {
+                    let gap = style.column_gap_pt.unwrap_or_default();
+                    let track = (content_width - gap * (style.grid_tracks - 1) as f32)
+                        / style.grid_tracks as f32;
+                    if !track.is_finite() || track <= 0. {
+                        return Err(RenderError::new(
+                            ErrorCode::UnsupportedFeature,
+                            PipelineStage::Layout,
+                            "Grid gaps leave no track width",
+                            diagnostics.clone(),
+                        ));
+                    }
+                    let cells = layout_raw_items(items, track, mode, limits, diagnostics, text)?;
+                    if cells.iter().any(|cell| {
+                        cell.margin_left_pt + cell.box_width_pt > track + 1e-4
+                            || cell.lines.iter().any(|line| {
+                                line.width_pt + line.x_indent_pt > cell.available_width_pt + 1e-4
+                            })
+                    }) {
+                        return Err(RenderError::new(
+                            ErrorCode::UnsupportedFeature,
+                            PipelineStage::Layout,
+                            "Grid item overflows its equal track",
+                            diagnostics.clone(),
+                        ));
+                    }
+                    grid_rows(cells, &style, content_width, track + gap)
+                } else {
+                    layout_raw_items(items, content_width, mode, limits, diagnostics, text)?
+                };
                 if !children.is_empty()
                     || element_has_box_chrome(&style)
                     || list_marker.is_some()
                     || !anchor_ids.is_empty()
                 {
                     layout_blocks.push(LayoutBlock {
-                        flex_gap_pt: style.flex_column.then_some(style.row_gap_pt),
+                        grid_row: false,
+                        flex_gap_pt: (style.flex_column || style.grid).then_some(style.row_gap_pt),
                         relative_offset_pt: (0.0, 0.0),
                         margin_top_pt: margin_top,
                         margin_bottom_pt: margin_bottom,
@@ -1106,6 +1140,70 @@ fn layout_raw_items(
     }
 
     Ok(layout_blocks)
+}
+
+// Keep source order for navigation and glyph accounting. Only the inline offset
+// depends on direction, including for a partially filled last row.
+fn grid_rows(
+    cells: Vec<LayoutBlock>,
+    style: &ComputedStyle,
+    width: f32,
+    stride: f32,
+) -> Vec<LayoutBlock> {
+    fn boundary(values: impl Iterator<Item = BreakValue>) -> BreakValue {
+        values
+            .max_by_key(|b| match b {
+                BreakValue::Auto => 0,
+                BreakValue::Avoid => 1,
+                BreakValue::Page => 2,
+            })
+            .unwrap_or_default()
+    }
+    let mut rows = Vec::new();
+    let mut cells = cells.into_iter();
+    while cells.len() > 0 {
+        let mut children: Vec<_> = cells.by_ref().take(style.grid_tracks).collect();
+        for (i, c) in children.iter_mut().enumerate() {
+            let col = if style.direction == crate::styles::TextDirection::Rtl {
+                style.grid_tracks - 1 - i
+            } else {
+                i
+            };
+            c.margin_left_pt += col as f32 * stride;
+        }
+        rows.push(LayoutBlock {
+            grid_row: true,
+            flex_gap_pt: None,
+            relative_offset_pt: (0., 0.),
+            margin_top_pt: 0.,
+            margin_bottom_pt: 0.,
+            margin_left_pt: 0.,
+            available_width_pt: width,
+            padding_top_pt: 0.,
+            padding_right_pt: 0.,
+            padding_bottom_pt: 0.,
+            padding_left_pt: 0.,
+            box_width_pt: width,
+            box_height_pt: None,
+            background_color: None,
+            borders: ResolvedBorders::default(),
+            border_radius_pt: 0.,
+            opacity: 1.,
+            lines: Vec::new(),
+            list_marker: None,
+            table: None,
+            columns: None,
+            break_before: boundary(children.iter().map(|c| c.break_before)),
+            break_after: boundary(children.iter().map(|c| c.break_after)),
+            break_inside: BreakValue::Avoid,
+            orphans: 1,
+            widows: 1,
+            anchor_ids: Vec::new(),
+            heading: None,
+            children,
+        });
+    }
+    rows
 }
 
 /// Shapes a single pre-resolved text string using a [`ComputedStyle`], used for `@page` margin boxes.
@@ -1696,7 +1794,7 @@ fn collect_blocks(
                     });
 
                     let child_list = ListCounterState::from_container(tag, attrs, children);
-                    if style.flex_column || element_has_box_chrome(style) {
+                    if style.grid || style.flex_column || element_has_box_chrome(style) {
                         let mut container_items = Vec::new();
                         let inner_style = anonymous_wrapper_style(style);
                         let mut child_ids = Vec::new();
@@ -2025,7 +2123,7 @@ fn collect_inline_or_nested(
                     });
 
                     let child_list = ListCounterState::from_container(tag, attrs, children);
-                    if style.flex_column || element_has_box_chrome(style) {
+                    if style.grid || style.flex_column || element_has_box_chrome(style) {
                         let mut container_items = Vec::new();
                         let inner_style = anonymous_wrapper_style(style);
                         let mut inner_child_ids = Vec::new();

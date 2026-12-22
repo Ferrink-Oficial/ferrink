@@ -477,6 +477,13 @@ fn item_gap(parent: &LayoutBlock, before: &LayoutBlock, after: &LayoutBlock) -> 
 }
 
 fn block_height(block: &LayoutBlock) -> f32 {
+    if block.grid_row {
+        return block
+            .children
+            .iter()
+            .map(|c| c.margin_top_pt + block_height(c) + c.margin_bottom_pt)
+            .fold(0., f32::max);
+    }
     if let Some(table) = &block.table {
         let rows_h: f32 = table.rows.iter().map(|row| row.height_pt).sum();
         let v_spacing = if table.border_collapse == BorderCollapse::Separate {
@@ -591,6 +598,41 @@ fn paginate_block(
     glyphs_remaining: &mut usize,
     nav: &mut NavRecorder,
 ) -> Result<(), RenderError> {
+    if block.grid_row {
+        let page = pages.len() - 1;
+        if *y + box_height > bottom + 1e-4 {
+            return Err(indivisible_error(
+                diagnostics,
+                "Grid row cannot fit on one page",
+            ));
+        }
+        for child in &block.children {
+            let mut cy = *y + child.margin_top_pt;
+            nav.record_block(child, page, cy);
+            paginate_block(
+                child,
+                block_height(child),
+                x + child.margin_left_pt,
+                top,
+                bottom,
+                layout,
+                limits,
+                diagnostics,
+                pages,
+                &mut cy,
+                glyphs_remaining,
+                nav,
+            )?;
+            if pages.len() != page + 1 {
+                return Err(indivisible_error(
+                    diagnostics,
+                    "Grid items cannot cross a page boundary",
+                ));
+            }
+        }
+        *y += box_height;
+        return Ok(());
+    }
     if !block.children.is_empty() {
         return paginate_container_block(
             block,
@@ -2080,7 +2122,7 @@ fn paginate_table(
             required = header_height + first_body_height;
         }
         if header_height > page_height + 1e-4 || (capacity <= 1e-4 && band_height > 0.0) {
-            return Err(indivisible_table_error(
+            return Err(indivisible_error(
                 diagnostics,
                 "table header leaves no room for body content",
             ));
@@ -2181,7 +2223,7 @@ fn paginate_table(
                 .iter()
                 .any(|line| line.line_height_pt > capacity + 1e-4)
         }) {
-            return Err(indivisible_table_error(
+            return Err(indivisible_error(
                 diagnostics,
                 "table cell line exceeds the page area below its header",
             ));
@@ -2339,7 +2381,7 @@ struct CellFragment<'a> {
     remaining_text: f32,
 }
 
-fn indivisible_table_error(diagnostics: &[Diagnostic], message: &str) -> RenderError {
+fn indivisible_error(diagnostics: &[Diagnostic], message: &str) -> RenderError {
     RenderError::new(
         ErrorCode::UnsupportedFeature,
         PipelineStage::Fragmentation,

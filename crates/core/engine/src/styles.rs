@@ -412,6 +412,8 @@ pub struct ComputedStyle {
     pub min_height: Dimension,
     pub max_height: Dimension,
     pub flex_column: bool,
+    pub grid: bool,
+    pub grid_tracks: usize,
     pub row_gap_pt: f32,
     pub relative: bool,
     /// Physical offsets in top, right, bottom, left order. None means auto.
@@ -485,6 +487,8 @@ impl ComputedStyle {
             min_height: Dimension::Auto,
             max_height: Dimension::Auto,
             flex_column: false,
+            grid: false,
+            grid_tracks: 0,
             row_gap_pt: 0.,
             relative: false,
             insets_pt: [None; 4],
@@ -554,6 +558,8 @@ impl ComputedStyle {
             min_height: Dimension::Auto,
             max_height: Dimension::Auto,
             flex_column: false,
+            grid: false,
+            grid_tracks: 0,
             row_gap_pt: 0.,
             relative: false,
             insets_pt: [None; 4],
@@ -674,6 +680,14 @@ const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
     "grid-column",
     "grid-row",
     "grid-area",
+    "grid-template",
+    "grid-column-start",
+    "grid-column-end",
+    "grid-row-start",
+    "grid-row-end",
+    "grid-gap",
+    "grid-row-gap",
+    "grid-column-gap",
     "justify-items",
     "justify-self",
     "place-items",
@@ -1027,6 +1041,9 @@ enum CssPropertyValue {
     MinHeight(DimensionSpec),
     MaxHeight(DimensionSpec),
     FlexColumn,
+    Grid,
+    GridTracks(usize),
+    Gap(f32),
     RowGap(f32),
     Relative(bool),
     Inset(usize, Option<f32>),
@@ -1417,8 +1434,9 @@ fn style_node(
                 diagnostics,
             )?;
 
-            if computed.flex_column
-                && (ancestors.last().is_none_or(|a| a.element.tag != "body")
+            if (computed.flex_column || computed.grid)
+                && ((computed.grid && computed.grid_tracks == 0)
+                    || ancestors.last().is_none_or(|a| a.element.tag != "body")
                     || parent_style.column_count.is_some()
                     || parent_style.column_width_pt.is_some()
                     || !auto_column_box(&computed)
@@ -1430,7 +1448,20 @@ fn style_node(
                         } => {
                             style.display != Display::None
                                 && (style.display != Display::Block
+                                    || style.grid
+                                    || style.flex_column
                                     || !auto_column_box(style)
+                                    || (computed.grid
+                                        && (!has_grid_text(children)
+                                            || style.background_color.is_some()
+                                            || [
+                                                style.border_top,
+                                                style.border_bottom,
+                                                style.border_left,
+                                                style.border_right,
+                                            ]
+                                            .iter()
+                                            .any(|b| b.effective_width_pt() > 0.)))
                                     || children.iter().all(
                                         |n| matches!(n, StyledNode::Text(t) if t.trim().is_empty()),
                                     )
@@ -1444,11 +1475,16 @@ fn style_node(
                         "unsupported-css-value",
                         PipelineStage::Styles,
                         "display",
-                        "Flex columns require an auto-sized body child with leaf block items",
+                        if computed.grid {
+                            "Grid requires 2–8 equal 1fr tracks on an auto-sized body child with undecorated leaf text blocks"
+                        } else {
+                            "Flex columns require an auto-sized body child with leaf block items"
+                        },
                     )
                     .with_affects_layout(true),
                 );
                 computed.flex_column = false;
+                computed.grid = false;
             }
 
             // Nested containers, cells and columns have different fragmentation paths.
@@ -1502,6 +1538,16 @@ fn auto_column_box(style: &ComputedStyle) -> bool {
         ]
         .iter()
         .all(|v| *v == Dimension::Auto)
+}
+
+fn has_grid_text(nodes: &[StyledNode]) -> bool {
+    nodes.iter().any(|node| match node {
+        StyledNode::Text(text) => !text.trim().is_empty(),
+        StyledNode::Element {
+            style, children, ..
+        } => style.display == Display::Inline && has_grid_text(children),
+        StyledNode::LineBreak => false,
+    })
 }
 
 fn contains_block(nodes: &[StyledNode]) -> bool {
@@ -1754,12 +1800,24 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
             style.text_align_explicit = true;
         }
         CssPropertyValue::Color(c) => style.color = *c,
+        CssPropertyValue::Grid => {
+            style.grid = true;
+            style.flex_column = false;
+            style.display = Display::Block;
+        }
+        CssPropertyValue::GridTracks(n) => style.grid_tracks = *n,
+        CssPropertyValue::Gap(g) => {
+            style.column_gap_pt = Some(*g);
+            style.row_gap_pt = *g;
+        }
         CssPropertyValue::FlexColumn => {
+            style.grid = false;
             style.display = Display::Block;
             style.flex_column = true;
         }
         CssPropertyValue::RowGap(gap) => style.row_gap_pt = *gap,
         CssPropertyValue::Display(d) => {
+            style.grid = false;
             style.flex_column = false;
             style.display = *d;
             style.is_block = d.is_block_like();
@@ -3519,19 +3577,37 @@ fn parse_declaration_block(
         }
 
         let parsed = match prop.as_str() {
+            "display" if val_no_imp.eq_ignore_ascii_case("grid") => {
+                PropertyParse::Supported(CssPropertyValue::Grid)
+            }
+            "grid-template-columns" => {
+                let mut tracks = val_no_imp.split_ascii_whitespace();
+                let n = tracks.clone().count();
+                if (2..=8).contains(&n) && tracks.all(|t| t.eq_ignore_ascii_case("1fr")) {
+                    PropertyParse::Supported(CssPropertyValue::GridTracks(n))
+                } else {
+                    PropertyParse::UnsupportedFeature(
+                        "Grid requires two to eight literal 1fr tracks".into(),
+                    )
+                }
+            }
             "display" if has_column && val_no_imp.eq_ignore_ascii_case("flex") => {
                 PropertyParse::Supported(CssPropertyValue::FlexColumn)
             }
             "flex-direction" if val_no_imp.eq_ignore_ascii_case("column") => continue,
-            "gap" | "row-gap" if has_column => {
-                parse_nonneg_length_pt(&val_no_imp.to_ascii_lowercase())
-                    .map(|v| PropertyParse::Supported(CssPropertyValue::RowGap(v)))
-                    .unwrap_or_else(|| {
-                        PropertyParse::UnsupportedFeature(
-                            "column gap requires a single absolute length".into(),
-                        )
+            "gap" | "row-gap" => parse_nonneg_length_pt(&val_no_imp.to_ascii_lowercase())
+                .map(|v| {
+                    PropertyParse::Supported(if prop == "gap" {
+                        CssPropertyValue::Gap(v)
+                    } else {
+                        CssPropertyValue::RowGap(v)
                     })
-            }
+                })
+                .unwrap_or_else(|| {
+                    PropertyParse::UnsupportedFeature(
+                        "column gap requires a single absolute length".into(),
+                    )
+                }),
             _ => parse_supported_property(&prop, val_no_imp),
         };
         match parsed {
