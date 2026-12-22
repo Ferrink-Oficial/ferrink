@@ -297,9 +297,22 @@ pub(crate) fn paginate_document_with_cancel(
         if let Some(next) = layout.blocks.get(index + 1)
             && avoided_boundary(block.break_after, next.break_before)
         {
-            // Preserve the remaining suffix even if the full group did not fit
-            // after a retained top margin or another forced boundary.
-            if keep_heights[index] <= capacity + 1e-4 {
+            let next_breakable_text = !next.lines.is_empty()
+                && next.break_inside != BreakValue::Avoid
+                && next.break_after != BreakValue::Avoid
+                && next.table.is_none()
+                && next.columns.is_none();
+            if next_breakable_text {
+                let leading_height = minimum_block_start(next, heights[index + 1], capacity);
+                let pair = heights[index]
+                    + adjoining_margin(block.margin_bottom_pt, next.margin_top_pt)
+                    + leading_height;
+                if pair <= capacity + 1e-4 {
+                    keep_height = keep_height.max(pair);
+                }
+            } else if keep_heights[index] <= capacity + 1e-4 {
+                // Preserve the remaining suffix even if the full group did not fit
+                // after a retained top margin or another forced boundary.
                 keep_height = keep_heights[index];
             } else if heights[index + 1] > capacity + 1e-4 {
                 // A short successor can move with its own suffix. Moving this
@@ -1826,7 +1839,7 @@ fn pack_columns_step(
             if b.lines.is_empty() || b.table.is_some() {
                 let bh = block_height(b);
                 let gap = if first_in_col {
-                    0.0
+                    if b_idx == 0 { b.margin_top_pt } else { 0.0 }
                 } else {
                     adjoining_margin(prev_mb, b.margin_top_pt)
                 };
@@ -1856,6 +1869,8 @@ fn pack_columns_step(
 
             let gap = if l_idx == 0 && !first_in_col {
                 adjoining_margin(prev_mb, b.margin_top_pt)
+            } else if b_idx == 0 && l_idx == 0 {
+                b.margin_top_pt
             } else {
                 0.0
             };

@@ -320,6 +320,7 @@ struct ResolvedReplacedBox {
     background_color: Option<Color>,
     border_radius_pt: f32,
     opacity: f32,
+    is_block: bool,
 }
 
 impl ResolvedReplacedBox {
@@ -1298,7 +1299,7 @@ pub fn shape_margin_box_line(
     let mut work = TextWork::new(fonts, true, false);
     let resolved = resolve_units_and_fonts(&pieces, 0.0, mode, limits, diagnostics, &mut work)?;
     let bidi = ParagraphLayout::new(&resolved, style);
-    let line = build_shaped_line(&resolved, fonts, true, 0.0, &bidi, 0);
+    let line = build_shaped_line(&resolved, fonts, true, 0.0, &bidi, 0, None);
     let glyph_count: usize = line.runs.iter().map(|r| r.glyphs.len()).sum();
     check_glyph_limit(glyph_count, limits, diagnostics)?;
     Ok(line)
@@ -3587,6 +3588,7 @@ fn resolve_replaced_box(
         background_color: style.background_color,
         border_radius_pt: style.border_radius_pt,
         opacity: style.opacity,
+        is_block: style.display.is_block_like(),
     }
 }
 
@@ -3893,6 +3895,18 @@ fn wrap_resolved_units(
     }
 
     let white_space = block_style.white_space;
+    let strut = fonts
+        .select_font(
+            &block_style.font_family,
+            block_style.font_weight,
+            block_style.font_style,
+        )
+        .and_then(|font_id| fonts.get(font_id))
+        .map(|face| LineStrut {
+            ascent_pt: f32::from(face.ascender) * block_style.font_size_pt / 1000.0,
+            descent_pt: f32::from(face.descender) * block_style.font_size_pt / 1000.0,
+            line_height_pt: block_style.line_height.resolve_pt(block_style.font_size_pt),
+        });
     let bidi = ParagraphLayout::new(units, block_style);
     let mut full_text = String::new();
     let mut unit_end_bytes = Vec::with_capacity(units.len());
@@ -3961,6 +3975,7 @@ fn wrap_resolved_units(
                 cur_indent(&lines),
                 &bidi,
                 line_start,
+                strut,
             );
             text.glyphs += line_glyph_count(&line);
             check_glyph_limit(text.glyphs, limits, diagnostics)?;
@@ -3991,8 +4006,15 @@ fn wrap_resolved_units(
                         }
                     }
                     let slice = trim_slice_end(&units[pos..fit_end], preserve_trailing_ws);
-                    let line =
-                        build_shaped_line(slice, fonts, false, cur_indent(&lines), &bidi, pos);
+                    let line = build_shaped_line(
+                        slice,
+                        fonts,
+                        false,
+                        cur_indent(&lines),
+                        &bidi,
+                        pos,
+                        strut,
+                    );
                     text.glyphs += line_glyph_count(&line);
                     check_glyph_limit(text.glyphs, limits, diagnostics)?;
                     lines.push(line);
@@ -4017,6 +4039,7 @@ fn wrap_resolved_units(
                 cur_indent(&lines),
                 &bidi,
                 line_start,
+                strut,
             );
             text.glyphs += line_glyph_count(&line);
             check_glyph_limit(text.glyphs, limits, diagnostics)?;
@@ -4050,8 +4073,15 @@ fn wrap_resolved_units(
                         }
                     }
                     let slice = trim_slice_end(&units[pos..fit_end], preserve_trailing_ws);
-                    let line =
-                        build_shaped_line(slice, fonts, false, cur_indent(&lines), &bidi, pos);
+                    let line = build_shaped_line(
+                        slice,
+                        fonts,
+                        false,
+                        cur_indent(&lines),
+                        &bidi,
+                        pos,
+                        strut,
+                    );
                     text.glyphs += line_glyph_count(&line);
                     check_glyph_limit(text.glyphs, limits, diagnostics)?;
                     lines.push(line);
@@ -4073,7 +4103,15 @@ fn wrap_resolved_units(
     if line_start < units.len() {
         let slice = trim_slice_end(&units[line_start..], preserve_trailing_ws);
         if !slice.is_empty() {
-            let line = build_shaped_line(slice, fonts, true, cur_indent(&lines), &bidi, line_start);
+            let line = build_shaped_line(
+                slice,
+                fonts,
+                true,
+                cur_indent(&lines),
+                &bidi,
+                line_start,
+                strut,
+            );
             text.glyphs += line_glyph_count(&line);
             check_glyph_limit(text.glyphs, limits, diagnostics)?;
             lines.push(line);
@@ -4299,6 +4337,13 @@ impl ParagraphLayout {
     }
 }
 
+#[derive(Clone, Copy)]
+struct LineStrut {
+    ascent_pt: f32,
+    descent_pt: f32,
+    line_height_pt: f32,
+}
+
 fn build_shaped_line(
     units: &[ResolvedUnit],
     fonts: &FontCatalog,
@@ -4306,6 +4351,7 @@ fn build_shaped_line(
     x_indent_pt: f32,
     bidi: &ParagraphLayout,
     start: usize,
+    strut: Option<LineStrut>,
 ) -> LayoutLine {
     let mut runs = Vec::new();
     let mut raw_replaced: Vec<(f32, ResolvedReplacedBox)> = Vec::new();
@@ -4315,6 +4361,7 @@ fn build_shaped_line(
     let mut ascent_pt = 0.0f32;
     let mut descent_pt = 0.0f32;
     let mut max_rep_outer_h = 0.0f32;
+    let mut has_replaced = false;
     let text_align = bidi.align;
     for (seg, is_rtl) in bidi.segments(units, start) {
         match seg {
@@ -4345,6 +4392,9 @@ fn build_shaped_line(
                 runs.push(run);
             }
             GroupedSegment::Replaced(rep) => {
+                if !rep.is_block {
+                    has_replaced = true;
+                }
                 let outer_h = rep.outer_height_pt();
                 max_rep_outer_h = max_rep_outer_h.max(outer_h);
                 ascent_pt = ascent_pt.max(outer_h);
@@ -4355,7 +4405,12 @@ fn build_shaped_line(
             GroupedSegment::InlineBox(ib) => {
                 let outer_h = ib.outer_height_pt;
                 max_rep_outer_h = max_rep_outer_h.max(outer_h);
-                ascent_pt = ascent_pt.max(outer_h);
+                if !matches!(
+                    ib.vertical_align,
+                    VerticalAlign::Top | VerticalAlign::Bottom
+                ) {
+                    ascent_pt = ascent_pt.max(outer_h);
+                }
                 let start_x = width_pt;
                 width_pt += ib.outer_width_pt;
                 raw_boxes.push((start_x, ib));
@@ -4365,22 +4420,46 @@ fn build_shaped_line(
 
     let content_height = (ascent_pt - descent_pt).max(1.0);
     let has_non_text = !raw_replaced.is_empty() || !raw_boxes.is_empty();
-    let line_height_pt = if runs.is_empty() && has_non_text {
-        max_rep_outer_h.max(1.0)
+    let (line_height_pt, baseline_from_top) = if runs.is_empty() && has_replaced {
+        // CSS 2.1 §10.8.1: inline replaced elements sit on the baseline above the
+        // containing block's zero-width strut (descender + half-leading).
+        if let Some(s) = strut {
+            let strut_content_h = (s.ascent_pt - s.descent_pt).max(1.0);
+            let strut_half_leading = (s.line_height_pt - strut_content_h) * 0.5;
+            let strut_above = s.ascent_pt + strut_half_leading;
+            let strut_below = (-s.descent_pt + strut_half_leading).max(0.0);
+            let max_above = strut_above.max(max_rep_outer_h);
+            ascent_pt = ascent_pt.max(s.ascent_pt);
+            descent_pt = descent_pt.min(s.descent_pt);
+            (
+                (max_above + strut_below).max(s.line_height_pt).max(1.0),
+                max_above,
+            )
+        } else {
+            let lh = max_rep_outer_h.max(1.0);
+            let leading_top = ((lh - content_height) * 0.5).max(0.0);
+            (lh, leading_top + ascent_pt)
+        }
+    } else if runs.is_empty() && has_non_text {
+        let lh = max_rep_outer_h.max(1.0);
+        let leading_top = ((lh - content_height) * 0.5).max(0.0);
+        (lh, leading_top + ascent_pt)
     } else if !has_non_text {
-        if text_line_height_pt == 0.0 {
+        let lh = if text_line_height_pt == 0.0 {
             14.0
         } else {
             text_line_height_pt
-        }
+        };
+        let leading_top = ((lh - content_height) * 0.5).max(0.0);
+        (lh, leading_top + ascent_pt)
     } else {
-        text_line_height_pt
+        let lh = text_line_height_pt
             .max(content_height)
             .max(max_rep_outer_h)
-            .max(14.0)
+            .max(14.0);
+        let leading_top = ((lh - content_height) * 0.5).max(0.0);
+        (lh, leading_top + ascent_pt)
     };
-    let leading_top = ((line_height_pt - content_height) * 0.5).max(0.0);
-    let baseline_from_top = leading_top + ascent_pt;
 
     let mut images = Vec::new();
     let mut svgs = Vec::new();
