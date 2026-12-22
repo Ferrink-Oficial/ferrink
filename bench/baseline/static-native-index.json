@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "algorithm": "sha256",
+  "directories": [
+    "comparison",
+    "readiness"
+  ],
+  "files": {
+    "README.md": "bb563bd087b654d38494dc30fe0906f265521188577c6cae0308a46ee03dd962",
+    "comparison/comparison.json": "e982b2ffb4463f53446f3a6e564a8b41ecfcaf1734a039215227e5c354aa9f8d",
+    "cost-policy.json": "f5744b9f3d51a086844c0335dc4c8c8faa3b3dcacd15f89b3683ac167d461280",
+    "fidelity-audit.json": "e2ab1cce11331f189f658985839773c98b9f6228167dba5bbd40b98ed5dee8a0",
+    "fidelity-contract.json": "01d648e9761d3944cc4a173bd45c48048117fe654198c16b155a67e54b3d0c6e",
+    "ledger.json": "0f5bd3acc1746888943ca609e0f18a6d9dd340724ed1af82a392dfb9da1863f9",
+    "plan.json": "03b0ce5ec4d753b3e824f6c10006c9cb0c3b2774557afa3f70bb5c775c0c7bd7",
+    "readiness-manifest.json": "c0eb6c6947ada39d6c753ebfe3b7f9e60ec955f2258a425ef0f88d4e3843fcce",
+    "readiness/readiness.json": "407037948a4845ec6fc2a379a4eafd822d1ed088f6de041b31cf881628e7935b",
+    "results.csv": "d7642e0248865e3ce0138d10e7af7bed8f79511e0a5f5ece79f0394b5b300412",
+    "results.json": "0b2c999291c04132146cf2408f0345a2f8de923cff7a6214dc6a49a8cd390a77",
+    "summary.md": "e8522338eaab2e4d90d093476583d1152f64f009ead5b39ccbdebe71173915d0"
+  }
+}

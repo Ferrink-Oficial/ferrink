@@ -4,6 +4,9 @@
 ## Sin publicar
 
 - Añade `position: relative` en bloques hijos directos de `body` con contenido en línea (#35). [CLI](usage.md)
+
+- Añade el baseline diagnóstico nativo estático intermedio de 17 casos (`bench/baseline/static-native/`, índice SHA-256 verificado `bench/baseline/static-native-index.json`, auditoría separada textual/estructural/visual `fidelity-audit.json`, `ledger.json`, `comparison/comparison.json`, `readiness/readiness.json`, `m5-dedicated-gate-template.json` y `tests/test_m5_static_baseline.py`; `102/102` lotes auditados entre `candidate`, WeasyPrint `70.0` y Chromium `158.0.8127.36`, `0` fallos). Los resultados en VM compartida siguen siendo diagnósticos e `inconclusive`; los Issues `#39` y `#5` permanecen abiertos pendientes de runner dedicado y runtime JS de M8 (`#36`).
+
 - Completa las evaluaciones, benchmarks diagnósticos locales, reconciliación de bidi en el roadmap (eliminando menciones obsoletas a `bidi-rtl-unsupported` en docs activos EN/pt-BR/ES y alineando `text-align: start|end` en `diagnostics.rs` y `compatibility.md`) y revisión adversarial independiente de M4 (`tests/evidence/m4-evals-and-benchmarks.json`, [informe de evidencias de M4](m4-evidence.md); Issues `#33`, `#4`).
 
 - Añade el perfil estático de factura de M4 (`ferrink-static-invoice-v1`, `tests/invoice_profile.json`) documentando el subconjunto admitido de HTML/CSS/SVG/fuentes/paginación/tablas, contratos de las 7 etapas del pipeline, limitaciones y dependencias CSS/bidi/JS de M8 (`#35`, `#36`); amplía `tests/corpus/real/catalog.json` con metadatos de origen/licencia `Apache-2.0` y dos plantillas multipágina anonimizadas (`multipage-invoice`, `enterprise-statement`) verificadas frente a WeasyPrint 70.0, dos lectores e ISO 32000 / `qpdf` (`tests/evidence/m4-invoice-profile-evidence.json`, [guía del perfil de factura](invoice-profile.md); Issue `#34`).

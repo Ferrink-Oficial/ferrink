@@ -1,0 +1,1086 @@
+{
+  "schema": 1,
+  "parameters": {
+    "command": "run",
+    "engine": [
+      "candidate",
+      "weasyprint",
+      "chromium"
+    ],
+    "chromium": "/usr/bin/google-chrome",
+    "candidate": "./target/release/pdf-worker --native --allow-asset-dir runs/m5-static/corpus/real",
+    "timeout": 180,
+    "case": [
+      "invoice",
+      "table-240",
+      "table-1200",
+      "contract",
+      "page-breaks",
+      "table-spans",
+      "columns",
+      "svg",
+      "images",
+      "typography",
+      "labels",
+      "real-business-letter",
+      "real-technical-report",
+      "real-product-brochure",
+      "real-inventory-labels",
+      "real-multipage-invoice",
+      "real-enterprise-statement"
+    ],
+    "tag": null,
+    "native_stage_timings": false,
+    "fallback_engine": null,
+    "fallback_candidate": null,
+    "audit": true,
+    "workers": [
+      1
+    ],
+    "cpus": null,
+    "jobs": 2,
+    "seconds": 0,
+    "arrival_rate": null,
+    "arrival_pattern": "poisson",
+    "temperature": "warm",
+    "warmup": 1,
+    "repeat": 2,
+    "sample_ms": 50,
+    "seed": 31,
+    "mixed": false,
+    "mixed_only": false,
+    "cpu_rate": 2.4e-05,
+    "memory_rate": 2.5e-06,
+    "vcpus": 4,
+    "memory_gib": 1
+  },
+  "cases": {
+    "invoice": [
+      "invoice.html"
+    ],
+    "table-240": [
+      "table-240.html"
+    ],
+    "table-1200": [
+      "table-1200.html"
+    ],
+    "contract": [
+      "contract.html"
+    ],
+    "page-breaks": [
+      "page-breaks.html"
+    ],
+    "table-spans": [
+      "table-spans.html"
+    ],
+    "columns": [
+      "columns.html"
+    ],
+    "svg": [
+      "svg.html"
+    ],
+    "images": [
+      "images.html"
+    ],
+    "typography": [
+      "typography.html"
+    ],
+    "labels": [
+      "labels.html"
+    ],
+    "real-business-letter": [
+      "real/business-letter.html"
+    ],
+    "real-technical-report": [
+      "real/technical-report.html"
+    ],
+    "real-product-brochure": [
+      "real/product-brochure.html"
+    ],
+    "real-inventory-labels": [
+      "real/inventory-labels.html"
+    ],
+    "real-multipage-invoice": [
+      "real/multipage-invoice.html"
+    ],
+    "real-enterprise-statement": [
+      "real/enterprise-statement.html"
+    ]
+  },
+  "batches": [
+    {
+      "case": "real-enterprise-statement",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "columns",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "table-240",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "table-spans",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "table-spans",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "table-240",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "typography",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "columns",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "typography",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "svg",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "table-spans",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "svg",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "contract",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "svg",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "table-1200",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "contract",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "page-breaks",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "images",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "columns",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "page-breaks",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "images",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "typography",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "table-240",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "page-breaks",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "table-1200",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "contract",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "images",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "table-1200",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 1
+    },
+    {
+      "case": "images",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "table-240",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "typography",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "table-240",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "page-breaks",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "svg",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "columns",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "columns",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "typography",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "invoice",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "images",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "images",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "contract",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "svg",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "table-spans",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "typography",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "contract",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-product-brochure",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "table-spans",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "table-1200",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-multipage-invoice",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "page-breaks",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "page-breaks",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-inventory-labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "table-1200",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "table-spans",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "table-240",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "columns",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-technical-report",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "invoice",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "labels",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "table-1200",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "contract",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-enterprise-statement",
+      "engine": "chromium",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "labels",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "svg",
+      "engine": "candidate",
+      "workers": 1,
+      "repeat": 2
+    },
+    {
+      "case": "real-business-letter",
+      "engine": "weasyprint",
+      "workers": 1,
+      "repeat": 2
+    }
+  ],
+  "fingerprints": {
+    "schema_version": 1,
+    "corpus_files_sha256": {
+      "columns.html": "b5e4800d4c3d96bbf85ba3aaa6d11e596573c774edcff5f1725f98746c3961c0",
+      "contract.html": "f4013855b181d572fed676c70ebc257eb54190c2cf38228e11a3a4bb53a68319",
+      "images.html": "8b927dc56bfaf00c0ff741577538672d22ae7a2fc0cc07e1016ca8390b2a18c5",
+      "invoice.html": "c28b5b09bccf9c0445808162c979928996820d12291c30f460e07c80cc00842f",
+      "labels.html": "5ed426936895405a3900c1e0286b956d0328a9649ab2de4566bbcf2f2356c12c",
+      "manifest.json": "45a37657b31499ef4e7730fdeab1dcf841bbb41107fb55c58c23fe1bae9ca5ba",
+      "page-breaks.html": "a81a9716f77b019169fa1a114ca2ce45e90007c20daa13ae1a027ec032d44105",
+      "real/assets/badge-vector.svg": "f4250e5d36151444c5a23a42d595872efc0eca2c5478ea9544ff05c9f7a52c8b",
+      "real/assets/hero-photo.jpg": "4b5870f3cea6d25bdaaf4ef87927ad93545c552892e44902f3e25a50a076822c",
+      "real/assets/logo-alpha.png": "e55f46ab6138e2aa57a81d05ca7c667a042724f1e50a0f5caaad839a80660228",
+      "real/assets/shared.css": "197b1f112fae080a42f1f8807810b5678f92428c7cba9fbb440d50f7b18085f1",
+      "real/business-letter.html": "39d8b45fd555f5b8112a76ae840fa2e89b1868c48bf89012037c559becb8dca6",
+      "real/catalog.json": "e1f638087f7bb591f0607465beca77792efbb70f83ed1bbad6edabf3af616bbd",
+      "real/enterprise-statement.html": "526cab444ebcd4bd1431cd3ecad6c2051ad1a96c4c9c04c757e42ce2c156cbb7",
+      "real/inventory-labels.html": "c0b098c4cbd166474d339c2a16afff5dced5a00e856802a3e58c2ad7ea0a9365",
+      "real/multipage-invoice.html": "b40e6ea74f10c64797cf11cbcefa6ef8fea4da887f01f0b4409492c0a3b988ed",
+      "real/product-brochure.html": "c5457c30ebb9b0e381d95cc2d4f653f392c621957a196ae6dc8e7aa0d943b89c",
+      "real/technical-report.html": "350624abda836d2620398cc80376172a7490105ad1ecd13fa6d720723dd8e28c",
+      "svg.html": "10a04237cf8322dfc1230e058b45ee728ef3b83ddb54075aff31bfccc3afcdb8",
+      "table-1200.html": "c64d74e8eb083606e358dfcc9cbb653b288b75f25e8921e9cbafa3388c3cb1af",
+      "table-240.html": "85d05aaa2a9299f46746cc7d22021f98901b303e0dd453eb2a7bb0630f90a0b9",
+      "table-spans.html": "74f37d16ec2acd593bf347d74b43e849f71f722973f92b9810b3486064bd2aea",
+      "typography.html": "0e6b1caf0cf8c1c05e9643c9883ebc2a27f244b35794b449d34c8a9901e7531e"
+    },
+    "pdfbench_files_sha256": {
+      "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "__main__.py": "a122e23daeb10f0a09a24617c8ade3d51311e427a7b6e70a73a085871e15d581",
+      "archive.py": "6d198c036239c3c0b60b74717cf7defb50a6bd18fd13fa86844a536b62cd3de2",
+      "audit.py": "a11572abb2e6bd9a07d32d025b83d5a97c4fd81f4ed4de2c344ee48dc2e4bc91",
+      "campaign.py": "570bb56bbc061636386749e91c8784ad255f0960df25609cce4df135839b8c69",
+      "cgroup.py": "de0acc4501deac44a2c5c501628f51fb5f753e8ab9f58d8b36c80cf0bbe4cae0",
+      "comparison.py": "6eae040c24e46c961e2793b7bf0cb334f4300182c25be139cf30f07d597f4e37",
+      "corpus.py": "3f764629ad06a1d383381b4f2b5f471137334d7b30025b48fd461215eaccdc09",
+      "cost_policy.py": "bf3ed14fab197f60129dfb78f64b95032685414a40fb063ac1d2d290eab25a8a",
+      "coverage.py": "aa1f0d8289862f794b4966e23ddf11622a60c72f43638796f25487d3123c7766",
+      "engines.py": "bea3e7231071dabf1c88ed9bf40ea448dff9cd794150d1637be892bf12d54577",
+      "fidelity.py": "805f7497dc2a81d9a813ba13a015cda7b044f4548b1c35f87fecd8143df9c4fe",
+      "ledger.py": "6e16bc3342d0928c4b6cc80162912b43d069c6a2910f047dd97f62ca918137ab",
+      "pdf_size.py": "7cee328e9b6f74306df78847327e892997ea594bad2d20b92ddf59907892a589",
+      "performance.py": "e43423d1d68eeeac03beaccea66ff411f0e88f7db4f7d5c48b7cfb2a3e7ad2ef",
+      "plan.py": "78dc4e9706c48f0cfd99aa3444c8e7755f8a7310c1684757068522d345c6ebfd",
+      "provenance.py": "8ec49ef96a6883e9a45029c260deff0df7f8a071b1f876e1b90904850e0a4dbd",
+      "readiness.py": "cdb811c6a25c0472613371013178f4f2f56927ee0f8a7e235a023408a033d5a9",
+      "reference_selection.py": "191c11d783aba568ac1e90cb817521c7f38cd8b3c79d4f5620fe8857c32315cf",
+      "reference_worker.py": "d2976008596a6acb9038851a3c0dd335ecdf7237852a04cdf556caab4580c129",
+      "release.py": "99e686ed5c89439326f8817e05a0251aabc285d59b7f49e7299a42d9a7e18123",
+      "tests/test_campaign.py": "d1f8db8f9552ef09fbe45f5216e7e7c9a0cccae84a0a4311e91c331da62b4fab",
+      "tests/test_comparison.py": "cb4295cbc3f7c8fdb2e5f7873bd365bc75c6ce504f5d0f9f0bbd268d16b80fd1",
+      "tests/test_coverage.py": "63d6ddc4ac8cdc42f0fa09feba1987d563cac0697d2fe2542b97d0499c8b06b6",
+      "tests/test_provenance.py": "20880f552c629d087d6d733b274c65259c3bb3cc79cf03aa89f9c1d1d33fb436",
+      "tests/test_readiness.py": "8b827a8963365395fff1a0e72ac864e3fc44b79f99a59a58066187102ae46895",
+      "wpt.py": "ee117f2f636f0402b6a659af0deb91b26d31a8488fb8e2c5e640f305693f19a8"
+    },
+    "engines": {
+      "candidate": {
+        "argv": [
+          "./target/release/pdf-worker",
+          "--native",
+          "--allow-asset-dir",
+          "runs/m5-static/corpus/real"
+        ],
+        "executable": {
+          "path": "/home/antigravity/Ferrink-Oficial/ferrink/target/release/pdf-worker",
+          "sha256": "b4b57324fdc351c61733041bf7449c295035f0048c68fe723b36091855239fc2"
+        },
+        "file_arguments": {}
+      },
+      "chromium": {
+        "binary": {
+          "path": "/opt/google/chrome/google-chrome",
+          "sha256": "aea09d69ce7f24d5901f6bfb15dd44d0c856e793e0a498f8d8393ec7d2c308ec"
+        },
+        "version": "Google Chrome 158.0.8127.36",
+        "playwright": "1.62.0"
+      },
+      "weasyprint": {
+        "package_version": "70.0"
+      }
+    },
+    "font_inventory": {
+      "fontconfig": {
+        "status": "available",
+        "fontconfig": {
+          "status": "available",
+          "binary": {
+            "path": "/usr/bin/fc-list",
+            "sha256": "6ba4c9975e6c4a933627e223b15eb99a6f88b958ea38b33427b0ace1f8ac06a7"
+          }
+        },
+        "files": {
+          "/usr/share/fonts/X11/Type1/c0419bt_.pfb": "0e15626ca60d95e49ac15352f5c7f1837eb6dc9b6a353357012ce54a5b37015c",
+          "/usr/share/fonts/X11/Type1/c0582bt_.pfb": "9ecc1d370c5ee96c8b58d144d92a9fbeb416e2a33746f4ef86ed4e7490389dc6",
+          "/usr/share/fonts/X11/Type1/c0583bt_.pfb": "708bbc1a259fbdf4f8c0fde683dd604f1e0677a72078567d70328f9a428248b7",
+          "/usr/share/fonts/X11/Type1/c0611bt_.pfb": "69dd50c4078f8b7c3d50dedc85dec8e4316c0b4f86df1737c3af9b9b8aa51eef",
+          "/usr/share/fonts/X11/Type1/c0632bt_.pfb": "c50fd6e717599f306b8b3261d309c56849f4366771c1983c875eabf46bc2b956",
+          "/usr/share/fonts/X11/Type1/c0633bt_.pfb": "3e0c9ed37732c1ebcbed4e582fd70f5673ca415161396276097eca1cda87104b",
+          "/usr/share/fonts/X11/Type1/c0648bt_.pfb": "8ac5bad34cad9b59b087eebfaf9087c16901b0761f7f9cc538f2f65567fc3959",
+          "/usr/share/fonts/X11/Type1/c0649bt_.pfb": "0c3e189c6a52401c62c9fcde32f453a4dc95836d8c6e03fe8908100d854f3a83",
+          "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf": "503af4a8b84d1079b8e2e358dc7f7a7fb8cb7a1f212f35eaef6782dbfc75a55e",
+          "/usr/share/fonts/opentype/ipafont-gothic/ipagp.ttf": "a63f6153841e56ec9df1b31a54d98d3f41d8aaa1c3d8df30a33502296f5b8068",
+          "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc": "faa5f3656a78b2e2d450d27fe8382c778bc2b6bb5ea29c986664a6a435056ceb",
+          "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+          "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc": "9d3c0d769c703cfe41c49cbe2b14d4718e26545593dc247485486335b783fe94",
+          "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc": "93069d8e9e45d515cc421c971a79e6a5777704b348e36a9ef86578bf58adef77",
+          "/usr/share/fonts/opentype/tlwg/Loma-Bold.otf": "16f3cdd73f47abf8bde2aafd9569b36388f6ae388e98088a77c3312fbaa98b80",
+          "/usr/share/fonts/opentype/tlwg/Loma-BoldOblique.otf": "d7e3ba82a6605b3e6f126d4a77b78cbf0694f17a5a79fb8e9709936234b04700",
+          "/usr/share/fonts/opentype/tlwg/Loma-Oblique.otf": "133e6af2dcdfea629bc734f2bbbbd7d66cff2040ffb0b197571740c23d87e3c6",
+          "/usr/share/fonts/opentype/tlwg/Loma.otf": "e14126fe603116a6da8fb54822e8521589983d17d78cae489e98faed4b2f4cd2",
+          "/usr/share/fonts/opentype/unifont/unifont.otf": "2498b80f9664fef91e6988d7e082146a2082a7e7bb4a2deb2fbf9a365aa2970c",
+          "/usr/share/fonts/opentype/unifont/unifont_csur.otf": "065b75985f258df8573371bd9bda0a37a39ac85a38b0062a37f15654c2eb7341",
+          "/usr/share/fonts/opentype/unifont/unifont_jp.otf": "218eb241082aa4f47399f7c2058e25abffa8d081b312542bc91740681f006597",
+          "/usr/share/fonts/opentype/unifont/unifont_jp_sample.otf": "80668b601ceffe8030eef4215e9148b9ddc5c3802e3dba86a306c76fc1f7f9d4",
+          "/usr/share/fonts/opentype/unifont/unifont_sample.otf": "5b73116f46a3fc4726e4b2f0a51f9c163526444d55b8db88c4ab8ec9453fcb20",
+          "/usr/share/fonts/opentype/unifont/unifont_upper.otf": "f9a49517cb5a06e02692b403bc21f96ea767128db52f089d31261a8968d3ace8",
+          "/usr/share/fonts/opentype/unifont/unifont_upper_sample.otf": "68dfc1d34d533c8dada07a8dd84294635afdc4790904fa956ea735ca1d20c127",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf": "5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf": "3a3c502eeff669a231549e80df9f7c49de109bafe303170409e905d0b31a38fe",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-BoldOblique.ttf": "a5251173370e30760e6919711dcd33e149d216ca4814eb74332bda03fcc7e834",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Oblique.ttf": "3d7955616e69721f7edb8e1b7a580f8fbd7d737111c6b54266ddc1d9ef13202f",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf": "c805f9436dbc268644c1d9584f01a601a653e028e08fd74b9b949f6cf8304d88",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf": "847b33e13925f19ff87e4d934d6b3cf7cac35ce16424f6f670e40c2f377cf2df",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf": "8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab",
+          "/usr/share/fonts/truetype/freefont/FreeMono.ttf": "9691040d4d89266db211cd9da1094cf1991beaaf5e01cc752bc1dab84d483534",
+          "/usr/share/fonts/truetype/freefont/FreeMonoBold.ttf": "7a5ded6ffe5ba84c7c478de521ad0653efae4d2b92b251216bc390c6022e91ac",
+          "/usr/share/fonts/truetype/freefont/FreeMonoBoldOblique.ttf": "04d540f1fe223d24a391f1c50f98eab6529b2a8fa670d628fad7e8443224967b",
+          "/usr/share/fonts/truetype/freefont/FreeMonoOblique.ttf": "c350255406bf9dd314c8261d49118b2d44c38d7c2555884eba43dffea7bd7313",
+          "/usr/share/fonts/truetype/freefont/FreeSans.ttf": "350badd6ab6a58e7fd7a0ea2ae0c10174941a08e1cd06b3c6010e10b3d5ae319",
+          "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf": "e0a07c1e9495262c430fde74e80daadd0b2a353eb444a47b265c62f5a5836af5",
+          "/usr/share/fonts/truetype/freefont/FreeSansBoldOblique.ttf": "f26d93f22f70bd97270a6b5506497a8c9e84c64399343cf1c08a50e4016cf967",
+          "/usr/share/fonts/truetype/freefont/FreeSansOblique.ttf": "31f2e994c6bb0f6c8a8f1d27ae25b4b754ef072154220bb4db2a69e8e3d1193f",
+          "/usr/share/fonts/truetype/freefont/FreeSerif.ttf": "c57bf5de095af4e070c2acb5bce634316409ed4203b5098f4fdadb691dc7b3d2",
+          "/usr/share/fonts/truetype/freefont/FreeSerifBold.ttf": "f078f2ac5d38addc71e2c123d86584341360b5bf27bc1cf238574ebe4f5a0f4d",
+          "/usr/share/fonts/truetype/freefont/FreeSerifBoldItalic.ttf": "c59455ea29607bbf62b0cfdffdc118ade887acd86a68c2c9873fb1187b021e58",
+          "/usr/share/fonts/truetype/freefont/FreeSerifItalic.ttf": "775b2ed7b9026f288b60f2479e07ee8e3147daa89d75848f11eb21faab662070",
+          "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf": "626655e94dd82f3f42549daf995c921b0915fa8ab1f4b839559e8892ea41d240",
+          "/usr/share/fonts/truetype/liberation/LiberationMono-BoldItalic.ttf": "15eb161953e3ecc7fc05a3fec8a59e0f4e0a54a4e375736adf8e98d65981f813",
+          "/usr/share/fonts/truetype/liberation/LiberationMono-Italic.ttf": "a71b2c25c89da05cf0e7c4dbba8d473fdead0b181ae56165217747d2c1f39215",
+          "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf": "395fa5ab8d40c8eba390ced528744ea75a7f69aabf3e68b6f925ca0e39a27370",
+          "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf": "3973aa5054fb467dd5627245d3dc82e37bf16fe075756156a570455871351582",
+          "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf": "c80fa7f2ffa0e01d4d8dcd6a6d1e43eda665222d1b4db597dde1174c456006cf",
+          "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf": "830c5fa600505fb4c1a271b4271c53c44bae43f492b2a240d0e98a3a7a380121",
+          "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf": "4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144",
+          "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf": "9e66c25e20868756bf12eb24a520a4552727c9cd108f577f7ae33e3c0110e39c",
+          "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf": "379010e87421a883f7bbfa7936d23dfe0257a54ce850819b74556e9f2c615a8a",
+          "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf": "eaeaf7f2b12544ecde64290c1fa7ec403ff70fd58b313637b265400b20249242",
+          "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf": "705903ae1382f0150f115d6f10a30f5b2f3d6ade649c474afe6366c39174fb65",
+          "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf": "93cdc4ee9aa40e2afceecc63da0ca05ec7aab4bec991ece51a6b52389f48a477",
+          "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc": "79c18ebe7b811951e8311bad7103ebeae8c337ed9988ea69e8a78a66cfe029b9"
+        }
+      },
+      "bundled": {
+        "status": "available",
+        "files": {
+          "DejaVuSans-Bold.ttf": "5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895",
+          "DejaVuSans.ttf": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280",
+          "DejaVuSansMono-Bold.ttf": "3a3c502eeff669a231549e80df9f7c49de109bafe303170409e905d0b31a38fe",
+          "DejaVuSansMono-Oblique.ttf": "3d7955616e69721f7edb8e1b7a580f8fbd7d737111c6b54266ddc1d9ef13202f",
+          "DejaVuSansMono.ttf": "c805f9436dbc268644c1d9584f01a601a653e028e08fd74b9b949f6cf8304d88",
+          "DejaVuSerif-Bold.ttf": "847b33e13925f19ff87e4d934d6b3cf7cac35ce16424f6f670e40c2f377cf2df",
+          "DejaVuSerif.ttf": "8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab",
+          "LiberationSans-Bold.ttf": "3973aa5054fb467dd5627245d3dc82e37bf16fe075756156a570455871351582",
+          "LiberationSans-BoldItalic.ttf": "c80fa7f2ffa0e01d4d8dcd6a6d1e43eda665222d1b4db597dde1174c456006cf",
+          "LiberationSans-Italic.ttf": "830c5fa600505fb4c1a271b4271c53c44bae43f492b2a240d0e98a3a7a380121",
+          "LiberationSans-Regular.ttf": "4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144"
+        }
+      }
+    },
+    "evidence_tools": {
+      "pdftotext": {
+        "status": "available",
+        "binary": {
+          "path": "/usr/bin/pdftotext",
+          "sha256": "46e5639c4096edd4bb06963cc7219401f9b91e0390fe40b3ba1482d1b5386c63"
+        }
+      },
+      "pdftoppm": {
+        "status": "available",
+        "binary": {
+          "path": "/usr/bin/pdftoppm",
+          "sha256": "43a3c46cc7c98ab3741050d805dc35153f9b5d2bbe045fd3cc2701d9bc79387d"
+        }
+      }
+    },
+    "environment": {
+      "python": "3.12.16 (main, Nov 17 2026, 23:02:19) [GCC 13.3.0]",
+      "python_executable": {
+        "path": "/opt/pyenv/versions/3.12.16/bin/python3.12",
+        "sha256": "dceb795738e22547681e032dcd630e5d73c7210a1b29509e38ab57ac2900b813"
+      },
+      "platform": "Linux-6.18.65-x86_64-with-glibc2.39",
+      "machine": "x86_64",
+      "processor": "x86_64",
+      "cpu_count": 4,
+      "cpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "locale_environment": {
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8",
+        "LC_CTYPE": null,
+        "TZ": null
+      },
+      "packages": {
+        "WeasyPrint": "70.0",
+        "playwright": "1.62.0",
+        "psutil": "7.2.2",
+        "Pillow": "13.0.0",
+        "pypdf": "7.3.1",
+        "pypdfium2": "5.15.2",
+        "reportlab": "5.1.3"
+      }
+    },
+    "resource_limits": {
+      "cpu_quota_cores": null,
+      "memory_limit_bytes": 16251482112
+    }
+  },
+  "fixture_tags": {
+    "invoice.html": [
+      "quick",
+      "table",
+      "invoice"
+    ],
+    "table-240.html": [
+      "quick",
+      "table",
+      "pagination"
+    ],
+    "table-1200.html": [
+      "stress",
+      "table",
+      "pagination"
+    ],
+    "contract.html": [
+      "quick",
+      "text",
+      "pagination"
+    ],
+    "page-breaks.html": [
+      "pagination"
+    ],
+    "table-spans.html": [
+      "table",
+      "pagination"
+    ],
+    "columns.html": [
+      "text",
+      "columns"
+    ],
+    "svg.html": [
+      "quick",
+      "graphics"
+    ],
+    "images.html": [
+      "images"
+    ],
+    "typography.html": [
+      "fonts",
+      "bidi"
+    ],
+    "labels.html": [
+      "pagination",
+      "labels"
+    ],
+    "real/business-letter.html": [
+      "real",
+      "short"
+    ],
+    "real/technical-report.html": [
+      "real",
+      "long"
+    ],
+    "real/product-brochure.html": [
+      "real",
+      "graphical"
+    ],
+    "real/inventory-labels.html": [
+      "real",
+      "labels"
+    ],
+    "real/multipage-invoice.html": [
+      "real",
+      "invoice"
+    ],
+    "real/enterprise-statement.html": [
+      "real",
+      "invoice"
+    ]
+  },
+  "cost_policy": {
+    "currency": "USD",
+    "rates": {
+      "startup": {
+        "amount": 1e-05,
+        "unit": "job"
+      },
+      "idle": {
+        "amount": 5e-06,
+        "unit": "second"
+      },
+      "queue": {
+        "amount": 5e-06,
+        "unit": "second"
+      },
+      "processing": {
+        "amount": 2e-05,
+        "unit": "cpu-second"
+      },
+      "storage": {
+        "amount": 1e-08,
+        "unit": "byte"
+      },
+      "other": {
+        "amount": 0.0,
+        "unit": "job"
+      }
+    }
+  },
+  "fidelity_expectations": [
+    {
+      "id": "static-weasyprint-ref",
+      "reference": "weasyprint",
+      "fixtures": {
+        "invoice": "invoice.html",
+        "table-240": "table-240.html",
+        "table-1200": "table-1200.html",
+        "contract": "contract.html",
+        "page-breaks": "page-breaks.html",
+        "table-spans": "table-spans.html",
+        "columns": "columns.html",
+        "svg": "svg.html",
+        "images": "images.html",
+        "typography": "typography.html",
+        "labels": "labels.html",
+        "real-business-letter": "real/business-letter.html",
+        "real-technical-report": "real/technical-report.html",
+        "real-product-brochure": "real/product-brochure.html",
+        "real-inventory-labels": "real/inventory-labels.html",
+        "real-multipage-invoice": "real/multipage-invoice.html",
+        "real-enterprise-statement": "real/enterprise-statement.html"
+      },
+      "engines": [
+        "weasyprint",
+        "candidate"
+      ],
+      "options": {
+        "strict": true,
+        "dpi": 72,
+        "pixel_delta": 16,
+        "max_displacement_pt": 1.0,
+        "max_pixel_fraction": 0.26
+      },
+      "min_word_coverage": 0.99
+    }
+  ]
+}
