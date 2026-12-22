@@ -2,6 +2,10 @@
 
 A **engine** é o motor de renderização; a **biblioteca** é a interface Rust que o incorpora; o **worker** é o executável com protocolo de entrada e saída. Este guia descreve o motor nativo e seus limites atuais. Os recursos planejados estão no [roadmap](roadmap.md).
 
+## Identificação candidata PDF/A-3b
+
+Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` para ativar explicitamente o candidato. A opção configura `RenderOptions::pdfa3b_rgb_icc` e `RenderOptions::pdfa3b_identification = true`. O XMP espelha os metadados `/Info` e inclui `pdfaid:part` 3 e `pdfaid:conformance` B somente com identificação explícita. ICC isolado não adiciona identificação. Isso não garante conformidade; validação e revisão especializada permanecem pendentes.
+
 ## JavaScript confiável no worker
 
 Compile com `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /caminho/absoluto/arquivo.html`. A opção autoriza apenas o caminho absoluto exato aprovado pelo operador, com bytes fixados na inicialização; bytes alterados são recusados. Outros caminhos continuam estáticos. A opção não admite assets, perfil, sessão ou delegação. Funciona nos protocolos clássico e `--job-protocol`. Use apenas arquivos locais confiáveis; use um supervisor de processo para cancelamento.
@@ -181,7 +185,7 @@ options.page.print = PrintOptions { bleed_pt: 9.0, crop_marks: true };
 
 Defina `RenderOptions::xml_attachment` como um `XmlAttachment` com nome ASCII simples terminado em `.xml`, bytes não vazios e um `XmlRelationship` (`Source`, `Data`, `Alternative` ou `Supplement`). O nome deve conter apenas letras ASCII, dígitos, `.`, `_` ou `-` e ter no máximo 255 bytes. Os bytes são limitados por `max_resource_bytes` e `max_pdf_bytes`. O emissor preserva os bytes, adiciona uma árvore de nomes de arquivos incorporados e `/AF` no catálogo, e mantém os destinos nomeados. O chamador deve validar XML, esquema, semântica fiscal e a relação exigida. Isto não implementa um perfil Factur-X/ZUGFeRD. Ainda faltam verificações de perfil e evidências independentes com veraPDF e validador fiscal. Não há alegação de conformidade.
 
-Para um candidato experimental PDF/A-3b, defina `RenderOptions::pdfa3b_rgb_icc` com bytes ICC RGB fornecidos pelo chamador. Isso emite XMP básico e uma intenção de saída ICC, mas omite deliberadamente a identificação PDF/A. Apenas o cabeçalho ICC é verificado; valide o perfil e cada documento independentemente. O documento não declara conformidade PDF/A. Exemplo executável: `cargo run -p render-core --example pdfa3b_candidate -- RGB.icc invoice.xml output.pdf`.
+Para um candidato experimental PDF/A-3b, defina `RenderOptions::pdfa3b_rgb_icc` com bytes ICC RGB fornecidos pelo chamador. Isso emite XMP e uma intenção de saída ICC; ICC isolado omite a identificação PDF/A. Apenas o cabeçalho ICC é verificado; valide o perfil e cada documento independentemente. Isso não comprova conformidade PDF/A. Exemplo executável: `cargo run -p render-core --example pdfa3b_candidate -- RGB.icc invoice.xml output.pdf`.
 
 No Linux, verifique 2.000 páginas numeradas em paisagem com dois leitores e registre o tempo e o pico de memória em um diretório novo.
 
