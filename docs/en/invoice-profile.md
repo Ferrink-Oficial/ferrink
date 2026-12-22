@@ -50,5 +50,5 @@ Reproducible verification evidence (tool versions, hashes, per-template structur
 ## Limitations and M8 dependencies
 
 - **Limitations:** no JavaScript execution (`<script>` rejected in `Strict` mode), no `table-layout: auto` guarantee, synthetic oblique (`-12 deg`) when a native italic face is absent, no PDF/A/PDF/UA/Factur-X/PAdES output (tracked in M7), and no PNG display-list raster preview export yet.
-- **M8 CSS/bidi dependencies (`#35`):** CSS `unicode-bidi` overrides, logical box properties (`margin-inline`, `padding-inline`, `border-inline`, `text-align: start|end`), `display: flex`, `display: grid`, `var(--*)`, `calc()`, and `position: relative|absolute|fixed`.
+- **M8 CSS/bidi dependencies (`#35`):** CSS `unicode-bidi` overrides, logical box properties (`margin-inline`, `padding-inline`, `border-inline`), `display: flex`, `display: grid`, `var(--*)`, `calc()`, and `position: relative|absolute|fixed`.
 - **M8 JavaScript dependency (`#36`):** dynamic DOM/JavaScript execution (`scripted-summary`).

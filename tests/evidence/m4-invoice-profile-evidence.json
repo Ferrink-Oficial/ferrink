@@ -20,7 +20,7 @@
   ],
   "font_manifest_sha256": "5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3",
   "catalog_sha256": "e1f638087f7bb591f0607465beca77792efbb70f83ed1bbad6edabf3af616bbd",
-  "invoice_profile_sha256": "469f627fb64d3626194a11baf1efcaa894fd5f4bd4e42761f77f4a0a2495928e",
+  "invoice_profile_sha256": "c7a20e9b22009da787fa55716ebbca06082c53d0625a603366ac99f38ec67fcd",
   "real_document_validation": {
     "corpus_fixture_count": 9,
     "real_template_count": 6,

@@ -40,7 +40,7 @@ const sidebars = {
       type: 'category',
       label: 'Quality and benchmark',
       collapsed: false,
-      items: ['quality', 'resilience-production', 'iso32000-conformance', 'development-pipeline', 'benchmark', 'baseline', 'translations'],
+      items: ['quality', 'resilience-production', 'iso32000-conformance', 'm4-evidence', 'development-pipeline', 'benchmark', 'baseline', 'translations'],
     },
   ],
 };

@@ -1,0 +1,1366 @@
+{
+  "schema_version": 1,
+  "milestone": "M4",
+  "issues": [
+    "#34",
+    "#33",
+    "#4"
+  ],
+  "base_commit": "e99e9bb86bea8e55f44a480ae4d84fbb1e30550c",
+  "environment": {
+    "platform": "Linux-6.18.65-x86_64-with-glibc2.39",
+    "logical_cpus": 4,
+    "python": "3.12.16",
+    "rustc": "rustc 1.91.1 (ed61e7d7e 2025-11-07)",
+    "weasyprint": "70.0",
+    "pypdf": "7.3.1",
+    "pypdfium2": "5.15.2",
+    "pillow": "13.0.0",
+    "psutil": "7.2.2",
+    "playwright": "1.62.0",
+    "qpdf": "qpdf version 11.9.0",
+    "runner_type": "shared-devbox-vm (diagnostic, non-conclusive for M5 quantitative gate)"
+  },
+  "commands": [
+    "cargo build --locked --release -p ferrink-worker -p ferrink-cli",
+    "cargo build --locked --release -p render-core --example profile_render",
+    "python3 tests/native_pdf_validation.py",
+    "python3 tests/fidelity/invoice.py --output runs/m4-evals/invoice.json",
+    "python3 tests/fidelity/table.py --output runs/m4-evals/tables",
+    "python3 tests/table_fidelity.py --output runs/m4-evals/table-fidelity",
+    "python3 tests/real_document_validation.py --output runs/m4-evals/real-documents.json",
+    "python3 tests/iso32000_validation.py --output runs/m4-evals/iso32000.json --require-qpdf",
+    "python3 -m bench wpt --manifest tests/wpt/manifest.json --engine weasyprint --engine candidate --candidate './target/release/pdf-worker --native' --output runs/m4-evals/wpt",
+    "python3 tests/table_benchmark.py --repetitions 5 --output runs/m4-evals/table-benchmark.json",
+    "python3 -m bench corpus --output runs/m4-evals/corpus --real-catalog tests/corpus/real/catalog.json",
+    "python3 -m bench run --corpus runs/m4-evals/corpus --engine candidate --engine weasyprint --candidate './target/release/pdf-worker --native --allow-asset-dir runs/m4-evals/corpus/real' --case invoice --case images --case svg --case typography --case real-business-letter --case real-technical-report --case real-multipage-invoice --workers 1 --jobs 5 --repeat 2 --audit --output runs/m4-evals/native-bench"
+  ],
+  "pinned_hashes": {
+    "font_manifest_sha256": "5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3",
+    "catalog_sha256": "e1f638087f7bb591f0607465beca77792efbb70f83ed1bbad6edabf3af616bbd",
+    "invoice_profile_sha256": "c7a20e9b22009da787fa55716ebbca06082c53d0625a603366ac99f38ec67fcd",
+    "real_document_thresholds_sha256": "b0e96f1eebb4418cf23fb8b403c2c95e92c2af5e516268805978931dc5084e63"
+  },
+  "raw_artifact_sha256": {
+    "runs/m4-evals/invoice.json": "3962892504035e73dd87bcbf85540aeb785e0b2031ef6c08c6505baeb67c5adb",
+    "runs/m4-evals/tables/report.json": "19f2247a7444f9f21b541821ded56caf25f97ef095c3428b940c80d36ba02807",
+    "runs/m4-evals/table-fidelity/report.json": "8566a233f9a500e638b03282a570ff2eb1d74990cd115804332345620950066a",
+    "runs/m4-evals/real-documents.json": "1b190616ef494f387e2acec041efe9b570a2ba785956fcb3e2cd761a5e2b4534",
+    "runs/m4-evals/iso32000.json": "76233a6fb5cef327bddbde0a2650b58a1d43a083958bcc32ef973b1476ae8d3f",
+    "runs/m4-evals/wpt/wpt-results.json": "788505073909b50783871462ba6db0995b5dd54a5060768552495dcdb2f140e7",
+    "runs/m4-evals/table-benchmark.json": "584e3d598c8652d45956760da6f3bee6aab0812b6aba1de562d2ffc048b02075",
+    "runs/m4-evals/native-bench/results.json": "d52ab36482933e13803f628fa03f63f81b9285750e024381c10d8f862761374a"
+  },
+  "raw_artifact_retention_note": "Raw reports live under gitignored runs/m4-evals/ during local execution; CI runs/artifacts from Checks preserve invoice, tables, table-fidelity, real-documents, and iso32000 reports on every PR and push to main.",
+  "evals": {
+    "native_pdf_validation": {
+      "passed": true,
+      "readers": [
+        "pypdf",
+        "pypdfium2"
+      ]
+    },
+    "invoice_fidelity": {
+      "passed": true,
+      "weasyprint_version": "70.0",
+      "metrics": {
+        "pages": 1,
+        "embedded_font_refs": 2,
+        "matched_word_ratio": 1.0,
+        "word_displacement_p95_pt": 0.0017,
+        "full_page_visual_diff": 0.002449,
+        "margin_overflow_px": 0,
+        "critical_regions": [
+          {
+            "name": "h1_header",
+            "visual_diff_fraction": 0.016939
+          },
+          {
+            "name": "customer",
+            "visual_diff_fraction": 0.008383
+          },
+          {
+            "name": "table_header",
+            "visual_diff_fraction": 0.002508,
+            "sample_rgb": [
+              230,
+              237,
+              246
+            ]
+          },
+          {
+            "name": "table_rows",
+            "visual_diff_fraction": 0.005445
+          },
+          {
+            "name": "footer_fim",
+            "visual_diff_fraction": 0.048531
+          },
+          {
+            "name": "page_counter",
+            "visual_diff_fraction": 0.010129
+          }
+        ]
+      },
+      "negative_checks_caught": [
+        "removed_id",
+        "changed_value",
+        "removed_footer",
+        "removed_header_bg"
+      ]
+    },
+    "table_validation": {
+      "passed": true,
+      "fixtures": [
+        "table-240",
+        "table-1200",
+        "page-breaks"
+      ],
+      "negative_mutation_counts": {
+        "table-240": 12,
+        "table-1200": 12,
+        "page-breaks": 0
+      }
+    },
+    "table_fidelity": {
+      "passed": true,
+      "fixtures": {
+        "table-240": {
+          "pages_compared": 8,
+          "max_pixel_fraction": 0.006132638463298348,
+          "max_word_displacement_p95_pt": 0.018371886586677984,
+          "min_matched_word_ratio": 1.0,
+          "header_color_mutation_caught": [
+            "full page raster",
+            "header color",
+            "header raster"
+          ]
+        },
+        "table-1200": {
+          "pages_compared": 61,
+          "max_pixel_fraction": 0.0038944022963053482,
+          "max_word_displacement_p95_pt": 0.37683120762831485,
+          "min_matched_word_ratio": 1.0,
+          "header_color_mutation_caught": [
+            "full page raster",
+            "header color",
+            "header raster"
+          ]
+        }
+      }
+    },
+    "real_document_validation": {
+      "passed": true,
+      "corpus_fixtures": {
+        "images": {
+          "pages": 2,
+          "embedded_font_refs": 3,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.026247,
+            0.001666
+          ],
+          "max_page_visual_diff": 0.026247,
+          "images": 3,
+          "smasks": 0,
+          "uri_links": 0,
+          "internal_links": 0,
+          "outlines": 1
+        },
+        "svg": {
+          "pages": 2,
+          "embedded_font_refs": 4,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.04765,
+            0.009694
+          ],
+          "max_page_visual_diff": 0.04765,
+          "images": 0,
+          "smasks": 0,
+          "uri_links": 0,
+          "internal_links": 0,
+          "outlines": 7
+        },
+        "contract": {
+          "pages": 5,
+          "embedded_font_refs": 10,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.0169,
+            0.032697,
+            0.22633,
+            0.210074,
+            0.046329
+          ],
+          "max_page_visual_diff": 0.22633,
+          "images": 0,
+          "smasks": 0,
+          "uri_links": 0,
+          "internal_links": 0,
+          "outlines": 15
+        },
+        "page-breaks": {
+          "pages": 6,
+          "embedded_font_refs": 12,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.00435,
+            0.004113,
+            0.004125,
+            0.00411,
+            0.004113,
+            0.004207
+          ],
+          "max_page_visual_diff": 0.00435,
+          "images": 0,
+          "smasks": 0,
+          "uri_links": 0,
+          "internal_links": 0,
+          "outlines": 7
+        },
+        "table-spans": {
+          "pages": 2,
+          "embedded_font_refs": 4,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.072593,
+            0.035077
+          ],
+          "max_page_visual_diff": 0.072593,
+          "images": 0,
+          "smasks": 0,
+          "uri_links": 0,
+          "internal_links": 0,
+          "outlines": 1
+        },
+        "columns": {
+          "pages": 1,
+          "embedded_font_refs": 2,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.100492
+          ],
+          "max_page_visual_diff": 0.100492,
+          "images": 0,
+          "smasks": 0,
+          "uri_links": 0,
+          "internal_links": 0,
+          "outlines": 1
+        },
+        "labels": {
+          "pages": 4,
+          "embedded_font_refs": 8,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.00507,
+            0.005343,
+            0.004826,
+            0.001224
+          ],
+          "max_page_visual_diff": 0.005343,
+          "images": 0,
+          "smasks": 0,
+          "uri_links": 0,
+          "internal_links": 0,
+          "outlines": 1
+        },
+        "typography_ltr": {
+          "pages": 1,
+          "embedded_font_refs": 3,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.001322
+          ],
+          "max_page_visual_diff": 0.001322,
+          "images": 0,
+          "smasks": 0,
+          "uri_links": 0,
+          "internal_links": 0,
+          "outlines": 1
+        },
+        "typography": {
+          "pages": 1,
+          "embedded_font_refs": 3,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.001322
+          ],
+          "max_page_visual_diff": 0.001322,
+          "images": 0,
+          "smasks": 0,
+          "uri_links": 0,
+          "internal_links": 0,
+          "outlines": 1
+        }
+      },
+      "real_templates": {
+        "business-letter": {
+          "pages": 1,
+          "embedded_font_refs": 2,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.066471
+          ],
+          "max_page_visual_diff": 0.066471,
+          "images": 1,
+          "smasks": 1,
+          "uri_links": 2,
+          "internal_links": 0,
+          "outlines": 3
+        },
+        "technical-report": {
+          "pages": 4,
+          "embedded_font_refs": 8,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.056247,
+            0.018969,
+            0.039286,
+            0.006673
+          ],
+          "max_page_visual_diff": 0.056247,
+          "images": 1,
+          "smasks": 1,
+          "uri_links": 1,
+          "internal_links": 5,
+          "outlines": 10
+        },
+        "product-brochure": {
+          "pages": 1,
+          "embedded_font_refs": 2,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.043332
+          ],
+          "max_page_visual_diff": 0.043332,
+          "images": 1,
+          "smasks": 0,
+          "uri_links": 1,
+          "internal_links": 0,
+          "outlines": 4
+        },
+        "inventory-labels": {
+          "pages": 3,
+          "embedded_font_refs": 6,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.052589,
+            0.060431,
+            0.036183
+          ],
+          "max_page_visual_diff": 0.060431,
+          "images": 0,
+          "smasks": 0,
+          "uri_links": 0,
+          "internal_links": 0,
+          "outlines": 1
+        },
+        "multipage-invoice": {
+          "pages": 3,
+          "embedded_font_refs": 6,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.097561,
+            0.085292,
+            0.053188
+          ],
+          "max_page_visual_diff": 0.097561,
+          "images": 1,
+          "smasks": 1,
+          "uri_links": 2,
+          "internal_links": 4,
+          "outlines": 4
+        },
+        "enterprise-statement": {
+          "pages": 4,
+          "embedded_font_refs": 8,
+          "matched_word_ratio": 1.0,
+          "page_visual_diffs": [
+            0.017832,
+            0.00659,
+            0.086298,
+            0.078607
+          ],
+          "max_page_visual_diff": 0.086298,
+          "images": 1,
+          "smasks": 0,
+          "uri_links": 1,
+          "internal_links": 5,
+          "outlines": 6
+        }
+      },
+      "negative_checks_caught": [
+        "strict_invalid_dir_rejection",
+        "default_deny_all_blocks_local_assets",
+        "path_traversal_denied",
+        "broken_internal_link_rejected",
+        "disallowed_link_scheme_rejected",
+        "corrupt_png_rejected",
+        "validator_catches_missing_text"
+      ]
+    },
+    "iso32000_validation": {
+      "passed": true,
+      "qpdf_required": true,
+      "arlington_revision": "0983c7dd39f2c7ac82f43c1f492b62187a241384",
+      "fixtures_checked": [
+        "invoice",
+        "table-1200",
+        "svg",
+        "business-letter",
+        "multipage-invoice"
+      ],
+      "negatives_detected": [
+        "indirect-xref-params",
+        "truncated",
+        "xref-offset",
+        "stream-length",
+        "dangling-root"
+      ],
+      "arlington_negatives_count": 4
+    },
+    "wpt_print_reftests": {
+      "source": "https://github.com/web-platform-tests/wpt",
+      "revision": "2c83fbf71748ae7fe193e269a6e2eaa3cf5a7384",
+      "summary": {
+        "weasyprint": {
+          "total": 8,
+          "pass": 6,
+          "visual_diff": 2,
+          "unsupported": 0,
+          "error": 0
+        },
+        "candidate": {
+          "total": 8,
+          "pass": 0,
+          "visual_diff": 0,
+          "unsupported": 0,
+          "error": 8
+        }
+      },
+      "candidate_note": "All 8 candidate cases failed with normalization:resource_denied because WPT reftest HTML contains external metadata <link rel='author|help|match'> tags blocked by DenyAllResolver."
+    }
+  },
+  "native_benchmarks": {
+    "closes_m5_dedicated_gate": false,
+    "applicability_note": "Diagnostic host measurements comparing Ferrink native vs WeasyPrint 70.0 across 7 representative M4 cases (invoice, images, svg, typography, real-business-letter, real-technical-report, real-multipage-invoice). Tradeoffs observed: candidate used lower peak PSS (~29-37 MiB vs ~53-65 MiB) and achieved higher throughput on real-multipage-invoice, real-technical-report, real-business-letter, svg, and invoice; WeasyPrint 70.0 was faster on typography (13.01-13.66 vs 7.65-7.76 valid/s) and images repeat 2 (7.34 vs 5.71 valid/s). The remaining 8 static M4 corpus/real cases (contract, page-breaks, table-spans, columns, labels, product-brochure, inventory-labels, enterprise-statement) are covered in the intermediate 17-case M5 static baseline (#38). Dedicated-runner cost/p95 gates and M8 JS benchmarks (scripted-summary) remain open under #39 and #5.",
+    "table_benchmark_repetitions": 5,
+    "native_cache_preserved_pdf_bytes": {
+      "invoice": true,
+      "table-240": true,
+      "table-1200": true,
+      "table-2400": true
+    },
+    "table_benchmark_summary": [
+      {
+        "fixture": "invoice",
+        "mode": "native-cached",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "drawing_ns": 52640,
+          "fragmentation_ns": 92851,
+          "layout_ns": 1893966,
+          "normalization_ns": 54415,
+          "parsing_ns": 346450,
+          "serialization_ns": 101477854,
+          "styles_ns": 232106,
+          "text_ns": 1642852,
+          "total_ns": 104462817,
+          "width_cache_hits": 66,
+          "width_requests": 106,
+          "width_shapes": 40
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 104462817.0,
+          "p95": 105538918.4,
+          "p99": 105661186.08,
+          "iqr": 1666581.0
+        }
+      },
+      {
+        "fixture": "invoice",
+        "mode": "native-uncached",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "drawing_ns": 43403,
+          "fragmentation_ns": 85771,
+          "layout_ns": 2367914,
+          "normalization_ns": 55882,
+          "parsing_ns": 324246,
+          "serialization_ns": 99312890,
+          "styles_ns": 246034,
+          "text_ns": 2126408,
+          "total_ns": 102637681,
+          "width_cache_hits": 0,
+          "width_requests": 106,
+          "width_shapes": 106
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 102637681.0,
+          "p95": 110138454.4,
+          "p99": 111315055.68,
+          "iqr": 3503039.0
+        }
+      },
+      {
+        "fixture": "invoice",
+        "mode": "weasyprint",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "total_ns": 133912640
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 133912640.0,
+          "p95": 137569495.4,
+          "p99": 138228224.68,
+          "iqr": 1938282.0
+        }
+      },
+      {
+        "fixture": "table-1200",
+        "mode": "native-cached",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "drawing_ns": 7897268,
+          "fragmentation_ns": 10643638,
+          "layout_ns": 179929046,
+          "normalization_ns": 3619907,
+          "parsing_ns": 11438403,
+          "serialization_ns": 148816567,
+          "styles_ns": 8954810,
+          "text_ns": 151475314,
+          "total_ns": 392628590,
+          "width_cache_hits": 13185,
+          "width_requests": 15607,
+          "width_shapes": 2422
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 392628590.0,
+          "p95": 427744590.2,
+          "p99": 433725869.24,
+          "iqr": 6508925.0
+        }
+      },
+      {
+        "fixture": "table-1200",
+        "mode": "native-uncached",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "drawing_ns": 6539646,
+          "fragmentation_ns": 9967368,
+          "layout_ns": 298758316,
+          "normalization_ns": 3557123,
+          "parsing_ns": 11316913,
+          "serialization_ns": 144016067,
+          "styles_ns": 9237691,
+          "text_ns": 267601568,
+          "total_ns": 505701364,
+          "width_cache_hits": 0,
+          "width_requests": 15607,
+          "width_shapes": 15607
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 505701364.0,
+          "p95": 522635030.8,
+          "p99": 525901543.76,
+          "iqr": 8208987.0
+        }
+      },
+      {
+        "fixture": "table-1200",
+        "mode": "weasyprint",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "total_ns": 6241502817
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 6241502817.0,
+          "p95": 6832290630.8,
+          "p99": 6925690372.559999,
+          "iqr": 177468831.0
+        }
+      },
+      {
+        "fixture": "table-240",
+        "mode": "native-cached",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "drawing_ns": 818167,
+          "fragmentation_ns": 1285947,
+          "layout_ns": 27444637,
+          "normalization_ns": 671695,
+          "parsing_ns": 2138417,
+          "serialization_ns": 103302489,
+          "styles_ns": 1703360,
+          "text_ns": 23344935,
+          "total_ns": 139375151,
+          "width_cache_hits": 1434,
+          "width_requests": 1927,
+          "width_shapes": 493
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 139375151.0,
+          "p95": 146370120.0,
+          "p99": 146476720.8,
+          "iqr": 6835017.0
+        }
+      },
+      {
+        "fixture": "table-240",
+        "mode": "native-uncached",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "drawing_ns": 742376,
+          "fragmentation_ns": 1317843,
+          "layout_ns": 38179304,
+          "normalization_ns": 656208,
+          "parsing_ns": 2234809,
+          "serialization_ns": 104122966,
+          "styles_ns": 1747064,
+          "text_ns": 34083150,
+          "total_ns": 151439698,
+          "width_cache_hits": 0,
+          "width_requests": 1927,
+          "width_shapes": 1927
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 151439698.0,
+          "p95": 174306185.0,
+          "p99": 178693479.4,
+          "iqr": 2236983.0
+        }
+      },
+      {
+        "fixture": "table-240",
+        "mode": "weasyprint",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "total_ns": 951754148
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 951754148.0,
+          "p95": 1028370464.0,
+          "p99": 1039510931.2,
+          "iqr": 30353942.0
+        }
+      },
+      {
+        "fixture": "table-2400",
+        "mode": "native-cached",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "drawing_ns": 17125720,
+          "fragmentation_ns": 20986354,
+          "layout_ns": 376508006,
+          "normalization_ns": 7623599,
+          "parsing_ns": 23646787,
+          "serialization_ns": 202890894,
+          "styles_ns": 18489719,
+          "text_ns": 305865036,
+          "total_ns": 707116753,
+          "width_cache_hits": 26385,
+          "width_requests": 31208,
+          "width_shapes": 4823
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 707116753.0,
+          "p95": 850891612.4,
+          "p99": 867423158.48,
+          "iqr": 65622666.0
+        }
+      },
+      {
+        "fixture": "table-2400",
+        "mode": "native-uncached",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "drawing_ns": 13209206,
+          "fragmentation_ns": 20007819,
+          "layout_ns": 621416212,
+          "normalization_ns": 7611955,
+          "parsing_ns": 24794924,
+          "serialization_ns": 189053496,
+          "styles_ns": 19107050,
+          "text_ns": 549449732,
+          "total_ns": 933395922,
+          "width_cache_hits": 0,
+          "width_requests": 31208,
+          "width_shapes": 31208
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 933395922.0,
+          "p95": 979624641.2,
+          "p99": 980409596.24,
+          "iqr": 82321811.0
+        }
+      },
+      {
+        "fixture": "table-2400",
+        "mode": "weasyprint",
+        "attempts": 5,
+        "semantic_passes": 5,
+        "timeouts": 0,
+        "native_or_reference_failures": 0,
+        "median_metrics_of_semantic_passes": {
+          "total_ns": 13640687511
+        },
+        "total_ns_distribution_of_semantic_passes": {
+          "sample_count": 5,
+          "p50": 13640687511.0,
+          "p95": 14149116944.4,
+          "p99": 14177399970.48,
+          "iqr": 1086765530.0
+        }
+      }
+    ],
+    "bench_run_summary": [
+      {
+        "case": "svg",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 7.923905292162311,
+        "valid_pdf_per_s": 7.923905292162311,
+        "p50_ms": 124.42772899976262,
+        "p95_ms": 137.33276399989336,
+        "p99_ms": 137.33276399989336,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 58.0458984375,
+        "peak_rss_mib": 64.38671875
+      },
+      {
+        "case": "real-multipage-invoice",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 7.845331880353832,
+        "valid_pdf_per_s": 7.845331880353832,
+        "p50_ms": 126.36193100024684,
+        "p95_ms": 127.83637799975622,
+        "p99_ms": 127.83637799975622,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 31.2724609375,
+        "peak_rss_mib": 35.66796875
+      },
+      {
+        "case": "real-technical-report",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 8.725724556552112,
+        "valid_pdf_per_s": 8.725724556552112,
+        "p50_ms": 113.74550999971689,
+        "p95_ms": 115.0342359997012,
+        "p99_ms": 115.0342359997012,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 29.9482421875,
+        "peak_rss_mib": 34.34375
+      },
+      {
+        "case": "images",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 7.175252166093662,
+        "valid_pdf_per_s": 7.175252166093662,
+        "p50_ms": 139.08294600014415,
+        "p95_ms": 139.57470400009697,
+        "p99_ms": 139.57470400009697,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 63.8515625,
+        "peak_rss_mib": 70.20703125
+      },
+      {
+        "case": "real-technical-report",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 3.549844908375966,
+        "valid_pdf_per_s": 3.549844908375966,
+        "p50_ms": 274.70197899992854,
+        "p95_ms": 322.07479099997727,
+        "p99_ms": 322.07479099997727,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 62.357421875,
+        "peak_rss_mib": 68.734375
+      },
+      {
+        "case": "images",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 7.851551396131357,
+        "valid_pdf_per_s": 7.851551396131357,
+        "p50_ms": 124.98932700009391,
+        "p95_ms": 131.92140199998903,
+        "p99_ms": 131.92140199998903,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 36.494140625,
+        "peak_rss_mib": 40.953125
+      },
+      {
+        "case": "real-business-letter",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 9.38589771946477,
+        "valid_pdf_per_s": 9.38589771946477,
+        "p50_ms": 104.80636199963556,
+        "p95_ms": 108.7432809999882,
+        "p99_ms": 108.7432809999882,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 29.517578125,
+        "peak_rss_mib": 33.91015625
+      },
+      {
+        "case": "real-business-letter",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 8.715505792965391,
+        "valid_pdf_per_s": 8.715505792965391,
+        "p50_ms": 115.69577199998093,
+        "p95_ms": 117.07806599997639,
+        "p99_ms": 117.07806599997639,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 56.7578125,
+        "peak_rss_mib": 63.13671875
+      },
+      {
+        "case": "real-multipage-invoice",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 1.7199503329667212,
+        "valid_pdf_per_s": 1.7199503329667212,
+        "p50_ms": 567.5578459999997,
+        "p95_ms": 653.9425910000318,
+        "p99_ms": 653.9425910000318,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 64.517578125,
+        "peak_rss_mib": 70.8984375
+      },
+      {
+        "case": "svg",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 9.73496558150615,
+        "valid_pdf_per_s": 9.73496558150615,
+        "p50_ms": 100.50108500036004,
+        "p95_ms": 108.62084000018513,
+        "p99_ms": 108.62084000018513,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 29.201171875,
+        "peak_rss_mib": 33.59375
+      },
+      {
+        "case": "typography",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 7.6509687665100214,
+        "valid_pdf_per_s": 7.6509687665100214,
+        "p50_ms": 130.56593900000735,
+        "p95_ms": 131.06255200000305,
+        "p99_ms": 131.06255200000305,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 30.517578125,
+        "peak_rss_mib": 34.91015625
+      },
+      {
+        "case": "invoice",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 8.35994742101004,
+        "valid_pdf_per_s": 8.35994742101004,
+        "p50_ms": 114.63968099997146,
+        "p95_ms": 127.79152199982491,
+        "p99_ms": 127.79152199982491,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 53.287109375,
+        "peak_rss_mib": 59.64453125
+      },
+      {
+        "case": "typography",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 13.659600205798743,
+        "valid_pdf_per_s": 13.659600205798743,
+        "p50_ms": 73.27286700001423,
+        "p95_ms": 74.05452400007562,
+        "p99_ms": 74.05452400007562,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 55.599609375,
+        "peak_rss_mib": 61.95703125
+      },
+      {
+        "case": "invoice",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 1,
+        "pdf_per_s": 9.219590842822253,
+        "valid_pdf_per_s": 9.219590842822253,
+        "p50_ms": 106.28061699981117,
+        "p95_ms": 115.59819600006449,
+        "p99_ms": 115.59819600006449,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 29.392578125,
+        "peak_rss_mib": 33.78515625
+      },
+      {
+        "case": "invoice",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 8.981665356461267,
+        "valid_pdf_per_s": 8.981665356461267,
+        "p50_ms": 109.38789100009672,
+        "p95_ms": 117.48481900031038,
+        "p99_ms": 117.48481900031038,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 54.068359375,
+        "peak_rss_mib": 60.42578125
+      },
+      {
+        "case": "svg",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 9.588763184641602,
+        "valid_pdf_per_s": 9.588763184641602,
+        "p50_ms": 104.13084999981947,
+        "p95_ms": 105.08249099984823,
+        "p99_ms": 105.08249099984823,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 29.130859375,
+        "peak_rss_mib": 33.5234375
+      },
+      {
+        "case": "invoice",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 9.69662136141862,
+        "valid_pdf_per_s": 9.69662136141862,
+        "p50_ms": 99.58918699976493,
+        "p95_ms": 109.62539700039997,
+        "p99_ms": 109.62539700039997,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 29.373046875,
+        "peak_rss_mib": 33.765625
+      },
+      {
+        "case": "images",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 5.709674248569303,
+        "valid_pdf_per_s": 5.709674248569303,
+        "p50_ms": 155.35496599977705,
+        "p95_ms": 235.27458899980047,
+        "p99_ms": 235.27458899980047,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 36.189453125,
+        "peak_rss_mib": 40.6484375
+      },
+      {
+        "case": "typography",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 13.00843284146668,
+        "valid_pdf_per_s": 13.00843284146668,
+        "p50_ms": 75.793146000251,
+        "p95_ms": 80.61181699986264,
+        "p99_ms": 80.61181699986264,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 55.572265625,
+        "peak_rss_mib": 61.9296875
+      },
+      {
+        "case": "real-technical-report",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 3.5217795769702316,
+        "valid_pdf_per_s": 3.5217795769702316,
+        "p50_ms": 271.2770130001445,
+        "p95_ms": 328.80677899993316,
+        "p99_ms": 328.80677899993316,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 62.517578125,
+        "peak_rss_mib": 68.89453125
+      },
+      {
+        "case": "real-multipage-invoice",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 8.248566622245665,
+        "valid_pdf_per_s": 8.248566622245665,
+        "p50_ms": 120.25427199978367,
+        "p95_ms": 120.55905799979882,
+        "p99_ms": 120.55905799979882,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 31.3583984375,
+        "peak_rss_mib": 35.75390625
+      },
+      {
+        "case": "real-business-letter",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 9.419946716448797,
+        "valid_pdf_per_s": 9.419946716448797,
+        "p50_ms": 104.2291200001273,
+        "p95_ms": 109.46041799979866,
+        "p99_ms": 109.46041799979866,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 29.298828125,
+        "peak_rss_mib": 33.69140625
+      },
+      {
+        "case": "real-business-letter",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 8.366526243333217,
+        "valid_pdf_per_s": 8.366526243333217,
+        "p50_ms": 117.9166790002455,
+        "p95_ms": 126.8064709997816,
+        "p99_ms": 126.8064709997816,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 56.6953125,
+        "peak_rss_mib": 63.07421875
+      },
+      {
+        "case": "real-multipage-invoice",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 1.8182455989314232,
+        "valid_pdf_per_s": 1.8182455989314232,
+        "p50_ms": 568.6243019999893,
+        "p95_ms": 577.0170490000055,
+        "p99_ms": 577.0170490000055,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 64.560546875,
+        "peak_rss_mib": 70.94140625
+      },
+      {
+        "case": "images",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 7.33631160293437,
+        "valid_pdf_per_s": 7.33631160293437,
+        "p50_ms": 135.0445020002553,
+        "p95_ms": 141.88132899971606,
+        "p99_ms": 141.88132899971606,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 63.84765625,
+        "peak_rss_mib": 70.203125
+      },
+      {
+        "case": "real-technical-report",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 8.45940364253094,
+        "valid_pdf_per_s": 8.45940364253094,
+        "p50_ms": 117.30850399999326,
+        "p95_ms": 118.4450369996739,
+        "p99_ms": 118.4450369996739,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 29.8740234375,
+        "peak_rss_mib": 34.26953125
+      },
+      {
+        "case": "svg",
+        "engine": "weasyprint",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 8.13121152599666,
+        "valid_pdf_per_s": 8.13121152599666,
+        "p50_ms": 122.74773900026048,
+        "p95_ms": 125.07591199982926,
+        "p99_ms": 125.07591199982926,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 57.9921875,
+        "peak_rss_mib": 64.34765625
+      },
+      {
+        "case": "typography",
+        "engine": "candidate",
+        "workers": 1,
+        "repeat": 2,
+        "pdf_per_s": 7.760248344211922,
+        "valid_pdf_per_s": 7.760248344211922,
+        "p50_ms": 127.2142130001157,
+        "p95_ms": 128.1256970000868,
+        "p99_ms": 128.1256970000868,
+        "attempts": 5,
+        "audited": 5,
+        "valid": 5,
+        "audit_failures": 0,
+        "render_failures": 0,
+        "timed_out": false,
+        "batch_error": null,
+        "fidelity_approved": false,
+        "peak_pss_mib": 31.359375,
+        "peak_rss_mib": 35.75
+      }
+    ]
+  },
+  "bidi_reconciliation": {
+    "delivered_in_pr": "#31",
+    "scope_delivered": [
+      "unicode-bidi UAX #9 visual run reordering",
+      "harfrust RTL shaping (Arabic contextual joining/ligatures)",
+      "HTML dir='ltr|rtl|auto' and CSS direction: ltr|rtl",
+      "default right alignment for RTL paragraphs and logical text-align: start|end",
+      "unmodified corpus typography fixture passing WeasyPrint 70.0"
+    ],
+    "remaining_in_m8": [
+      "CSS unicode-bidi overrides (#35)",
+      "logical box properties: margin-inline, padding-inline, border-inline (#35)"
+    ]
+  }
+}

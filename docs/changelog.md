@@ -3,6 +3,8 @@
 
 ## Não lançado
 
+- Conclui as avaliações, benchmarks diagnósticos locais, reconciliação de bidi no roadmap (removendo menções obsoletas a `bidi-rtl-unsupported` em docs ativos EN/pt-BR/ES e alinhando `text-align: start|end` em `diagnostics.rs` e `compatibility.md`) e revisão adversarial independente do M4 (`tests/evidence/m4-evals-and-benchmarks.json`, [relatório de evidências de M4](m4-evidence.md); Issues `#33`, `#4`).
+
 - Adiciona o perfil estático de fatura do M4 (`ferrink-static-invoice-v1`, `tests/invoice_profile.json`) documentando o subconjunto suportado de HTML/CSS/SVG/fontes/paginação/tabelas, contratos dos 7 estágios do pipeline, limitações e dependências CSS/bidi/JS de M8 (`#35`, `#36`); amplia `tests/corpus/real/catalog.json` com metadados de origem/licença `Apache-2.0` e dois templates multipágina anonimizados (`multipage-invoice`, `enterprise-statement`) verificados contra o WeasyPrint 70.0, dois leitores e ISO 32000 / `qpdf` (`tests/evidence/m4-invoice-profile-evidence.json`, [guia do perfil de fatura](invoice-profile.md); Issue `#34`).
 
 - Adiciona um [inventário semântico da fonte](source-semantics.md) provisório como base para PDF/UA; ele não emite PDFs marcados nem valida conformidade.
