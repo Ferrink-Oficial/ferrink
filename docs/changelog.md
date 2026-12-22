@@ -3,6 +3,8 @@
 
 ## Não lançado
 
+- Adiciona `position: relative` em blocos filhos diretos de `body` com conteúdo em linha (#35). [CLI](usage.md)
+
 - Adiciona o baseline diagnóstico nativo estático intermediário de 17 casos (`bench/baseline/static-native/`, índice SHA-256 verificado `bench/baseline/static-native-index.json`, auditoria separada textual/estrutural/visual `fidelity-audit.json`, `ledger.json`, `comparison/comparison.json`, `readiness/readiness.json`, `m5-dedicated-gate-template.json` e `tests/test_m5_static_baseline.py`; `102/102` lotes auditados entre `candidate`, WeasyPrint `70.0` e Chromium `158.0.8127.36`, `0` falhas). Os resultados em VM compartilhada permanecem diagnósticos e `inconclusive`; as Issues `#39` e `#5` seguem abertas aguardando runner dedicado e runtime JS de M8 (`#36`).
 
 - Conclui as avaliações, benchmarks diagnósticos locais, reconciliação de bidi no roadmap (removendo menções obsoletas a `bidi-rtl-unsupported` em docs ativos EN/pt-BR/ES e alinhando `text-align: start|end` em `diagnostics.rs` e `compatibility.md`) e revisão adversarial independente do M4 (`tests/evidence/m4-evals-and-benchmarks.json`, [relatório de evidências de M4](m4-evidence.md); Issues `#33`, `#4`).

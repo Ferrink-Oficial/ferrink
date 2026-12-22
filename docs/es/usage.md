@@ -2,6 +2,14 @@
 
 La **engine** es el motor de renderización; la **biblioteca** lo expone a programas Rust; el **worker** es un proceso con protocolo de entrada y salida enmarcado. Esta guía describe el motor nativo y sus límites actuales. Las funciones planeadas se siguen en la [hoja de ruta](roadmap.md).
 
+## Posicionamiento relativo
+
+Añade `position: relative` en bloques hijos directos de `body` con contenido en línea (#35). Cada fragmento se desplaza sin alterar los saltos ni la posición de los hermanos. Use `top`, `right`, `bottom` y `left` con `auto`, cero o medidas absolutas con signo. Los bloques anidados, columnas, porcentajes, apilamiento, Flex, Grid y posiciones absoluta y fija quedan fuera del alcance. Puede haber superposición o recorte en el borde de la página.
+
+```sh
+echo '<div style="position:relative;left:16px;top:6pt">A</div><div>B</div>' | ferrink inspect - --strict
+```
+
 ## Biblioteca Rust y CLI `ferrink`
 
 El crate `ferrink` ofrece la fachada pública reducida en Rust (`render_html`, `Engine`, `EngineBuilder`, `RenderInput`, `RenderOptions`, `CompatibilityMode::{Strict, Compatible}`, `LayoutReport`, `validate_pdf`, `coverage_matrix`) sin exponer las representaciones internas de las etapas del pipeline:

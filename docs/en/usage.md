@@ -2,6 +2,14 @@
 
 The **engine** is the rendering motor; the **library** exposes it to Rust programs; the **worker** is a process using a framed input/output protocol. This guide describes the native engine and its current limits. Planned features are tracked in the [roadmap](roadmap.md).
 
+## Relative positioning
+
+Adds `position: relative` on direct children of `body` that are blocks with inline content (#35). Each fragment moves without changing breaks or sibling positions. Use `top`, `right`, `bottom` and `left` with `auto`, zero or signed absolute lengths. Nested blocks, columns, percentages, stacking, Flex, Grid and absolute and fixed positioning remain out of scope. Overlap or clipping at page edges is possible.
+
+```sh
+echo '<div style="position:relative;left:16px;top:6pt">A</div><div>B</div>' | ferrink inspect - --strict
+```
+
 ## Rust library and `ferrink` CLI
 
 The `ferrink` crate provides the narrow public Rust facade (`render_html`, `Engine`, `EngineBuilder`, `RenderInput`, `RenderOptions`, `CompatibilityMode::{Strict, Compatible}`, `LayoutReport`, `validate_pdf`, `coverage_matrix`) without exposing internal pipeline representations:

@@ -382,6 +382,13 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
         },
         CoverageEntry {
             category: "css",
+            feature: "relative-body-blocks",
+            status: CoverageStatus::Supported,
+            milestone: "M8",
+            notes: "Direct body blocks with inline content only. Physical auto or absolute-length offsets translate each fragment without reflow. Nested blocks, columns, absolute and fixed positioning remain unsupported.",
+        },
+        CoverageEntry {
+            category: "css",
             feature: "flex-and-grid-layout",
             status: CoverageStatus::PlannedLaterMilestone,
             milestone: "Planned",

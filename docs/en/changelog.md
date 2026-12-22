@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- Adds `position: relative` on direct children of `body` that are blocks with inline content (#35). [CLI](usage.md)
+
 - Add intermediate 17-case static native diagnostic baseline (`bench/baseline/static-native/`, verified SHA-256 index `bench/baseline/static-native-index.json`, separate textual/structural/visual `fidelity-audit.json`, `ledger.json`, `comparison/comparison.json`, `readiness/readiness.json`, `m5-dedicated-gate-template.json`, and `tests/test_m5_static_baseline.py`; `102/102` audited batches across `candidate`, WeasyPrint `70.0`, and Chromium `158.0.8127.36`, `0` failures). Shared-VM results remain diagnostic and `inconclusive`; Issues `#39` and `#5` remain open pending a dedicated runner and M8 JS runtime (`#36`).
 
 - Complete M4 evaluations, host diagnostic benchmarks, bidi roadmap reconciliation (removing stale `bidi-rtl-unsupported` claims across active EN/pt-BR/ES docs and aligning `text-align: start|end` status in `diagnostics.rs` and `compatibility.md`), and independent adversarial cross-review (`tests/evidence/m4-evals-and-benchmarks.json`, [M4 evidence report](m4-evidence.md); Issues `#33`, `#4`).
