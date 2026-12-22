@@ -163,3 +163,64 @@ fn important_in_facing_rule_is_explicitly_unsupported() {
     assert!(result["diagnostics"].to_string().contains("!important"));
     assert_eq!(x(&result["pages"][0]["elements"][0]), 20.);
 }
+
+#[test]
+fn root_direction_uses_cascade_and_auto_fails_closed() {
+    for (attrs, css, blocked) in [
+        ("style='direction:rtl'", "", true),
+        ("", "html {direction:rtl}", true),
+        ("dir='auto'", "", true),
+        ("dir='rtl'", "html {direction:ltr}", false),
+        (
+            "dir='rtl' style='direction:ltr'",
+            "html {direction:rtl}",
+            false,
+        ),
+        (
+            "style='direction:ltr'",
+            "html {direction:rtl !important}",
+            true,
+        ),
+        ("dir='ltr'", "body {direction:rtl}", false),
+        (
+            "id='root'",
+            "#root {direction:rtl} html {direction:ltr}",
+            true,
+        ),
+        ("", "html {direction:ltr} html {direction:rtl}", true),
+    ] {
+        let html = format!(
+            "<html {attrs}><style>{PAGE} {css} body {{text-align:left}}</style><body>שלום</body></html>"
+        );
+        assert_eq!(
+            inspect(&html, "--strict").is_err(),
+            blocked,
+            "{attrs} {css}"
+        );
+        let result = inspect(&html, "--compatible").unwrap();
+        assert_eq!(
+            result["diagnostics"]
+                .to_string()
+                .contains("unsupported-rtl-facing-pages"),
+            blocked,
+            "{attrs} {css}"
+        );
+        assert_eq!(
+            x(&result["pages"][0]["elements"][0]),
+            if blocked { 20. } else { 10. }
+        );
+    }
+}
+
+#[test]
+fn unknown_selector_cannot_silently_choose_page_progression() {
+    let html = format!("<style>{PAGE} html:has(body) {{direction:rtl}}</style><body>Text</body>");
+    assert!(inspect(&html, "--strict").is_err());
+    let result = inspect(&html, "--compatible").unwrap();
+    assert!(
+        result["diagnostics"]
+            .to_string()
+            .contains("unsupported-rtl-facing-pages")
+    );
+    assert_eq!(x(&result["pages"][0]["elements"][0]), 20.);
+}

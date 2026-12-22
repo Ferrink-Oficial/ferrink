@@ -109,7 +109,7 @@ Consulte [Resiliência e Integração de Produção](resilience-production.md) p
 
 O subconjunto de `@page :left` e `@page :right` permite definir `margin-left` e `margin-right` explicitamente em cada regra, com comprimentos absolutos não negativos. A soma horizontal de cada regra deve ser igual à da margem base. Na progressão LTR, páginas ímpares são `:right` e pares são `:left`. Os contadores e caixas de margem da regra base continuam em uso. Sobrescritas de margem vertical ou tamanho, caixas de margem aninhadas nas regras laterais e páginas nomeadas não são suportadas. Isso não conclui o M9 (#9).
 
-Regras laterais com `!important` são diagnosticadas como não suportadas. Com `dir="rtl"` em `html`, o modo estrito falha e o compatível usa as margens base com diagnóstico.
+Regras laterais com `!important` são diagnosticadas como não suportadas. Com direção raiz RTL, `dir="auto"` ou cascata indeterminada, o modo estrito falha e o compatível usa as margens base com diagnóstico.
 
 ```sh
 cat > facing.html <<'HTML'

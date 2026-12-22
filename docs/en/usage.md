@@ -109,7 +109,7 @@ See [Resilience and Production Integration](resilience-production.md) for securi
 
 The `@page :left` and `@page :right` subset accepts an explicit `margin-left` and `margin-right` pair in each rule, using nonnegative absolute lengths. Each rule’s horizontal total must equal the base margin total. With LTR progression, odd pages are `:right` and even pages are `:left`. Base-rule counters and margin boxes continue to apply. Vertical margin or size overrides, nested margin boxes in side rules, and named pages are unsupported. This does not complete M9 (#9).
 
-Side rules with `!important` are diagnosed as unsupported. With `dir="rtl"` on `html`, strict mode fails and compatible mode uses base margins with a diagnostic.
+Side rules with `!important` are diagnosed as unsupported. With RTL root direction, `dir="auto"` or an uncertain cascade, strict mode fails and compatible mode uses base margins with a diagnostic.
 
 ```sh
 cat > facing.html <<'HTML'

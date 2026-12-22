@@ -1112,21 +1112,43 @@ pub fn resolve_styles_with_cache(
         )?;
     }
 
-    if doc.root_direction.as_deref() == Some("rtl")
-        && (page_style.left_page.is_some() || page_style.right_page.is_some())
-    {
-        diagnostics.push(
-            Diagnostic::new(
-                DiagnosticKind::Unsupported,
-                "unsupported-rtl-facing-pages",
-                PipelineStage::Styles,
-                "@page",
-                "Facing pages with an RTL root direction are unsupported",
-            )
-            .with_affects_layout(true),
-        );
-        page_style.left_page = None;
-        page_style.right_page = None;
+    if page_style.left_page.is_some() || page_style.right_page.is_some() {
+        let initial = ComputedStyle::root_default(page);
+        let root_direction = if let Some(root) = &doc.root_element {
+            let node = NormalizedNode::Element(root.clone());
+            match style_node(
+                &node,
+                &[root],
+                0,
+                &[],
+                &initial,
+                &rules,
+                doc.source_label.as_deref(),
+                limits,
+                resolver,
+                diagnostics,
+            )? {
+                StyledNode::Element { style, .. } => style.direction,
+                _ => unreachable!(),
+            }
+        } else {
+            TextDirection::Ltr
+        };
+        // Unsupported selectors or direction values could affect the root cascade.
+        // In compatible mode, do not silently assume they are irrelevant.
+        let uncertain = diagnostics.iter().any(|d| {
+            d.code == "unsupported-css-selector"
+                || (d.code == "css-invalid-value" && d.feature == "direction")
+        });
+        if root_direction != TextDirection::Ltr || uncertain {
+            diagnostics.push(Diagnostic::new(
+                DiagnosticKind::Unsupported, "unsupported-rtl-facing-pages",
+                PipelineStage::Styles, "@page",
+                "Facing pages require a resolved LTR root direction; RTL, auto and uncertain cascades are unsupported",
+            ).with_affects_layout(true));
+            page_style.left_page = None;
+            page_style.right_page = None;
+        }
     }
 
     // Validate after all stylesheets, including a later unqualified @page.
