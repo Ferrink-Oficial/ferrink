@@ -38,7 +38,7 @@ Options for `render` and `inspect`:
   --layout-json <FILE>          Write structured paginated layout sidecar as JSON (`render` only)
   --preview-svg-dir <DIR>       Export per-page SVG previews from the display list (`render` only)
   --javascript                  Run trusted inline scripts (requires javascript feature)
-  --pdfa3b-candidate <RGB.icc>  Embed an RGB profile and PDF/A-3b identification candidate (`render` only)
+  --pdfa3b-candidate <RGB.icc>  Embed RGB and PDF/A-3b candidate identification; validate each PDF externally
   --deterministic               Strip volatile metadata, subset fonts, and emit SHA-256 `/ID` (`render` only)
 ";
 
