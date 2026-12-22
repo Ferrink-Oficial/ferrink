@@ -68,3 +68,12 @@ La prueba aplica 32 entradas obligatorias incondicionales de ocho tablas a la sa
 - No se interpretan los operadores de flujo de contenido, la intención de renderización, los perfiles ICC ni la semántica de layout.
 - Los filtros distintos de FlateDecode, ASCIIHexDecode, ASCII85Decode y RunLengthDecode no se decodifican (los flujos siguen comprobándose en longitud); el predictor TIFF solo se admite con 8 bits por componente.
 - Los flujos decodificados están acotados (128 MiB acumulativos por flujo, en toda la cadena de filtros); superar el límite se informa como fallo de decodificación, nunca se acepta en silencio.
+
+## Verificación independiente de perfiles
+
+Con la CLI de veraPDF 1.30.4 en PATH, use un directorio de salida nuevo por ejecución. El ejemplo sin etiquetas es un control negativo. En 696ece8, falló en dos reglas de PDF/A-3b y cinco de PDF/UA-1. El comando devuelve un código distinto de cero ante fallos o errores de ejecución. Consulte report.json, XML y registros. Seleccione un perfil con --profile 3b o --profile ua1. Quedan pendientes la revisión especializada, las pruebas con tecnología de asistencia y la validación fiscal.
+
+```bash
+cargo run --locked -p ferrink-cli -- render tests/fixtures/profiles/basic.html -o basic.pdf --deterministic
+python tests/profile_validation.py basic.pdf --output runs/profiles/basic
+```

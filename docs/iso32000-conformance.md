@@ -68,3 +68,12 @@ O gate aplica 32 entradas obrigatórias incondicionais de oito tabelas à saída
 - Operadores de fluxo de conteúdo, intenção de renderização, perfis ICC e semântica de layout não são interpretados.
 - Filtros além de FlateDecode, ASCIIHexDecode, ASCII85Decode e RunLengthDecode não são decodificados (os fluxos ainda têm o comprimento conferido); o preditor TIFF é suportado apenas com 8 bits por componente.
 - Fluxos decodificados são limitados (128 MiB cumulativos por fluxo, em toda a cadeia de filtros); exceder o limite é reportado como falha de decodificação, nunca aceito silenciosamente.
+
+## Verificação independente de perfis
+
+Com a CLI do veraPDF 1.30.4 no PATH, use um diretório de saída novo por execução. O exemplo sem tags é um controle negativo. Em 696ece8, falhou em duas regras de PDF/A-3b e cinco de PDF/UA-1. O comando retorna código diferente de zero em caso de falha ou erro de execução. Consulte report.json, XML e logs. Selecione um perfil com --profile 3b ou --profile ua1. Continuam pendentes a revisão especializada, os testes com tecnologia assistiva e a validação fiscal.
+
+```bash
+cargo run --locked -p ferrink-cli -- render tests/fixtures/profiles/basic.html -o basic.pdf --deterministic
+python tests/profile_validation.py basic.pdf --output runs/profiles/basic
+```

@@ -68,3 +68,12 @@ The gate applies 32 unconditional required rows from eight tables to PDF 1.7 out
 - Content-stream operators, rendering intent, ICC profiles, and layout semantics are not interpreted.
 - Filters other than FlateDecode, ASCIIHexDecode, ASCII85Decode, and RunLengthDecode are not decoded (streams are still length-checked); the TIFF predictor is supported only at 8 bits per component.
 - Decoded streams are bounded (128 MiB cumulative per stream, across the whole filter chain); exceeding the bound is reported as a decode failure, not silently accepted.
+
+## Independent profile checks
+
+With veraPDF CLI 1.30.4 on PATH, use a new output directory per run. The untagged fixture is a negative control. On 696ece8 it failed two PDF/A-3b rules and five PDF/UA-1 rules. The command returns nonzero on any failure or execution error. Inspect report.json, XML and logs. Select a single profile with --profile 3b or --profile ua1. Automated checks leave expert review, assistive technology and fiscal validation pending.
+
+```bash
+cargo run --locked -p ferrink-cli -- render tests/fixtures/profiles/basic.html -o basic.pdf --deterministic
+python tests/profile_validation.py basic.pdf --output runs/profiles/basic
+```
