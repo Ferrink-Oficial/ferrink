@@ -11,6 +11,10 @@ Esta matriz resume os recursos suportados pelo motor nativo `render-core`, os re
 
 A medição isolada de typography está registrada nas [evidências](../tests/evidence/typography-m8.txt); ela não encerra M8.
 
+## Grid estático
+
+O subconjunto `display: grid; grid-template-columns: 1fr 1fr` aceita de 2 a 8 trilhas literais `1fr` e `gap` em comprimento absoluto, por exemplo `gap: 10pt`. O contêiner deve ser filho direto de `body`, com itens de tamanho automático que sejam blocos folha. Itens fluem em linhas na ordem normal, com suporte a LTR e RTL. Linhas são atômicas nas quebras de página; uma linha maior que a área disponível causa erro. Cada item exige texto em linha. Fundos e bordas dos itens, posicionamento explícito e spans ficam fora do recorte. Conteúdo que excede a largura da trilha pode causar erro.
+
 ## Identificação candidata PDF/A-3b
 
 Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` para ativar explicitamente o candidato. A opção configura `RenderOptions::pdfa3b_rgb_icc` e `RenderOptions::pdfa3b_identification = true`. O XMP espelha os metadados `/Info` e inclui `pdfaid:part` 3 e `pdfaid:conformance` B somente com identificação explícita. ICC isolado não adiciona identificação. Isso não garante conformidade; validação e revisão especializada permanecem pendentes.

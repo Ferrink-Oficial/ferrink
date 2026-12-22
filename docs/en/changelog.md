@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- The `display: grid; grid-template-columns: 1fr 1fr` subset accepts 2–8 literal `1fr` tracks and an absolute-length `gap`, for example `gap: 10pt`. The container must be a direct child of `body`, with auto-sized leaf block items. Items flow in normal rows in LTR and RTL. Rows are atomic across page breaks; an oversized row fails. Each item requires inline text. Item backgrounds and borders, explicit placement and spans are unsupported. Content exceeding the track width can cause an error.
+
 - Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` to explicitly enable the candidate. The option sets `RenderOptions::pdfa3b_rgb_icc` and `RenderOptions::pdfa3b_identification = true`. XMP mirrors `/Info` metadata and includes `pdfaid:part` 3 and `pdfaid:conformance` B only with explicit identification. ICC alone adds no identification. This does not guarantee conformance; validation and specialist review gates remain open.
 
 - Build with `cargo build --locked -p ferrink-worker --features javascript` and start `pdf-worker --native --trusted-javascript /absolute/path/file.html`. The option authorizes only the exact absolute path approved by the operator, with bytes pinned at startup; changed bytes are denied. Other paths remain static. Assets, profile, session and delegation cannot be combined with this option. Both classic and `--job-protocol` modes are supported. Use trusted local files only; use a process supervisor for cancellation.

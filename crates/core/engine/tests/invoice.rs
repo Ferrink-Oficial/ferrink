@@ -185,8 +185,8 @@ fn cascade_specificity_inheritance_font_shorthand_and_diagnostics() {
     assert_eq!(div_style.font_weight, FontWeight::BOLD);
     assert_eq!(div_style.font_size_pt, 10.0);
 
-    // Nonmatching rule with unsupported CSS property (`display: grid`) still triggers Strict failure!
-    let grid_html = "<style>.unused { display: grid; }</style><p>Hi</p>";
+    // Nonmatching rule with unsupported CSS property (`display: inline-grid`) still triggers Strict failure!
+    let grid_html = "<style>.unused { display: inline-grid; }</style><p>Hi</p>";
     let err = engine
         .render(
             &RenderInput::from_bytes(grid_html.as_bytes()),

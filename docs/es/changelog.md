@@ -3,6 +3,8 @@
 
 ## Sin publicar
 
+- El subconjunto `display: grid; grid-template-columns: 1fr 1fr` admite de 2 a 8 pistas literales `1fr` y `gap` de longitud absoluta, por ejemplo `gap: 10pt`. El contenedor debe ser hijo directo de `body`, con elementos de tamaño automático que sean bloques hoja. Los elementos fluyen en filas normales en LTR y RTL. Las filas son atómicas en saltos de página; una fila demasiado alta causa error. Cada elemento requiere texto en línea. No se admiten fondos ni bordes de los elementos, posicionamiento explícito ni spans. El contenido que exceda el ancho de la pista puede causar un error.
+
 - Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` para activar explícitamente el candidato. La opción configura `RenderOptions::pdfa3b_rgb_icc` y `RenderOptions::pdfa3b_identification = true`. El XMP refleja los metadatos `/Info` e incluye `pdfaid:part` 3 y `pdfaid:conformance` B solo con identificación explícita. ICC por sí solo no añade identificación. Esto no garantiza conformidad; las validaciones y la revisión especializada siguen pendientes.
 
 - Compile con `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /ruta/absoluta/archivo.html`. La opción autoriza solo la ruta absoluta exacta aprobada por el operador, con bytes fijados al inicio; se rechazan bytes modificados. Las demás rutas siguen estáticas. La opción no admite assets, perfil, sesión ni delegación. Funciona con los protocolos clásico y `--job-protocol`. Use solo archivos locales confiables; use un supervisor de proceso para la cancelación.

@@ -403,10 +403,17 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
         },
         CoverageEntry {
             category: "css",
+            feature: "grid-equal-tracks",
+            status: CoverageStatus::Supported,
+            milestone: "M8",
+            notes: "Two to eight literal 1fr tracks, auto-sized leaf blocks and atomic rows",
+        },
+        CoverageEntry {
+            category: "css",
             feature: "flex-and-grid-layout",
             status: CoverageStatus::PlannedLaterMilestone,
             milestone: "Planned",
-            notes: "Flex rows, wrapping and Grid remain unsupported and fail closed in Strict mode",
+            notes: "Flex rows, wrapping and general Grid placement remain unsupported and fail closed in Strict mode",
         },
         CoverageEntry {
             category: "text",
