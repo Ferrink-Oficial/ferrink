@@ -99,14 +99,15 @@ See [Resilience and Production Integration](resilience-production.md) for securi
 
 ## Page size
 
-The native `@page size` accepts `auto`, `portrait` or `landscape` using the configured page size; one positive length produces a square, and two positive lengths set width and height. Named sizes are `A3`, `A4`, `A5`, `B4`, `B5`, `JIS-B4`, `JIS-B5`, `letter`, `legal`, and `ledger`; an orientation may precede or follow a name. Invalid values are ignored with a diagnostic. Named page selectors remain unsupported. See the [runnable example](../../crates/core/engine/examples/publishing/page-size.html).
+The native `@page size` accepts `auto`, `portrait` or `landscape` using the configured page size; one positive length produces a square, and two positive lengths set width and height. Named sizes are `A3`, `A4`, `A5`, `B4`, `B5`, `JIS-B4`, `JIS-B5`, `letter`, `legal`, and `ledger`; an orientation may precede or follow a name. Invalid values are ignored with a diagnostic. Named page selectors remain unsupported. See the [runnable example](https://github.com/Ferrink-Oficial/ferrink/blob/main/crates/core/engine/examples/publishing/page-size.html).
 
 ```sh
 ferrink render crates/core/engine/examples/publishing/page-size.html -o page-size.pdf
+```
 
 ## Print geometry (Rust API)
 
-Set `options.page.print` to `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (import `ferrink::options::PrintOptions`). The page size is the trim size. A uniform bleed of 0–144 pt expands `/BleedBox`; crop marks add 18.125 pt outside the bleed, with 12 pt black lines separated from the bleed edge by 6 pt. These settings apply to every page and leave pagination and link coordinates unchanged. Invalid or non-finite bleed fails rendering. The engine does not extend artwork beyond the trim edge; authors must not assume this creates printable bleed. CSS `bleed` and `marks`, ICC profiles, CMYK conversion, separations and professional preflight remain unsupported. This is not a PDF/X or print-production compliance claim.
+Set `options.page.print` to `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (import `ferrink::options::PrintOptions`). The page size is the trim size. A uniform bleed of 0–144 pt expands `/BleedBox`; crop marks add 18.125 pt outside the bleed, with 12 pt black lines separated from the bleed edge by 6 pt. These settings apply to every page and leave pagination and link coordinates unchanged. Invalid or non-finite bleed fails rendering. The engine does not extend artwork beyond the trim edge; authors must not assume this creates printable bleed. CSS `bleed` and `marks`, ICC color conversion, CMYK conversion, separations and professional preflight remain unsupported. This is not a PDF/X or print-production compliance claim.
 
 ```rust
 use ferrink::options::{PrintOptions, RenderOptions};
@@ -120,3 +121,10 @@ options.page.print = PrintOptions { bleed_pt: 9.0, crop_marks: true };
 Set `RenderOptions::xml_attachment` to an `XmlAttachment` containing a plain ASCII `.xml` filename, nonempty bytes, and an `XmlRelationship` (`Source`, `Data`, `Alternative`, or `Supplement`). The filename must contain only ASCII letters, digits, `.`, `_`, or `-` and be at most 255 bytes. Attachment bytes are limited by `max_resource_bytes` and `max_pdf_bytes`. The emitter stores bytes unchanged, adds an embedded-file name tree and catalog `/AF`, and retains named destinations. The caller must validate XML, schema, invoice semantics, and the required relationship. This does not implement a Factur-X/ZUGFeRD profile. Profile checks and independent veraPDF and fiscal-validator evidence are still required. No conformance is claimed.
 
 For an experimental PDF/A-3b candidate, set `RenderOptions::pdfa3b_rgb_icc` to caller-supplied RGB ICC bytes. This emits basic XMP and an ICC output intent but deliberately omits PDF/A identification. Only the ICC header is checked; validate the profile and each resulting document independently. The document does not claim PDF/A conformance. `cargo run -p render-core --example pdfa3b_candidate -- RGB.icc invoice.xml output.pdf` is a runnable example.
+
+On Linux, verify 2,000 numbered landscape pages with two readers and record elapsed time and peak memory in a new directory.
+
+```bash
+cargo build --locked -p render-core --example long_document
+python tests/long_document_validation.py target/debug/examples/long_document runs/book
+```
