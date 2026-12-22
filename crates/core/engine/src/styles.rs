@@ -2005,7 +2005,7 @@ fn parse_page_at_rule(
             .map(str::trim)
             .unwrap_or(raw_val.trim());
         match prop.as_str() {
-            "size" => match parse_page_size(val) {
+            "size" => match parse_page_size(val, page_opts.size) {
                 Some(sz) => page_style.size = Some(sz),
                 None => diagnostics.push(
                     Diagnostic::new(
@@ -2502,31 +2502,56 @@ fn parse_font_face_src(val: &str) -> Vec<(String, Option<String>)> {
     out
 }
 
-fn parse_page_size(val: &str) -> Option<PageSize> {
+fn parse_page_size(val: &str, default: PageSize) -> Option<PageSize> {
     let tokens: Vec<String> = val
         .split_whitespace()
-        .map(|s| s.to_ascii_lowercase())
+        .map(str::to_ascii_lowercase)
         .collect();
+    let orient = |size: PageSize, landscape: bool| {
+        let short = size.width_pt.min(size.height_pt);
+        let long = size.width_pt.max(size.height_pt);
+        if landscape {
+            PageSize::custom(long, short)
+        } else {
+            PageSize::custom(short, long)
+        }
+    };
     match tokens.as_slice() {
-        [name] => named_page_size(name),
-        [name, orient] if orient == "portrait" => named_page_size(name),
-        [name, orient] if orient == "landscape" => {
-            named_page_size(name).map(|s| PageSize::custom(s.height_pt, s.width_pt))
+        [value] if value == "auto" => Some(default),
+        [value] if value == "portrait" || value == "landscape" => {
+            Some(orient(default, value == "landscape"))
         }
-        [w, h] => {
-            let w_pt = parse_positive_length_pt(w)?;
-            let h_pt = parse_positive_length_pt(h)?;
-            Some(PageSize::custom(w_pt, h_pt))
+        [value] => named_page_size(value).or_else(|| {
+            let side = parse_positive_length_pt(value)?;
+            Some(PageSize::custom(side, side))
+        }),
+        [first, second] if first == "portrait" || first == "landscape" => {
+            named_page_size(second).map(|size| orient(size, first == "landscape"))
         }
+        [first, second] if second == "portrait" || second == "landscape" => {
+            named_page_size(first).map(|size| orient(size, second == "landscape"))
+        }
+        [w, h] => Some(PageSize::custom(
+            parse_positive_length_pt(w)?,
+            parse_positive_length_pt(h)?,
+        )),
         _ => None,
     }
 }
 
 fn named_page_size(name: &str) -> Option<PageSize> {
+    let mm = |width: f32, height: f32| PageSize::custom(width * 72.0 / 25.4, height * 72.0 / 25.4);
     match name {
-        // Exact ISO 216 A4 in points (210mm x 297mm * 72 / 25.4) matching WeasyPrint.
-        "a4" => Some(PageSize::custom(210.0 * 72.0 / 25.4, 297.0 * 72.0 / 25.4)),
+        "a3" => Some(mm(297.0, 420.0)),
+        "a4" => Some(mm(210.0, 297.0)),
+        "a5" => Some(mm(148.0, 210.0)),
+        "b4" => Some(mm(250.0, 353.0)),
+        "b5" => Some(mm(176.0, 250.0)),
+        "jis-b4" => Some(mm(257.0, 364.0)),
+        "jis-b5" => Some(mm(182.0, 257.0)),
         "letter" => Some(PageSize::LETTER),
+        "legal" => Some(PageSize::custom(612.0, 1008.0)),
+        "ledger" => Some(PageSize::custom(792.0, 1224.0)),
         _ => None,
     }
 }

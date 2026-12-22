@@ -1,8 +1,12 @@
 # Changelog
 
+
 ## Unreleased
 
 - Add a provisional [source semantics inventory](source-semantics.md) for PDF/UA groundwork; it does not emit tagged PDFs or validate conformance.
+- Extend native `@page size` with named paper sizes, orientation and square lengths; named page selectors remain unsupported.
+
+- XML attachment building block; PDF/A and fiscal profiles remain unimplemented. For an experimental PDF/A-3b candidate, set `RenderOptions::pdfa3b_rgb_icc` to caller-supplied RGB ICC bytes. This emits basic XMP and an ICC output intent but deliberately omits PDF/A identification. Only the ICC header is checked; validate the profile and each resulting document independently. The document does not claim PDF/A conformance. `cargo run -p render-core --example pdfa3b_candidate -- RGB.icc invoice.xml output.pdf` is a runnable example.
 
 - Advance M6 resilience and production controls: consolidate the premature pre-`v0.1` `protocol_v2` / `--protocol v2` worker interface into `session` (`--session`, `version: 1`, `crates/worker/src/session.rs`); wire `--ops-max-attempts`, `--metrics-prometheus-file`, `PublishStage` crash-consistency hooks, zombie lock cleanup, and cross-tenant idempotency isolation; add `RenderLimits::max_table_cells` (default `200_000`) and layout/pagination `CancelToken` checks; add the `fuzz_asset_decoders` target, seed corpora, minimized regressions replayed on stable Rust (`crates/core/engine/tests/fuzz_regressions.rs`), OSS-Fuzz config (`fuzz/oss-fuzz/`), and `.github/workflows/fuzz.yml`; add opt-in `RenderOptions::deterministic` / `ferrink render --deterministic` with pure-Rust deterministic TrueType subsetting (`render_core::font_subset`), canonical `BTreeMap` resource ordering, volatile timestamp stripping, and SHA-256 `/ID`; share LGPD/GDPR redaction (`render_core::security::{sanitize_for_log, sanitize_uri_for_log}`) across core, CLI, and worker; and add the 4-target cross-platform CI matrix (`.github/workflows/determinism.yml` for Linux, Windows, macOS, and `wasm32-wasip1`, pending remote execution before closing Issue #6).
 
@@ -33,3 +37,7 @@
 - Repeat table headers and split oversized body rows between cell lines. Report an unsupported-feature error when the header or an indivisible line cannot fit.
 - Blocks and boundaries between body rows support `break-before` and `break-after` with `page`, `avoid`, or `avoid-page`. Blocks and tables support `break-inside: avoid`. The legacy `page-break-*` aliases and a single adjacent sibling combinator (`A + B`) are supported.
 - The Rust library provides `Engine::render_profiled` for stage timings and document text metrics. Its `measurement_cache` argument enables or disables the bounded, per-render width cache for comparison. Ordinary renders use the cache.
+
+## Print geometry (Rust API)
+
+Set `options.page.print` to `PrintOptions { bleed_pt: 9.0, crop_marks: true }` (import `ferrink::options::PrintOptions`). The page size is the trim size. A uniform bleed of 0–144 pt expands `/BleedBox`; crop marks add 18.125 pt outside the bleed, with 12 pt black lines separated from the bleed edge by 6 pt. These settings apply to every page and leave pagination and link coordinates unchanged. Invalid or non-finite bleed fails rendering. The engine does not extend artwork beyond the trim edge; authors must not assume this creates printable bleed. CSS `bleed` and `marks`, ICC color conversion, CMYK conversion, separations and professional preflight remain unsupported. This is not a PDF/X or print-production compliance claim.
