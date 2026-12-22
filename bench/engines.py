@@ -29,70 +29,72 @@ def renderer(engine, candidate=None, chromium=None, profile=False):
         with sync_playwright() as playwright:
             executable = ((shutil.which(chromium) or chromium) if chromium else
                           (shutil.which("chromium") or shutil.which("google-chrome")))
-            browser = page = None
+            browser = None
             state = None
-            source, markup = None, ""
-
-            def serve(route):
-                url = urlsplit(route.request.url)
-                if url.netloc != "pdfbench.invalid":
-                    route.abort()
-                    return
-                relative = unquote(url.path).lstrip("/")
-                if relative == source.name:
-                    route.fulfill(body=markup, content_type="text/html; charset=utf-8")
-                    return
-                asset = (source.parent / relative).resolve()
-                if asset.is_relative_to(source.parent) and asset.is_file():
-                    route.fulfill(path=asset)
-                else:
-                    route.fulfill(status=404)
 
             def open_browser():
-                nonlocal browser, page, state
+                nonlocal browser, state
                 browser = playwright.chromium.launch(executable_path=executable)
                 state = {"dead": False}
                 current = state
-                try:
-                    browser.on("disconnected", lambda *_: current.update(dead=True))
-                    page = browser.new_page()
-                    page.on("crash", lambda *_: current.update(dead=True))
-                    page.on("close", lambda *_: current.update(dead=True))
-                    page.emulate_media(media="print")
-                    page.route("**/*", serve)
-                except BaseException:
-                    current["dead"] = True
+                browser.on("disconnected", lambda *_: current.update(dead=True))
+
+            def render(path, html):
+                nonlocal browser, state
+                if state["dead"]:
+                    render.restarts += 1
                     try:
                         browser.close()
                     except Exception:
                         pass
-                    browser = page = None
-                    raise
-
-            def render(path, html):
-                nonlocal source, markup, browser, page, state
-                if state["dead"]:
-                    render.restarts += 1
-                    try:
-                        if browser is not None:
-                            browser.close()
-                    except Exception:
-                        # A disconnected browser may already be uncloseable.
-                        pass
-                    browser = page = None
                     open_browser()
-                source, markup = path, html
+                current = state
+                context = None
+                page = None
+                errors = []
+
+                def serve(route):
+                    url = urlsplit(route.request.url)
+                    if url.scheme != "https" or url.netloc != "pdfbench.invalid":
+                        route.abort()
+                        return
+                    relative = unquote(url.path).lstrip("/")
+                    if relative == path.name:
+                        route.fulfill(body=html, content_type="text/html; charset=utf-8")
+                        return
+                    asset = (path.parent / relative).resolve()
+                    if asset.is_relative_to(path.parent) and asset.is_file():
+                        route.fulfill(path=asset)
+                    else:
+                        route.fulfill(status=404)
+
                 try:
-                    page.goto("https://pdfbench.invalid/" + quote(path.name), wait_until="load")
-                    page.evaluate("document.fonts.ready")
+                    # One context per document prevents cookies and storage crossing jobs.
+                    context = browser.new_context(service_workers="block")
+                    page = context.new_page()
+                    page.on("crash", lambda *_: current.update(dead=True))
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.emulate_media(media="print")
+                    page.route("**/*", serve)
+                    page.goto("https://pdfbench.invalid/" + quote(path.name),
+                              wait_until="load", timeout=30000)
+                    page.wait_for_function("document.fonts.status === 'loaded'", timeout=30000)
+                    if errors:
+                        raise ValueError("JavaScript exception: " + errors[0])
                     return page.pdf(prefer_css_page_size=True, print_background=True)
                 except Exception:
-                    # Preserve the original error and never retry this request.
                     try:
-                        state["dead"] |= not browser.is_connected() or page.is_closed()
+                        current["dead"] |= not browser.is_connected() or (page is not None and page.is_closed())
                     except Exception:
-                        state["dead"] = True
+                        current["dead"] = True
                     raise
+                finally:
+                    if context is not None:
+                        try:
+                            context.close()
+                        except Exception:
+                            if not current["dead"]:
+                                raise
 
             render.restarts = 0
             open_browser()
@@ -100,13 +102,11 @@ def renderer(engine, candidate=None, chromium=None, profile=False):
                 yield render
             finally:
                 if browser is not None:
-                    if state["dead"]:
-                        try:
-                            browser.close()
-                        except Exception:
-                            pass
-                    else:
+                    try:
                         browser.close()
+                    except Exception:
+                        if not state["dead"]:
+                            raise
     elif engine == "candidate":
         process = subprocess.Popen(
             shlex.split(candidate), stdin=subprocess.PIPE, stdout=subprocess.PIPE
