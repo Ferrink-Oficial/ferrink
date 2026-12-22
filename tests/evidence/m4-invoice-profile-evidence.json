@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "milestone": "M4",
+  "issue": "#34",
+  "profile_id": "ferrink-static-invoice-v1",
+  "base_commit": "696ece86ca67997d20c965081ad9a5eb67d2d89a",
+  "environment": {
+    "platform": "Linux-6.18.65-x86_64-with-glibc2.39",
+    "python": "3.12.16",
+    "rustc": "rustc 1.91.1 (ed61e7d7e 2025-11-07)",
+    "weasyprint": "70.0",
+    "pypdf": "7.3.1",
+    "qpdf": "qpdf version 11.9.0"
+  },
+  "commands": [
+    "cargo build --locked --release -p ferrink-worker -p ferrink-cli",
+    "python3 tests/real_document_validation.py --output runs/m4-pr1/real-documents.json",
+    "python3 tests/iso32000_validation.py --output runs/m4-pr1/iso32000.json --require-qpdf",
+    "python3 -m unittest tests/test_real_document_evidence.py -v"
+  ],
+  "font_manifest_sha256": "5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3",
+  "catalog_sha256": "e1f638087f7bb591f0607465beca77792efbb70f83ed1bbad6edabf3af616bbd",
+  "invoice_profile_sha256": "469f627fb64d3626194a11baf1efcaa894fd5f4bd4e42761f77f4a0a2495928e",
+  "real_document_validation": {
+    "corpus_fixture_count": 9,
+    "real_template_count": 6,
+    "invoice_templates": {
+      "multipage-invoice": {
+        "pages": 3,
+        "embedded_font_refs": 6,
+        "matched_word_ratio": 1.0,
+        "page_visual_diffs": [
+          0.097561,
+          0.085292,
+          0.053188
+        ],
+        "max_page_visual_diff": 0.097561,
+        "images": 1,
+        "smasks": 1,
+        "uri_links": 2,
+        "internal_links": 4,
+        "outlines": 4
+      },
+      "enterprise-statement": {
+        "pages": 4,
+        "embedded_font_refs": 8,
+        "matched_word_ratio": 1.0,
+        "page_visual_diffs": [
+          0.017832,
+          0.00659,
+          0.086298,
+          0.078607
+        ],
+        "max_page_visual_diff": 0.086298,
+        "images": 1,
+        "smasks": 0,
+        "uri_links": 1,
+        "internal_links": 5,
+        "outlines": 6
+      }
+    },
+    "negative_checks_caught": [
+      "strict_invalid_dir_rejection",
+      "default_deny_all_blocks_local_assets",
+      "path_traversal_denied",
+      "broken_internal_link_rejected",
+      "disallowed_link_scheme_rejected",
+      "corrupt_png_rejected",
+      "validator_catches_missing_text"
+    ]
+  },
+  "iso32000_multipage_invoice": {
+    "valid": true,
+    "page_count": 3,
+    "findings": [],
+    "qpdf_exit_code": 0,
+    "qpdf_damaged_reported": false,
+    "arlington_1_7_errors": [],
+    "arlington_2_0_errors": [],
+    "readers": {
+      "pypdf_pages": 3,
+      "pdfium_pages": 3
+    }
+  },
+  "iso32000_suite_passed": true,
+  "closes_full_m4_gate": false
+}

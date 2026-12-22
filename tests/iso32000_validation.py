@@ -46,6 +46,11 @@ FIXTURES = [
         "tests/corpus/real/business-letter.html",
         "tests/corpus/real",
     ),
+    (
+        "multipage-invoice",
+        "tests/corpus/real/multipage-invoice.html",
+        "tests/corpus/real",
+    ),
 ]
 
 

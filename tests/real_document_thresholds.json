@@ -3,7 +3,7 @@
   "font_manifest_path": "assets/fonts/MANIFEST.json",
   "font_manifest_sha256": "5131858e55f68229c37e1a638994d9cb848fe031aea1fcc9466070c0798946e3",
   "catalog_path": "tests/corpus/real/catalog.json",
-  "catalog_sha256": "868206c13df7ec0ece776751ceef9dffa8096d86a0ce787ac6d1fd3fa587ae68",
+  "catalog_sha256": "e1f638087f7bb591f0607465beca77792efbb70f83ed1bbad6edabf3af616bbd",
   "dpi": 150,
   "pixel_delta": 16,
   "page_size_pt": {
@@ -186,6 +186,28 @@
       "min_uri_links": 0,
       "min_internal_links": 0,
       "min_outlines": 1
+    },
+    "multipage-invoice": {
+      "pages": 3,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.11,
+      "min_images": 1,
+      "min_smasks": 1,
+      "expect_vector_svg": true,
+      "min_uri_links": 2,
+      "min_internal_links": 4,
+      "min_outlines": 4
+    },
+    "enterprise-statement": {
+      "pages": 4,
+      "min_matched_word_ratio": 0.99,
+      "max_page_visual_diff": 0.1,
+      "min_images": 1,
+      "min_smasks": 0,
+      "expect_vector_svg": true,
+      "min_uri_links": 1,
+      "min_internal_links": 5,
+      "min_outlines": 5
     }
   }
 }

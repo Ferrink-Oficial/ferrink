@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- Add M4 static invoice profile (`ferrink-static-invoice-v1`, `tests/invoice_profile.json`) documenting the supported HTML/CSS/SVG/font/pagination/table subset, 7-stage pipeline contracts, limitations, and M8 CSS/bidi/JS dependencies (`#35`, `#36`); expand `tests/corpus/real/catalog.json` with `Apache-2.0` origin/license metadata and two anonymized multipage invoice templates (`multipage-invoice`, `enterprise-statement`) verified against WeasyPrint 70.0, two readers, and ISO 32000 / `qpdf` (`tests/evidence/m4-invoice-profile-evidence.json`, [invoice profile guide](invoice-profile.md); Issue `#34`).
+
 - Add a provisional [source semantics inventory](source-semantics.md) for PDF/UA groundwork; it does not emit tagged PDFs or validate conformance.
 - Extend native `@page size` with named paper sizes, orientation and square lengths; named page selectors remain unsupported.
 
