@@ -2,6 +2,10 @@
 
 La **engine** es el motor de renderización; la **biblioteca** lo expone a programas Rust; el **worker** es un proceso con protocolo de entrada y salida enmarcado. Esta guía describe el motor nativo y sus límites actuales. Las funciones planeadas se siguen en la [hoja de ruta](roadmap.md).
 
+## JavaScript confiable en el worker
+
+Compile con `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /ruta/absoluta/archivo.html`. La opción autoriza solo la ruta absoluta exacta aprobada por el operador, con bytes fijados al inicio; se rechazan bytes modificados. Las demás rutas siguen estáticas. La opción no admite assets, perfil, sesión ni delegación. Funciona con los protocolos clásico y `--job-protocol`. Use solo archivos locales confiables; use un supervisor de proceso para la cancelación.
+
 ## Posicionamiento relativo
 
 Añade `position: relative` en bloques hijos directos de `body` con contenido en línea (#35). Cada fragmento se desplaza sin alterar los saltos ni la posición de los hermanos. Use `top`, `right`, `bottom` y `left` con `auto`, cero o medidas absolutas con signo. Los bloques anidados, columnas, porcentajes, apilamiento, Flex, Grid y posiciones absoluta y fija quedan fuera del alcance. Puede haber superposición o recorte en el borde de la página.
@@ -21,7 +25,7 @@ echo '<style>@page {margin:30pt; @bottom-center {content:counter(page)}} @page :
 
 ## JavaScript inline opt-in
 
-Compile con `cargo build --locked -p ferrink-cli --features javascript` y use `--javascript` con `render` o `inspect`; en la biblioteca compile con la feature y configure `RenderOptions.javascript = true`. Use solo entradas confiables. Tras el parseo, QuickJS integrado ejecuta scripts clásicos inline en orden del documento y vacía las microtareas tras cada script. `document.getElementById` permite cambiar `textContent` solo en elementos existentes `div`, `span` o `p` vacíos o con un nodo de texto. Los eventos locales usan `new Event(tipo)`, `addEventListener(tipo, función)` y `dispatchEvent` sin propagación. Se rechazan scripts externos. No hay red, archivos, temporizadores, módulos, `Date` ni `Math.random`. El rechazo de una promesa sin manejo inmediato detiene el trabajo. Cada documento recibe un runtime nuevo, con interrupción cooperativa de 250 ms, heap JS de 16 MiB y stack de 256 KiB. Esto no es una sandbox de producción; el worker no ejecuta JavaScript.
+Compile con `cargo build --locked -p ferrink-cli --features javascript` y use `--javascript` con `render` o `inspect`; en la biblioteca compile con la feature y configure `RenderOptions.javascript = true`. Use solo entradas confiables. Tras el parseo, QuickJS integrado ejecuta scripts clásicos inline en orden del documento y vacía las microtareas tras cada script. `document.getElementById` permite cambiar `textContent` solo en elementos existentes `div`, `span` o `p` vacíos o con un nodo de texto. Los eventos locales usan `new Event(tipo)`, `addEventListener(tipo, función)` y `dispatchEvent` sin propagación. Se rechazan scripts externos. No hay red, archivos, temporizadores, módulos, `Date` ni `Math.random`. El rechazo de una promesa sin manejo inmediato detiene el trabajo. Cada documento recibe un runtime nuevo, con interrupción cooperativa de 250 ms, heap JS de 16 MiB y stack de 256 KiB. Esto no es una sandbox de producción; el worker requiere autorización explícita para JavaScript.
 
 ```sh
 cargo build --locked -p ferrink-cli --features javascript

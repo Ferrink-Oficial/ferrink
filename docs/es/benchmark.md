@@ -2,6 +2,17 @@
 
 Suite en Linux para comparar WeasyPrint, Chromium y un motor candidato. El objetivo es medir el costo de generar PDFs paginados y seguir la fidelidad de un futuro porte a Rust.
 
+## JavaScript confiable en el worker
+
+Compile con `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /ruta/absoluta/archivo.html`. La opción autoriza solo la ruta absoluta exacta aprobada por el operador, con bytes fijados al inicio; se rechazan bytes modificados. Las demás rutas siguen estáticas. La opción no admite assets, perfil, sesión ni delegación. Funciona con los protocolos clásico y `--job-protocol`. Use solo archivos locales confiables; use un supervisor de proceso para la cancelación.
+El diagnóstico usa el caso versionado `scripted-summary` del corpus ampliado en dos lotes de cuatro intentos por motor y audita cada salida. El informe conserva los fallos de los comparadores. Consulte `results/results.json` en el directorio nuevo. Una ejecución compartida no sustituye la validación dedicada de M5.
+
+```sh
+cargo build --locked --release -p ferrink-worker --features javascript
+python tests/worker_dynamic.py target/release/pdf-worker
+python -m bench.worker_dynamic runs/trusted-summary
+```
+
 ## Instalación
 
 Requiere Python 3.11+, Chromium, Poppler y las bibliotecas nativas de WeasyPrint. Ejemplo para Debian 13:
@@ -176,4 +187,4 @@ El informe compara cada referencia de forma independiente con intervalos percent
 
 Ejecute las pruebas de referencia de impresión fijadas de Web Platform Tests (WPT) (`tests/wpt/manifest.json`) página por página con PDFium mediante `python -m bench wpt --manifest tests/wpt/manifest.json --engine weasyprint --engine candidate --candidate "./target/release/pdf-worker --native"`. El ejecutor clasifica cada prueba como `pass`, `visual_diff`, `unsupported` o `error` en `wpt-results.json` y `summary.md`, manteniendo las características no compatibles separadas de las regresiones visuales. [WPT print reftests](https://web-platform-tests.org/writing-tests/print-reftests.html)
 
-El archivo versionado `tests/fixtures/dynamic/scripted-summary.html` ejercita un evento, una promesa y una modificación de texto del DOM. Genérelo con `python -m bench corpus --extended`; el texto y el número de páginas esperados figuran en el manifiesto ampliado. Chromium es una **referencia delegada**, no el motor nativo. El benchmark usa un contexto nuevo por renderización, bloquea service workers y WebSockets, dirige las solicitudes HTTP(S) solo al directorio del caso, espera la carga y las fuentes con límites de 30 segundos e informa las excepciones no capturadas de la página. Este entorno sirve para casos confiables y no es un sandbox de seguridad: no limita todas las API de red del navegador, CPU, memoria ni tiempo de generación del PDF. Los tiempos límite del proceso externo siguen vigentes. El motor nativo no ejecuta JavaScript. Temporizadores, módulos, disponibilidad asíncrona, política de red, cuotas de recursos y reloj virtual siguen pendientes; este caso aislado no satisface M8 ni el gate completo de rendimiento M5.
+El archivo versionado `tests/fixtures/dynamic/scripted-summary.html` ejercita un evento, una promesa y una modificación de texto del DOM. Genérelo con `python -m bench corpus --extended`; el texto y el número de páginas esperados figuran en el manifiesto ampliado. Chromium es una **referencia delegada**, no el motor nativo. El benchmark usa un contexto nuevo por renderización, bloquea service workers y WebSockets, dirige las solicitudes HTTP(S) solo al directorio del caso, espera la carga y las fuentes con límites de 30 segundos e informa las excepciones no capturadas de la página. Este entorno sirve para casos confiables y no es un sandbox de seguridad: no limita todas las API de red del navegador, CPU, memoria ni tiempo de generación del PDF. Los tiempos límite del proceso externo siguen vigentes. El worker nativo puede ejecutar JavaScript opt-in solo para un archivo local confiable autorizado; véase [uso](usage.md). Temporizadores, módulos, disponibilidad asíncrona, política de red, cuotas de recursos y reloj virtual siguen pendientes; este caso aislado no satisface M8 ni el gate completo de rendimiento M5.
