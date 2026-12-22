@@ -16,6 +16,7 @@ pub mod parse;
 pub mod pdf;
 pub mod pdf_structure;
 pub mod security;
+pub mod semantics;
 pub mod styles;
 pub mod svg;
 
