@@ -168,6 +168,7 @@ impl NavRecorder {
     }
 
     fn record_block(&mut self, block: &LayoutBlock, page_index: usize, y_top_pt: f32) {
+        let y_top_pt = y_top_pt + block.relative_offset_pt.1;
         for id in &block.anchor_ids {
             self.record_id(id, page_index, y_top_pt);
         }
@@ -573,6 +574,8 @@ fn paginate_block(
             nav,
         );
     }
+    let (dx, dy) = block.relative_offset_pt;
+    let x = x + dx;
     let mut next = 0;
     let mut prefix = block.borders.top.width_pt + block.padding_top_pt;
     let mut suffix = (box_height
@@ -700,10 +703,10 @@ fn paginate_block(
             let line = &block.lines[next];
             if !marker_emitted && let Some(marker) = &block.list_marker {
                 let marker_x = (text_x - marker.width_pt - 5.0).max(0.0);
-                emit_line_to_page(page, marker_x, *y, marker.width_pt, marker);
+                emit_line_to_page(page, marker_x, *y + dy, marker.width_pt, marker);
                 marker_emitted = true;
             }
-            emit_line_to_page(page, text_x, *y, block.available_width_pt, line);
+            emit_line_to_page(page, text_x, *y + dy, block.available_width_pt, line);
             *y += line.line_height_pt;
             next += 1;
         }
@@ -713,7 +716,7 @@ fn paginate_block(
             && let Some(marker) = &block.list_marker
         {
             let marker_x = (text_x - marker.width_pt - 5.0).max(0.0);
-            emit_line_to_page(page, marker_x, *y, marker.width_pt, marker);
+            emit_line_to_page(page, marker_x, *y + dy, marker.width_pt, marker);
             marker_emitted = true;
         }
         if next == block.lines.len() && prefix <= 0.0 {
@@ -728,7 +731,7 @@ fn paginate_block(
             if let Some(color) = block.background_color {
                 page.fills.push(PositionedRect {
                     x_pt: x,
-                    y_top_pt: start,
+                    y_top_pt: start + dy,
                     width_pt: block.box_width_pt,
                     height_pt: height,
                     color,
@@ -739,7 +742,7 @@ fn paginate_block(
             emit_box_border_for_page(
                 page,
                 x,
-                start,
+                start + dy,
                 block.box_width_pt,
                 height,
                 borders_for_slice(block.borders, first, last, height),

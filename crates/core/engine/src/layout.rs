@@ -221,6 +221,8 @@ pub struct LayoutColumns {
 /// A laid-out vertical block of lines, a table, or a multi-column container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutBlock {
+    /// Paint translation only. Never included in flow measurements.
+    pub relative_offset_pt: (f32, f32),
     pub margin_top_pt: f32,
     pub margin_bottom_pt: f32,
     pub margin_left_pt: f32,
@@ -751,6 +753,21 @@ fn layout_raw_items(
                     || !anchor_ids.is_empty();
                 if !lines.is_empty() || has_box_chrome {
                     layout_blocks.push(LayoutBlock {
+                        relative_offset_pt: if style.relative {
+                            let [top, right, bottom, left] = style.insets_pt;
+                            let dx = match (left, right) {
+                                (Some(_), Some(r))
+                                    if style.direction == crate::styles::TextDirection::Rtl =>
+                                {
+                                    -r
+                                }
+                                (Some(l), _) => l,
+                                (_, r) => -r.unwrap_or_default(),
+                            };
+                            (dx, top.unwrap_or_else(|| -bottom.unwrap_or_default()))
+                        } else {
+                            (0.0, 0.0)
+                        },
                         margin_top_pt: margin_top,
                         margin_bottom_pt: margin_bottom,
                         margin_left_pt: total_left,
@@ -823,6 +840,7 @@ fn layout_raw_items(
                     )?;
                     if !cap_lines.is_empty() {
                         layout_blocks.push(LayoutBlock {
+                            relative_offset_pt: (0.0, 0.0),
                             margin_top_pt: cap_mt,
                             margin_bottom_pt: cap_mb,
                             margin_left_pt: total_left
@@ -862,6 +880,7 @@ fn layout_raw_items(
                     layout_table(&node, &style, containing_w, mode, limits, diagnostics, text)?;
                 let cap_present = !node.captions.is_empty();
                 layout_blocks.push(LayoutBlock {
+                    relative_offset_pt: (0.0, 0.0),
                     margin_top_pt: margin_top,
                     margin_bottom_pt: margin_bottom,
                     margin_left_pt: total_left,
@@ -945,6 +964,7 @@ fn layout_raw_items(
                     color: style.column_rule.effective_color(style.color),
                 };
                 layout_blocks.push(LayoutBlock {
+                    relative_offset_pt: (0.0, 0.0),
                     margin_top_pt: margin_top,
                     margin_bottom_pt: margin_bottom,
                     margin_left_pt: total_left,
@@ -1044,6 +1064,7 @@ fn layout_raw_items(
                     || !anchor_ids.is_empty()
                 {
                     layout_blocks.push(LayoutBlock {
+                        relative_offset_pt: (0.0, 0.0),
                         margin_top_pt: margin_top,
                         margin_bottom_pt: margin_bottom,
                         margin_left_pt: total_left,

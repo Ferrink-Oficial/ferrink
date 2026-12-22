@@ -3,6 +3,7 @@
 
 ## Unreleased
 
+- Adds `position: relative` on direct children of `body` that are blocks with inline content (#35). [CLI](usage.md)
 - Complete M4 evaluations, host diagnostic benchmarks, bidi roadmap reconciliation (removing stale `bidi-rtl-unsupported` claims across active EN/pt-BR/ES docs and aligning `text-align: start|end` status in `diagnostics.rs` and `compatibility.md`), and independent adversarial cross-review (`tests/evidence/m4-evals-and-benchmarks.json`, [M4 evidence report](m4-evidence.md); Issues `#33`, `#4`).
 
 - Add M4 static invoice profile (`ferrink-static-invoice-v1`, `tests/invoice_profile.json`) documenting the supported HTML/CSS/SVG/font/pagination/table subset, 7-stage pipeline contracts, limitations, and M8 CSS/bidi/JS dependencies (`#35`, `#36`); expand `tests/corpus/real/catalog.json` with `Apache-2.0` origin/license metadata and two anonymized multipage invoice templates (`multipage-invoice`, `enterprise-statement`) verified against WeasyPrint 70.0, two readers, and ISO 32000 / `qpdf` (`tests/evidence/m4-invoice-profile-evidence.json`, [invoice profile guide](invoice-profile.md); Issue `#34`).

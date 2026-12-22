@@ -377,6 +377,9 @@ pub struct ComputedStyle {
     pub max_width: Dimension,
     pub min_height: Dimension,
     pub max_height: Dimension,
+    pub relative: bool,
+    /// Physical offsets in top, right, bottom, left order. None means auto.
+    pub insets_pt: [Option<f32>; 4],
     pub margin_top_pt: f32,
     pub margin_right_pt: f32,
     pub margin_bottom_pt: f32,
@@ -444,6 +447,8 @@ impl ComputedStyle {
             max_width: Dimension::Auto,
             min_height: Dimension::Auto,
             max_height: Dimension::Auto,
+            relative: false,
+            insets_pt: [None; 4],
             margin_top_pt: 0.0,
             margin_right_pt: 0.0,
             margin_bottom_pt: 0.0,
@@ -508,6 +513,8 @@ impl ComputedStyle {
             max_width: Dimension::Auto,
             min_height: Dimension::Auto,
             max_height: Dimension::Auto,
+            relative: false,
+            insets_pt: [None; 4],
             margin_top_pt: 0.0,
             margin_right_pt: 0.0,
             margin_bottom_pt: 0.0,
@@ -586,11 +593,13 @@ pub struct StyledDocument {
 /// Any declaration using one of these (even on a non-matching selector) emits
 /// `DiagnosticKind::Unsupported` instead of `IgnoredByStandard`.
 const KNOWN_UNIMPLEMENTED_CSS_PROPERTIES: &[&str] = &[
-    "position",
-    "top",
-    "right",
-    "bottom",
-    "left",
+    "inset",
+    "inset-block",
+    "inset-inline",
+    "inset-block-start",
+    "inset-block-end",
+    "inset-inline-start",
+    "inset-inline-end",
     "float",
     "clear",
     "background-image",
@@ -975,6 +984,8 @@ enum CssPropertyValue {
     MaxWidth(DimensionSpec),
     MinHeight(DimensionSpec),
     MaxHeight(DimensionSpec),
+    Relative(bool),
+    Inset(usize, Option<f32>),
     MarginTop(LengthSpec),
     MarginRight(LengthSpec),
     MarginBottom(LengthSpec),
@@ -1291,6 +1302,31 @@ fn style_node(
                 diagnostics,
             )?;
 
+            // Nested containers, cells and columns have different fragmentation paths.
+            if computed.relative
+                && (computed.display != Display::Block
+                    || ancestors.last().is_none_or(|a| a.element.tag != "body")
+                    || parent_style.display != Display::Block
+                    || parent_style.column_count.is_some()
+                    || parent_style.column_width_pt.is_some()
+                    || computed.column_count.is_some()
+                    || computed.column_width_pt.is_some()
+                    || elem.image.is_some()
+                    || elem.svg.is_some()
+                    || contains_block(&children))
+            {
+                diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::Unsupported,
+                        "unsupported-css-value",
+                        PipelineStage::Styles,
+                        "position",
+                        "relative positioning requires a direct body block with inline content",
+                    )
+                    .with_affects_layout(true),
+                );
+                computed.relative = false;
+            }
             Ok(StyledNode::Element {
                 tag: elem.tag.clone(),
                 id: elem.id.clone(),
@@ -1302,6 +1338,18 @@ fn style_node(
             })
         }
     }
+}
+
+fn contains_block(nodes: &[StyledNode]) -> bool {
+    nodes.iter().any(|node| match node {
+        StyledNode::Element {
+            style, children, ..
+        } => {
+            style.display.is_block_like()
+                || (style.display == Display::Inline && contains_block(children))
+        }
+        _ => false,
+    })
 }
 
 fn default_display_for_tag(tag: &str) -> Display {
@@ -1583,6 +1631,8 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
                 DimensionSpec::Length(ls) => ls.resolve_dimension(elem_font_size),
             };
         }
+        CssPropertyValue::Relative(value) => style.relative = *value,
+        CssPropertyValue::Inset(side, value) => style.insets_pt[*side] = *value,
         CssPropertyValue::MarginTop(m) => {
             let resolved = m.resolve_margin(elem_font_size);
             style.margin_top = resolved;
@@ -3362,6 +3412,35 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
         "max-height" => parse_max_dimension_spec(val)
             .map(|d| PropertyParse::Supported(CssPropertyValue::MaxHeight(d)))
             .unwrap_or(PropertyParse::InvalidValue),
+        "position" => match val.to_ascii_lowercase().as_str() {
+            "relative" => PropertyParse::Supported(CssPropertyValue::Relative(true)),
+            "static" => PropertyParse::Supported(CssPropertyValue::Relative(false)),
+            _ => PropertyParse::UnsupportedFeature(
+                "only static and relative positioning are supported".into(),
+            ),
+        },
+        "top" | "right" | "bottom" | "left" => {
+            let side = match prop {
+                "top" => 0,
+                "right" => 1,
+                "bottom" => 2,
+                _ => 3,
+            };
+            let lower = val.to_ascii_lowercase();
+            if lower == "auto" {
+                return PropertyParse::Supported(CssPropertyValue::Inset(side, None));
+            }
+            let magnitude = lower.strip_prefix('-').unwrap_or(&lower);
+            match parse_nonneg_length_pt(magnitude) {
+                Some(n) => PropertyParse::Supported(CssPropertyValue::Inset(
+                    side,
+                    Some(if lower.starts_with('-') { -n } else { n }),
+                )),
+                None => PropertyParse::UnsupportedFeature(
+                    "insets require auto or an absolute length".into(),
+                ),
+            }
+        }
         "margin-top" => parse_length_spec(val)
             .map(|m| PropertyParse::Supported(CssPropertyValue::MarginTop(m)))
             .unwrap_or(PropertyParse::InvalidValue),
