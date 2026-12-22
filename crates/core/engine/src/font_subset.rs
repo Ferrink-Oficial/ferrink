@@ -380,12 +380,7 @@ fn trim_name_table(name: &[u8]) -> Option<Vec<u8>> {
         }
         let is_win_en = platform_id == 3 && encoding_id == 1 && language_id == 0x0409;
         let is_mac_en = platform_id == 1 && encoding_id == 0 && language_id == 0;
-        if is_win_en {
-            chosen.insert(
-                name_id,
-                (platform_id, encoding_id, language_id, &name[start..end]),
-            );
-        } else if is_mac_en && !chosen.contains_key(&name_id) {
+        if is_win_en || (is_mac_en && !chosen.contains_key(&name_id)) {
             chosen.insert(
                 name_id,
                 (platform_id, encoding_id, language_id, &name[start..end]),

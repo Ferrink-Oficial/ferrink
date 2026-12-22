@@ -449,4 +449,3 @@ fn compact_gid_remapping_shrinks_sfnt_tables_and_remaps_composites() {
     assert_eq!(cmap.len(), 36);
     assert_eq!(u16::from_be_bytes([cmap[14], cmap[15]]), 24);
 }
-

@@ -223,7 +223,9 @@ pub(crate) fn serialize_pdf_with_options(
             let remapped_gids: BTreeMap<u16, String> = info
                 .used_gids
                 .iter()
-                .filter_map(|(&old_gid, text)| map.get(&old_gid).map(|&new_gid| (new_gid, text.clone())))
+                .filter_map(|(&old_gid, text)| {
+                    map.get(&old_gid).map(|&new_gid| (new_gid, text.clone()))
+                })
                 .collect();
             let w_pairs: Vec<(u16, u16)> = info
                 .used_gids
@@ -1035,6 +1037,7 @@ fn gradient_matrix(paint: &VectorPaint) -> Option<Transform2D> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_page_content(
     page: &crate::draw::PageDisplayList,
     fonts: &FontCatalog,
