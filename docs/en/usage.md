@@ -45,6 +45,15 @@ Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` to expl
 
 Build with `cargo build --locked -p ferrink-worker --features javascript` and start `pdf-worker --native --trusted-javascript /absolute/path/file.html`. The option authorizes only the exact absolute path approved by the operator, with bytes pinned at startup; changed bytes are denied. Other paths remain static. Assets, profile, session and delegation cannot be combined with this option. Both classic and `--job-protocol` modes are supported. Use trusted local files only; use a process supervisor for cancellation.
 
+## Fixed text stamp
+
+Repeat a plain text stamp on every page without reserving space in the flow. Use a direct block `div` child of `body` with explicit nonnegative absolute `left` and `top` offsets from each page’s content area, including facing margins. The single left-aligned line must fit. Use automatic sizing, zero margins and padding, no decoration, ID, child elements, columns, breaks or opposite offsets. Strict mode rejects unsupported stamp geometry. Compatible mode diagnoses it and keeps the block in flow. Text repeats in extraction and can overlap content. No general stacking, transparency or rotation. Keep other body content in blocks. Use a plain `body` without an ID, margins, padding or background.
+
+```sh
+echo '<div style="position:fixed;left:120pt;top:5pt;color:red">DRAFT</div><p>A</p><p style="break-before:page">B</p>' | ferrink render - -o stamp.pdf --strict
+python tests/fixed_stamp.py target/debug/ferrink
+```
+
 ## Relative positioning
 
 Adds `position: relative` on direct children of `body` that are blocks with inline content (#35). Each fragment moves without changing breaks or sibling positions. Use `top`, `right`, `bottom` and `left` with `auto`, zero or signed absolute lengths. Nested blocks, columns, percentages, stacking, Flex, Grid and absolute and fixed positioning remain out of scope. Overlap or clipping at page edges is possible.

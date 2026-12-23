@@ -226,6 +226,7 @@ pub struct LayoutBlock {
     pub flex_gap_pt: Option<f32>,
     /// Paint translation only. Never included in flow measurements.
     pub relative_offset_pt: (f32, f32),
+    pub fixed_position_pt: Option<(f32, f32)>,
     pub margin_top_pt: f32,
     pub margin_bottom_pt: f32,
     pub margin_left_pt: f32,
@@ -270,6 +271,7 @@ pub struct LayoutDocument {
     pub content_bottom_pt: f32,
     pub page_style: PageStyle,
     pub blocks: Vec<LayoutBlock>,
+    pub fixed_blocks: Vec<LayoutBlock>,
     pub total_glyphs: usize,
 }
 
@@ -652,7 +654,55 @@ pub(crate) fn layout_with_text_work(
     let base_avail_width = (eff_size.width_pt - eff_margins.left - eff_margins.right).max(1.0);
     let layout_blocks =
         layout_raw_items(raw_items, base_avail_width, mode, limits, diagnostics, text)?;
+    let mut fixed_blocks = Vec::new();
+    let blocks = if layout_blocks.iter().any(|b| b.fixed_position_pt.is_some()) {
+        let mut blocks = Vec::new();
+        for mut block in layout_blocks {
+            if let Some((left, top)) = block.fixed_position_pt {
+                // A line with no shaped glyphs cannot paint and must not be repeated.
+                if block
+                    .lines
+                    .iter()
+                    .all(|line| line.runs.iter().all(|run| run.glyphs.is_empty()))
+                {
+                    continue;
+                }
+                let fits = block.lines.len() == 1
+                    && left + block.lines[0].width_pt <= base_avail_width
+                    && top + block.lines[0].line_height_pt
+                        <= eff_size.height_pt - eff_margins.top - eff_margins.bottom;
+                if !fits {
+                    let diagnostic = Diagnostic::new(
+                        DiagnosticKind::Unsupported,
+                        "unsupported-css-value",
+                        PipelineStage::Layout,
+                        "position",
+                        "fixed text must fit on one line inside the page content area",
+                    )
+                    .with_affects_layout(true);
+                    diagnostics.push(diagnostic);
+                    if mode == CompatibilityMode::Strict {
+                        return Err(RenderError::new(
+                            ErrorCode::UnsupportedFeature,
+                            PipelineStage::Layout,
+                            "fixed text must fit on one line inside the page content area",
+                            diagnostics.clone(),
+                        ));
+                    }
+                    block.fixed_position_pt = None;
+                    blocks.push(block);
+                } else {
+                    fixed_blocks.push(block);
+                }
+            } else {
+                blocks.push(block);
+            }
+        }
 
+        blocks
+    } else {
+        layout_blocks
+    };
     Ok(LayoutDocument {
         title: styled.title.clone(),
         author: styled.author.clone(),
@@ -666,7 +716,8 @@ pub(crate) fn layout_with_text_work(
         content_top_pt: eff_margins.top,
         content_bottom_pt: eff_margins.bottom,
         page_style: styled.page_style.clone(),
-        blocks: layout_blocks,
+        blocks,
+        fixed_blocks,
         total_glyphs: text.glyphs,
     })
 }
@@ -760,6 +811,11 @@ fn layout_raw_items(
                     layout_blocks.push(LayoutBlock {
                         grid_row: false,
                         flex_gap_pt: None,
+                        fixed_position_pt: if style.fixed {
+                            style.insets_pt[3].zip(style.insets_pt[0])
+                        } else {
+                            None
+                        },
                         relative_offset_pt: if style.relative {
                             let [top, right, bottom, left] = style.insets_pt;
                             let dx = match (left, right) {
@@ -851,6 +907,7 @@ fn layout_raw_items(
                             grid_row: false,
                             flex_gap_pt: None,
                             relative_offset_pt: (0.0, 0.0),
+                            fixed_position_pt: None,
                             margin_top_pt: cap_mt,
                             margin_bottom_pt: cap_mb,
                             margin_left_pt: total_left
@@ -893,6 +950,7 @@ fn layout_raw_items(
                     grid_row: false,
                     flex_gap_pt: None,
                     relative_offset_pt: (0.0, 0.0),
+                    fixed_position_pt: None,
                     margin_top_pt: margin_top,
                     margin_bottom_pt: margin_bottom,
                     margin_left_pt: total_left,
@@ -979,6 +1037,7 @@ fn layout_raw_items(
                     grid_row: false,
                     flex_gap_pt: None,
                     relative_offset_pt: (0.0, 0.0),
+                    fixed_position_pt: None,
                     margin_top_pt: margin_top,
                     margin_bottom_pt: margin_bottom,
                     margin_left_pt: total_left,
@@ -1123,6 +1182,7 @@ fn layout_raw_items(
                         flex_gap_pt: (style.flex_column || style.flex_row || style.grid)
                             .then_some(style.row_gap_pt),
                         relative_offset_pt: (0.0, 0.0),
+                        fixed_position_pt: None,
                         margin_top_pt: margin_top,
                         margin_bottom_pt: margin_bottom,
                         margin_left_pt: total_left,
@@ -1254,6 +1314,7 @@ fn horizontal_row(children: Vec<LayoutBlock>, width: f32) -> LayoutBlock {
         grid_row: true,
         flex_gap_pt: None,
         relative_offset_pt: (0., 0.),
+        fixed_position_pt: None,
         margin_top_pt: 0.,
         margin_bottom_pt: 0.,
         margin_left_pt: 0.,

@@ -392,7 +392,7 @@ pub fn coverage_matrix() -> &'static [CoverageEntry] {
             feature: "relative-body-blocks",
             status: CoverageStatus::Supported,
             milestone: "M8",
-            notes: "Direct body blocks with inline content only. Physical auto or absolute-length offsets translate each fragment without reflow. Nested blocks, columns, absolute and fixed positioning remain unsupported.",
+            notes: "Direct body blocks with inline content only. Physical auto or absolute-length offsets translate each fragment without reflow. Nested blocks, columns and absolute positioning remain unsupported. Fixed positioning supports only undecorated direct body div text with explicit left and top, fitting one content-area line.",
         },
         CoverageEntry {
             category: "css",

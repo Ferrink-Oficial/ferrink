@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- Repeat a plain text stamp on every page without reserving space in the flow. [`position: fixed`](usage.md) (#35)
+
 - Use `@page :first { counter-reset: page 8 }` to print 8 on the first page. (#9)
 
 - Pin the `"domutils": "4.1.2"` override in `site/package.json` (and update `site/package-lock.json`) to resolve the high-severity advisories reported by `npm audit --audit-level=high` in the `Docs Build` workflow (6 GHSA advisories in `domutils <=4.0.2`).

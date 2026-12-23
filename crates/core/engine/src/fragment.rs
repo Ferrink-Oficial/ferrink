@@ -416,6 +416,48 @@ pub(crate) fn paginate_document_with_cancel(
         if let Some((left, _)) = side {
             page.translate_x(left - layout.content_left_pt);
         }
+        // Place stamps at the translated content origin without affecting flow.
+        let left_margin = side.map_or(layout.content_left_pt, |(left, _)| left);
+        for (fixed_index, block) in layout.fixed_blocks.iter().enumerate() {
+            if let Some(token) = cancel
+                && fixed_index % 16 == 0
+            {
+                token.check(PipelineStage::Fragmentation)?;
+            }
+            let Some((left, top)) = block
+                .fixed_position_pt
+                .filter(|(x, y)| x.is_finite() && y.is_finite() && *x >= 0. && *y >= 0.)
+            else {
+                return Err(RenderError::new(
+                    ErrorCode::InvalidInput,
+                    PipelineStage::Fragmentation,
+                    "invalid fixed block coordinates",
+                    diagnostics.to_vec(),
+                ));
+            };
+            let Some(line) = block.lines.first().filter(|_| block.lines.len() == 1) else {
+                return Err(RenderError::new(
+                    ErrorCode::InvalidInput,
+                    PipelineStage::Fragmentation,
+                    "fixed block must contain exactly one line",
+                    diagnostics.to_vec(),
+                ));
+            };
+            if index > 0 {
+                reserve_fragment_glyphs(
+                    &mut glyphs_remaining,
+                    line.runs.iter().map(|run| run.glyphs.len()).sum(),
+                    diagnostics,
+                )?;
+            }
+            emit_line_to_page(
+                page,
+                left_margin + left,
+                content_top + top,
+                line.width_pt,
+                line,
+            );
+        }
     }
 
     let mut broken_first: Option<String> = None;
@@ -2743,7 +2785,7 @@ fn reserve_fragment_glyphs(
         RenderError::new(
             ErrorCode::LimitExceeded,
             PipelineStage::Fragmentation,
-            "repeated headers and page margin text exceed max_glyphs",
+            "repeated page content exceeds max_glyphs",
             diagnostics.to_vec(),
         )
     })?;

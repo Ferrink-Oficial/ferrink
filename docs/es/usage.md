@@ -45,6 +45,15 @@ Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` para ac
 
 Compile con `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /ruta/absoluta/archivo.html`. La opción autoriza solo la ruta absoluta exacta aprobada por el operador, con bytes fijados al inicio; se rechazan bytes modificados. Las demás rutas siguen estáticas. La opción no admite assets, perfil, sesión ni delegación. Funciona con los protocolos clásico y `--job-protocol`. Use solo archivos locales confiables; use un supervisor de proceso para la cancelación.
 
+## Sello de texto fijo
+
+Repita un sello de texto sencillo en cada página sin reservar espacio en el flujo. Use un bloque `div` hijo directo de `body` con `left` y `top` explícitos en medidas absolutas no negativas desde el área útil de cada página, respetando los márgenes alternos. La única línea alineada a la izquierda debe caber. Use tamaño automático, márgenes y relleno cero, sin decoración, ID, elementos hijos, columnas, saltos ni desplazamientos opuestos. El modo estricto rechaza geometría incompatible del sello. El modo compatible registra el diagnóstico y mantiene el bloque en el flujo. El texto se repite en la extracción y puede superponerse al contenido. Sin apilamiento general, transparencia ni rotación. Agrupe el resto del contenido de `body` en bloques. Use un `body` sin ID, márgenes, relleno ni fondo.
+
+```sh
+echo '<div style="position:fixed;left:120pt;top:5pt;color:red">DRAFT</div><p>A</p><p style="break-before:page">B</p>' | ferrink render - -o stamp.pdf --strict
+python tests/fixed_stamp.py target/debug/ferrink
+```
+
 ## Posicionamiento relativo
 
 Añade `position: relative` en bloques hijos directos de `body` con contenido en línea (#35). Cada fragmento se desplaza sin alterar los saltos ni la posición de los hermanos. Use `top`, `right`, `bottom` y `left` con `auto`, cero o medidas absolutas con signo. Los bloques anidados, columnas, porcentajes, apilamiento, Flex, Grid y posiciones absoluta y fija quedan fuera del alcance. Puede haber superposición o recorte en el borde de la página.

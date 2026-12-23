@@ -3,6 +3,8 @@
 
 ## Sin publicar
 
+- Repita un sello de texto sencillo en cada página sin reservar espacio en el flujo. [`position: fixed`](usage.md) (#35)
+
 - Use `@page :first { counter-reset: page 8 }` para imprimir 8 en la primera página. (#9)
 
 - Fija el override `"domutils": "4.1.2"` en `site/package.json` (y actualiza `site/package-lock.json`) para resolver las vulnerabilidades de severidad alta reportadas por `npm audit --audit-level=high` en el workflow `Docs Build` (6 avisos GHSA en `domutils <=4.0.2`).

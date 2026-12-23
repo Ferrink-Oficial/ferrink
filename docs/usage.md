@@ -45,6 +45,15 @@ Use `ferrink render input.html -o output.pdf --pdfa3b-candidate RGB.icc` para at
 
 Compile com `cargo build --locked -p ferrink-worker --features javascript` e inicie `pdf-worker --native --trusted-javascript /caminho/absoluto/arquivo.html`. A opção autoriza apenas o caminho absoluto exato aprovado pelo operador, com bytes fixados na inicialização; bytes alterados são recusados. Outros caminhos continuam estáticos. A opção não admite assets, perfil, sessão ou delegação. Funciona nos protocolos clássico e `--job-protocol`. Use apenas arquivos locais confiáveis; use um supervisor de processo para cancelamento.
 
+## Carimbo de texto fixo
+
+Repita um carimbo de texto simples em cada página sem reservar espaço no fluxo. Use um bloco `div` filho direto de `body` com `left` e `top` explícitos em medidas absolutas não negativas a partir da área útil de cada página, respeitando margens alternadas. A linha única alinhada à esquerda deve caber. Use tamanho automático, margens e preenchimento zero, sem decoração, ID, elementos filhos, colunas, quebras ou deslocamentos opostos. O modo estrito rejeita geometria de carimbo incompatível. O modo compatível registra o diagnóstico e mantém o bloco no fluxo. O texto se repete na extração e pode sobrepor conteúdo. Sem empilhamento geral, transparência ou rotação. Mantenha o restante do conteúdo de `body` em blocos. Use um `body` sem ID, margens, preenchimento ou fundo.
+
+```sh
+echo '<div style="position:fixed;left:120pt;top:5pt;color:red">DRAFT</div><p>A</p><p style="break-before:page">B</p>' | ferrink render - -o stamp.pdf --strict
+python tests/fixed_stamp.py target/debug/ferrink
+```
+
 ## Posicionamento relativo
 
 Adiciona `position: relative` em blocos filhos diretos de `body` com conteúdo em linha (#35). Cada fragmento se desloca sem alterar as quebras ou a posição dos irmãos. Use `top`, `right`, `bottom` e `left` com `auto`, zero ou medidas absolutas com sinal. Blocos aninhados, colunas, percentuais, empilhamento, Flex, Grid e posições absoluta e fixa ficam fora deste recorte. Pode haver sobreposição ou corte na borda da página.

@@ -243,6 +243,7 @@ fn repeated_headers_and_counters_are_charged_to_the_document_glyph_budget() {
     for html in [
         "<style>@page { size: 200pt 70pt; margin: 10pt; } td { height: 27pt; }</style><table><thead><tr><th>HEADER</th></tr></thead><tr><td>ONE</td></tr><tr><td>TWO</td></tr></table>",
         "<style>@page { size: 200pt 100pt; margin: 10pt; @bottom-center { font: 6pt/8pt sans-serif; content: counter(page); } }</style><p>ONE</p>",
+        "<style>@page { size: 200pt 100pt; margin: 10pt; }</style><div style='position:fixed;left:0;top:0'>STAMP</div><p>ONE</p><p style='break-before:page'>TWO</p>",
     ] {
         let input = RenderInput::from_bytes(html.as_bytes());
         let mut options = RenderOptions::default();

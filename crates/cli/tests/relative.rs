@@ -149,3 +149,105 @@ fn destination_follows_heading_moved_to_next_page() {
     assert_eq!(bookmark["y_top_pt"].as_f64().unwrap(), y);
     assert_eq!(y, 30.0);
 }
+
+#[test]
+fn fixed_stamp_uses_each_page_area_without_changing_flow() {
+    let render = |stamp: &str| {
+        inspect(&format!(r#"<style>
+        @page {{size:240pt 140pt;margin:20pt}}
+        @page :left {{margin-left:30pt;margin-right:10pt}}
+        body {{margin:0;font-size:10pt;line-height:15pt}}
+        div {{position:relative;left:0;top:5pt}}
+        .stamp {{position:fixed;left:120pt}}
+        </style><body><p id="here"><a href="https://example.com">Start</a><br>{}</p>{stamp}<p>End</p>"#,
+        "Line<br>".repeat(20)), "--strict").unwrap()
+    };
+    let control = render("");
+    let stamped = render("<div class='stamp'>DRAFT</div>");
+    assert_eq!(control["page_count"], stamped["page_count"]);
+    assert_eq!(control["destinations"], stamped["destinations"]);
+    assert!(control["page_count"].as_u64().unwrap() >= 3);
+    for (i, page) in stamped["pages"].as_array().unwrap().iter().enumerate() {
+        let mut elements = page["elements"].as_array().unwrap().clone();
+        let index = elements.iter().position(|e| e["text"] == "DRAFT").unwrap();
+        let stamp = elements.remove(index);
+        assert_eq!(stamp["text"], "DRAFT");
+        assert_eq!(
+            stamp["bbox_pt"][0].as_f64(),
+            Some(if i % 2 == 0 { 140. } else { 150. })
+        );
+        assert_eq!(stamp["bbox_pt"][1].as_f64(), Some(25.));
+        assert_eq!(Value::Array(elements), control["pages"][i]["elements"]);
+    }
+}
+
+#[test]
+fn fixed_stamp_rejects_ambiguous_geometry_and_interactive_content() {
+    for (attr, content) in [
+        ("right:0", "Stamp"),
+        ("top:-1pt", "Stamp"),
+        ("left:199pt", "Stamp"),
+        ("top:99pt", "Stamp"),
+        ("width:120pt", "Stamp"),
+        ("", "<a href='https://example.com'>Stamp</a>"),
+        ("", "Stamp<br>Stamp"),
+        ("", "Stamp ".repeat(20).as_str()),
+    ] {
+        let html = format!(
+            "<style>@page {{size:240pt 140pt;margin:20pt}}</style><div style='position:fixed;left:0;top:0;{attr}'>{content}</div><p>Flow</p>"
+        );
+        assert!(inspect(&html, "--strict").is_err(), "{html}");
+        let output = inspect(&html, "--compatible").unwrap();
+        assert!(
+            !output["diagnostics"].as_array().unwrap().is_empty(),
+            "{html}"
+        );
+        assert!(output["pages"].to_string().contains("Stamp"), "{html}");
+    }
+}
+
+#[test]
+fn fixed_only_document_and_cascade_reset() {
+    let render = |pos| {
+        inspect(&format!("<style>div {{position:fixed;left:8pt;top:5pt}}</style><div style='position:{pos}'>Stamp</div>"), "--strict").unwrap()
+    };
+    let fixed = render("fixed");
+    assert_eq!(fixed["page_count"], 1);
+    assert_eq!(fixed["pages"][0]["elements"][0]["text"], "Stamp");
+    assert_eq!(
+        render("static")["pages"],
+        inspect("<div>Stamp</div>", "--strict").unwrap()["pages"]
+    );
+}
+
+#[test]
+fn fixed_stamp_preserves_inline_source_order_in_compatible_fallback() {
+    for left in ["0", "999pt"] {
+        let html = format!(
+            "<body>Alpha <div style='position:fixed;left:{left};top:60pt'>Stamp</div>Bravo</body>"
+        );
+        assert!(inspect(&html, "--strict").is_err());
+        let output = inspect(&html, "--compatible").unwrap();
+        assert!(!output["diagnostics"].as_array().unwrap().is_empty());
+        let control = inspect(&html.replace("fixed", "static"), "--strict").unwrap();
+        assert_eq!(output["pages"], control["pages"]);
+    }
+}
+
+#[test]
+fn fixed_fallback_does_not_steal_ancestor_margins_or_destinations() {
+    for attr in [
+        "id='here'",
+        "style='margin:30pt'",
+        "style='padding:5pt'",
+        "style='background-color:red'",
+    ] {
+        let html =
+            format!("<body {attr}><div style='position:fixed;left:0;top:0'>Stamp</div><p>Flow</p>");
+        assert!(inspect(&html, "--strict").is_err(), "{html}");
+        let output = inspect(&html, "--compatible").unwrap();
+        let control = inspect(&html.replace("fixed", "static"), "--strict").unwrap();
+        assert_eq!(output["pages"], control["pages"]);
+        assert_eq!(output["destinations"], control["destinations"]);
+    }
+}
