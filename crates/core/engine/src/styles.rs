@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+mod tokens;
+
 use crate::assets::{AssetCache, DecodedImage, resolve_asset_uri};
 use crate::diagnostics::{
     CompatibilityMode, Diagnostic, DiagnosticKind, ErrorCode, PipelineStage, RenderError,
@@ -428,6 +430,8 @@ pub enum TextDirection {
 /// Computed styles for a single element.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComputedStyle {
+    /// Computed custom properties inherited by descendants.
+    pub custom_properties: Arc<BTreeMap<String, String>>,
     pub font_family: Vec<String>,
     pub font_size_pt: f32,
     pub font_weight: FontWeight,
@@ -505,6 +509,7 @@ pub struct ComputedStyle {
 impl ComputedStyle {
     pub fn root_default(page: &PageOptions) -> Self {
         Self {
+            custom_properties: Arc::new(BTreeMap::new()),
             font_family: page.default_font_family.clone(),
             font_size_pt: page.default_font_size_pt,
             font_weight: FontWeight::NORMAL,
@@ -583,6 +588,7 @@ impl ComputedStyle {
 
     fn inherit_from(parent: &Self, display: Display) -> Self {
         Self {
+            custom_properties: parent.custom_properties.clone(),
             font_family: parent.font_family.clone(),
             font_size_pt: parent.font_size_pt,
             font_weight: parent.font_weight,
@@ -1074,6 +1080,9 @@ enum Position {
 
 #[derive(Debug, Clone)]
 enum CssPropertyValue {
+    CustomProperty(String, String),
+    DeferredVariable(String, String),
+    InvalidVariable(String),
     FontFamily(Vec<String>),
     FontSize(FontSizeValue),
     FontWeight(FontWeight),
@@ -1226,36 +1235,108 @@ pub fn resolve_styles_with_cache(
         )?;
     }
 
-    if page_style.left_page.is_some()
+    // Normalization retains the HTML root separately. Resolve its tokens once
+    // and propagate only those tokens, preserving existing visual inheritance.
+    let facing = page_style.left_page.is_some()
         || page_style.right_page.is_some()
         || page_style
             .overrides
             .left
             .iter()
             .chain(&page_style.overrides.right)
-            .any(Option::is_some)
-    {
-        let initial = ComputedStyle::root_default(page);
-        let root_direction = if let Some(root) = &doc.root_element {
+            .any(Option::is_some);
+    let mut root_style = ComputedStyle::root_default(page);
+    let mut root_direction = TextDirection::Ltr;
+    if let Some(root) = &doc.root_element {
+        let ctx = ElementContext {
+            element: root,
+            siblings: &[root],
+            elem_index: 0,
+        };
+        let root_tokens = rules.iter().any(|rule| {
+            rule.selectors
+                .iter()
+                .any(|selector| selector.matches(ctx, &[]))
+                && rule.declarations.iter().any(|decl| {
+                    matches!(
+                        decl.value,
+                        CssPropertyValue::CustomProperty(..)
+                            | CssPropertyValue::DeferredVariable(..)
+                    )
+                })
+        });
+        let inline_tokens = root.inline_style.as_deref().is_some_and(|css| {
+            css.split(';')
+                .filter_map(|d| d.split_once(':'))
+                .any(|(name, value)| name.trim().starts_with("--") || contains_var_function(value))
+        });
+        let root_consumers = rules.iter().any(|rule| {
+            rule.selectors
+                .iter()
+                .any(|selector| selector.matches(ctx, &[]))
+                && rule
+                    .declarations
+                    .iter()
+                    .any(|decl| matches!(decl.value, CssPropertyValue::DeferredVariable(..)))
+        }) || root.inline_style.as_deref().is_some_and(|css| {
+            css.split(';')
+                .filter_map(|d| d.split_once(':'))
+                .any(|(name, value)| !name.trim().starts_with("--") && contains_var_function(value))
+        });
+        if root_consumers {
+            diagnostics.push(
+                Diagnostic::new(
+                    DiagnosticKind::Unsupported,
+                    "unsupported-css-variable",
+                    PipelineStage::Styles,
+                    "html",
+                    "var() on HTML root style properties is unsupported",
+                )
+                .with_affects_layout(true),
+            );
+        }
+        if root_tokens || inline_tokens || facing {
             let node = NormalizedNode::Element(root.clone());
-            match style_node(
+            if let StyledNode::Element { style, .. } = style_node(
                 &node,
                 &[root],
                 0,
                 &[],
-                &initial,
+                &root_style,
                 &rules,
                 doc.source_label.as_deref(),
                 limits,
                 resolver,
                 diagnostics,
             )? {
-                StyledNode::Element { style, .. } => style.direction,
-                _ => unreachable!(),
+                root_direction = style.direction;
+                root_style.custom_properties = style.custom_properties;
             }
-        } else {
-            TextDirection::Ltr
-        };
+        }
+        // The root is not an ancestor in the normal selector matcher yet.
+        if rules.iter().any(|rule| {
+            rule.selectors.iter().any(|selector| {
+                selector.first.tag.as_deref() == Some("html") && !selector.steps.is_empty()
+            }) && rule.declarations.iter().any(|decl| {
+                matches!(
+                    decl.value,
+                    CssPropertyValue::CustomProperty(..) | CssPropertyValue::DeferredVariable(..)
+                )
+            })
+        }) {
+            diagnostics.push(
+                Diagnostic::new(
+                    DiagnosticKind::Unsupported,
+                    "unsupported-css-variable",
+                    PipelineStage::Styles,
+                    "html selector",
+                    "Custom properties under selectors with an HTML ancestor are unsupported",
+                )
+                .with_affects_layout(true),
+            );
+        }
+    }
+    if facing {
         // Unsupported selectors or direction values could affect the root cascade.
         // In compatible mode, do not silently assume they are irrelevant.
         let uncertain = diagnostics.iter().any(|d| {
@@ -1297,7 +1378,6 @@ pub fn resolve_styles_with_cache(
         }
     }
 
-    let root_style = ComputedStyle::root_default(page);
     let styled_nodes = style_siblings(
         &doc.body,
         &[],
@@ -1446,6 +1526,83 @@ fn style_node(
 
             cascade.sort_by_key(|(key, _)| *key);
 
+            // Resolve custom properties before consuming declarations. The winning
+            // declaration is selected by the same cascade as ordinary properties.
+            let mut local = BTreeMap::new();
+            for (_, decl) in &cascade {
+                if let CssPropertyValue::CustomProperty(name, value) = &decl.value {
+                    local.insert(name.clone(), value.clone());
+                }
+            }
+            if !local.is_empty() {
+                match tokens::compute(&parent_style.custom_properties, &local) {
+                    Ok(env) => computed.custom_properties = Arc::new(env),
+                    Err(msg) => {
+                        diagnostics.push(
+                            Diagnostic::new(
+                                DiagnosticKind::Unsupported,
+                                "unsupported-css-variable",
+                                PipelineStage::Styles,
+                                "custom-properties",
+                                msg,
+                            )
+                            .with_affects_layout(true),
+                        );
+                        computed.custom_properties = Arc::new(BTreeMap::new());
+                    }
+                }
+            }
+            for (_, decl) in &mut cascade {
+                if let CssPropertyValue::DeferredVariable(prop, raw) = &decl.value {
+                    let replacement = match tokens::resolve(raw, &computed.custom_properties) {
+                        Ok(v) => {
+                            if matches!(
+                                v.trim().to_ascii_lowercase().as_str(),
+                                "inherit" | "initial" | "unset" | "revert" | "revert-layer"
+                            ) {
+                                diagnostics.push(Diagnostic::new(DiagnosticKind::Unsupported, "unsupported-css-variable", PipelineStage::Styles, prop, "CSS-wide keywords after var() substitution are unsupported").with_affects_layout(true));
+                                None
+                            } else {
+                                match parse_supported_property(prop, &v) {
+                                    PropertyParse::Supported(value) => Some(value),
+                                    PropertyParse::UnsupportedFeature(msg) => {
+                                        diagnostics.push(
+                                            Diagnostic::new(
+                                                DiagnosticKind::Unsupported,
+                                                "unsupported-css-variable",
+                                                PipelineStage::Styles,
+                                                prop,
+                                                msg,
+                                            )
+                                            .with_affects_layout(true),
+                                        );
+                                        None
+                                    }
+                                    _ => None,
+                                }
+                            }
+                        }
+                        Err(msg) => {
+                            if msg != tokens::MISSING {
+                                diagnostics.push(
+                                    Diagnostic::new(
+                                        DiagnosticKind::Unsupported,
+                                        "unsupported-css-variable",
+                                        PipelineStage::Styles,
+                                        prop,
+                                        msg,
+                                    )
+                                    .with_affects_layout(true),
+                                );
+                            }
+                            None
+                        }
+                    };
+                    decl.value = replacement
+                        .unwrap_or_else(|| CssPropertyValue::InvalidVariable(prop.clone()));
+                }
+            }
+
             // Resolve font-size first so `em` units on margins/padding/width/UA defaults
             // resolve against this element's computed font-size per CSS Values & Units.
             let mut font_size_override = false;
@@ -1459,6 +1616,10 @@ fn style_node(
                         computed.font_size_pt = resolve_font_size(*size, parent_style.font_size_pt);
                         font_size_override = true;
                     }
+                    CssPropertyValue::InvalidVariable(prop) if prop == "font-size" => {
+                        computed.font_size_pt = parent_style.font_size_pt;
+                        font_size_override = true;
+                    }
                     _ => {}
                 }
             }
@@ -1468,7 +1629,20 @@ fn style_node(
             }
 
             for (_, decl) in &cascade {
-                apply_declaration(&decl.value, parent_style.font_size_pt, &mut computed);
+                if let CssPropertyValue::InvalidVariable(prop) = &decl.value {
+                    match prop.as_str() {
+                        "color" => computed.color = parent_style.color,
+                        "font-size" => computed.font_size_pt = parent_style.font_size_pt,
+                        "width" => computed.width = Dimension::Auto,
+                        "margin-left" => {
+                            computed.margin_left = LengthOrPercent::Pt(0.0);
+                            computed.margin_left_pt = 0.0;
+                        }
+                        _ => unreachable!(),
+                    }
+                } else {
+                    apply_declaration(&decl.value, parent_style.font_size_pt, &mut computed);
+                }
             }
             computed.is_block = computed.display.is_block_like();
 
@@ -1949,6 +2123,9 @@ fn resolve_font_size(fs: FontSizeValue, parent_font_size: f32) -> f32 {
 fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mut ComputedStyle) {
     let elem_font_size = style.font_size_pt;
     match value {
+        CssPropertyValue::CustomProperty(..)
+        | CssPropertyValue::DeferredVariable(..)
+        | CssPropertyValue::InvalidVariable(..) => {}
         CssPropertyValue::FontFamily(fams) => style.font_family = fams.clone(),
         CssPropertyValue::FontSize(fs) => {
             style.font_size_pt = resolve_font_size(*fs, parent_font_size);
@@ -2409,6 +2586,21 @@ fn parse_page_at_rule(
         );
         return Ok(());
     };
+    let page_body = &stmt[open_brace + 1..];
+    let has_custom = contains_custom_declaration(page_body);
+    if has_custom || contains_var_function(page_body) {
+        diagnostics.push(
+            Diagnostic::new(
+                DiagnosticKind::Unsupported,
+                "unsupported-css-variable",
+                PipelineStage::Styles,
+                "@page",
+                "Custom properties and var() in @page and margin boxes are unsupported",
+            )
+            .with_location(Some(loc.clone()))
+            .with_affects_layout(true),
+        );
+    }
     let prelude = stmt["@page".len()..open_brace].trim();
     let side = prelude.eq_ignore_ascii_case(":left") || prelude.eq_ignore_ascii_case(":right");
     let first = prelude.eq_ignore_ascii_case(":first");
@@ -3692,6 +3884,67 @@ fn contains_var_function(value: &str) -> bool {
     false
 }
 
+// Find declarations without treating quoted text as CSS syntax.
+fn contains_custom_declaration(css: &str) -> bool {
+    let css = strip_css_comments(css);
+    let mut start = 0;
+    let mut quote = None;
+    let mut escaped = false;
+    for (i, b) in css.bytes().enumerate() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if b == b'\\' {
+            escaped = true;
+            continue;
+        }
+        if let Some(q) = quote {
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'\'' || b == b'"' {
+            quote = Some(b);
+        } else if matches!(b, b';' | b'{' | b'}') {
+            start = i + 1;
+        } else if b == b':' && css[start..i].trim().starts_with("--") {
+            return true;
+        }
+    }
+    false
+}
+
+fn strip_important(value: &str) -> (&str, bool) {
+    let mut quote = None;
+    let mut escaped = false;
+    let mut bang = None;
+    for (i, b) in value.bytes().enumerate() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if b == b'\\' {
+            escaped = true;
+            continue;
+        }
+        if let Some(q) = quote {
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'\'' || b == b'"' {
+            quote = Some(b);
+        } else if b == b'!' {
+            bang = Some(i);
+        }
+    }
+    if let Some(i) = bang
+        && value[i + 1..].trim().eq_ignore_ascii_case("important")
+    {
+        return (value[..i].trim_end(), true);
+    }
+    (value, false)
+}
+
 fn parse_declaration_block(
     block: &str,
     base_line: usize,
@@ -3759,12 +4012,14 @@ fn parse_declaration_block(
             continue;
         };
 
-        let prop = raw_prop.trim().to_ascii_lowercase();
-        let val_trimmed = raw_val.trim();
-        let (val_no_imp, important) = match val_trimmed.strip_suffix("!important") {
-            Some(v) => (v.trim(), true),
-            None => (val_trimmed, false),
+        let raw_name = raw_prop.trim();
+        let prop = if raw_name.starts_with("--") {
+            raw_name.to_string()
+        } else {
+            raw_name.to_ascii_lowercase()
         };
+        let val_trimmed = raw_val.trim();
+        let (val_no_imp, important) = strip_important(val_trimmed);
 
         if val_no_imp.to_ascii_lowercase().contains("url(")
             && let Some(uri) = extract_url_or_string(val_no_imp)
@@ -3793,18 +4048,49 @@ fn parse_declaration_block(
             ));
         }
 
-        if prop.starts_with("--") || contains_var_function(val_no_imp) {
-            diagnostics.push(
-                Diagnostic::new(
-                    DiagnosticKind::Unsupported,
-                    "unsupported-css-variable",
-                    PipelineStage::Styles,
-                    &prop,
-                    "CSS custom properties and var() are not implemented",
-                )
-                .with_location(Some(loc))
-                .with_affects_layout(true),
-            );
+        if prop.starts_with("--") {
+            if tokens::valid_name(&prop) {
+                result.push(ParsedDeclaration {
+                    value: CssPropertyValue::CustomProperty(prop, val_no_imp.to_string()),
+                    important,
+                });
+            } else {
+                diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::Unsupported,
+                        "unsupported-css-variable",
+                        PipelineStage::Styles,
+                        &prop,
+                        "Unsupported custom property name or value",
+                    )
+                    .with_location(Some(loc))
+                    .with_affects_layout(true),
+                );
+            }
+            continue;
+        }
+        if contains_var_function(val_no_imp) {
+            if matches!(
+                prop.as_str(),
+                "color" | "width" | "font-size" | "margin-left"
+            ) {
+                result.push(ParsedDeclaration {
+                    value: CssPropertyValue::DeferredVariable(prop, val_no_imp.to_string()),
+                    important,
+                });
+            } else {
+                diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::Unsupported,
+                        "unsupported-css-variable",
+                        PipelineStage::Styles,
+                        &prop,
+                        "var() is unsupported for this property",
+                    )
+                    .with_location(Some(loc))
+                    .with_affects_layout(true),
+                );
+            }
             continue;
         }
 

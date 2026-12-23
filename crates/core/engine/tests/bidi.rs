@@ -250,8 +250,6 @@ fn unsupported_modern_css_fails_closed_in_strict_mode() {
         "unicode-bidi: isolate",
         "margin-inline: 1pt",
         "grid-column: span 2",
-        "--accent: red",
-        "color: var(--accent, red)",
     ] {
         let html = format!("<p style=\"{css}\">text</p>");
         let error = Engine::default()
