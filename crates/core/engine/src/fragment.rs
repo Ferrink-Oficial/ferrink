@@ -489,6 +489,17 @@ fn item_gap(parent: &LayoutBlock, before: &LayoutBlock, after: &LayoutBlock) -> 
     }
 }
 
+fn collapsed_edge_half_width(table: &LayoutTable, edge_index: usize) -> f32 {
+    if table.border_collapse != BorderCollapse::Collapse {
+        return 0.0;
+    }
+    table
+        .h_borders
+        .get(edge_index)
+        .map(|row| row.iter().map(|seg| seg.width_pt * 0.5).fold(0.0, f32::max))
+        .unwrap_or(0.0)
+}
+
 fn block_height(block: &LayoutBlock) -> f32 {
     if block.grid_row {
         return block
@@ -504,7 +515,9 @@ fn block_height(block: &LayoutBlock) -> f32 {
         } else {
             0.0
         };
-        return rows_h + v_spacing;
+        let collapse_outer = collapsed_edge_half_width(table, 0)
+            + collapsed_edge_half_width(table, table.rows.len());
+        return rows_h + v_spacing + collapse_outer;
     }
     if let Some(cols) = &block.columns {
         let total_inner: f32 = cols.blocks.iter().map(block_height).sum();
@@ -1382,6 +1395,8 @@ fn emit_table_non_paginating(
     let mut previous = None;
     if table.border_collapse == BorderCollapse::Separate && table.border_spacing_pt > 0.0 {
         *cur_y += table.border_spacing_pt;
+    } else {
+        *cur_y += collapsed_edge_half_width(table, 0);
     }
     for (index, row) in table.rows.iter().enumerate() {
         emit_whole_row(table, index, &col_left, &col_right, *cur_y, previous, page);
@@ -1400,6 +1415,7 @@ fn emit_table_non_paginating(
             *cur_y,
             &mut page.strokes,
         );
+        *cur_y += collapsed_edge_half_width(table, last + 1);
     }
     *cur_y - start_y
 }
@@ -2100,8 +2116,11 @@ fn paginate_table(
         first_group_end
     };
 
+    let top_half = collapsed_edge_half_width(table, 0);
     if spacing > 0.0 {
         *cur_y += spacing;
+    } else {
+        *cur_y += top_half;
     }
 
     let mut index = 0usize;
@@ -2162,7 +2181,12 @@ fn paginate_table(
             {
                 push_new_page(pages, layout, limits, diagnostics)?;
             }
-            *cur_y = content_top + spacing;
+            let break_top_half = if index == 0 || header_count > 0 {
+                top_half
+            } else {
+                0.0
+            };
+            *cur_y = content_top + spacing + break_top_half;
             previous = None;
             if index >= header_count {
                 reserve_fragment_glyphs(glyphs_remaining, header_glyphs, diagnostics)?;
@@ -2317,7 +2341,7 @@ fn paginate_table(
                 );
             }
             push_new_page(pages, layout, limits, diagnostics)?;
-            *cur_y = content_top + spacing;
+            *cur_y = content_top + spacing + if header_count > 0 { top_half } else { 0.0 };
             reserve_fragment_glyphs(glyphs_remaining, header_glyphs, diagnostics)?;
             previous = emit_repeated_header(
                 table,
@@ -2341,6 +2365,7 @@ fn paginate_table(
             *cur_y - spacing,
             &mut pages.last_mut().unwrap().strokes,
         );
+        *cur_y += collapsed_edge_half_width(table, last + 1);
     }
     Ok(())
 }
