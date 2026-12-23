@@ -177,6 +177,7 @@ def _check_template(path: Path) -> tuple[dict, dict | None]:
             raise ValueError("execution_commands must be a nonempty list of strings")
         from bench.__main__ import parse
         stages = []
+        parsed_commands = []
         for command in commands:
             words = shlex.split(command)
             if len(words) < 4 or words[:3] not in (["python3", "-m", "bench"], ["python", "-m", "bench"]):
@@ -195,13 +196,41 @@ def _check_template(path: Path) -> tuple[dict, dict | None]:
             }
             if not required_flags.get(args.command, {"<unsupported>"}) <= set(words):
                 raise ValueError("benchmark command missing required gate options")
+            options = [word.split("=", 1)[0] for word in words[3:] if word.startswith("--")]
+            for option in set(options) - {"--engine", "--fidelity-report", "--case", "--tag"}:
+                if options.count(option) > 1:
+                    raise ValueError(f"duplicate option {option}")
+            if args.command in ("verify", "run"):
+                expected = {criteria["candidate"], *criteria["references"]}
+                if not args.engine or len(args.engine) != len(expected) or set(args.engine) != expected:
+                    raise ValueError("candidate and all required reference engines must appear exactly once")
+                if not args.candidate:
+                    raise ValueError("candidate executable is required")
             stages.append(args.command)
+            parsed_commands.append(args)
         if len(commands) != 8:
             raise ValueError("expected eight benchmark stages")
         if "--write-plan" not in shlex.split(commands[2]) or "--plan" not in shlex.split(commands[3]):
             raise ValueError("benchmark plan creation and replay are required")
         if stages != ["corpus", "verify", "run", "run", "ledger", "select-reference", "readiness", "archive"]:
             raise ValueError("missing or unordered benchmark stages")
+        verify, plan, run = parsed_commands[1:4]
+        if not verify.strict or not verify.evidence or not plan.audit or not run.audit:
+            raise ValueError("strict fidelity and full audit are required")
+        if verify.reference not in criteria["references"]:
+            raise ValueError("verify reference is not a required reference")
+        if verify.candidate != plan.candidate or plan.candidate != run.candidate:
+            raise ValueError("candidate executable differs between stages")
+        if set(plan.workers) != set(template["required_workload_dimensions"]["concurrency_workers"]):
+            raise ValueError("run workers do not match required concurrency")
+        plan_values = vars(plan).copy()
+        run_values = vars(run).copy()
+        plan_file = plan_values.pop("write_plan")
+        run_file = run_values.pop("plan")
+        plan_values.pop("plan")
+        run_values.pop("write_plan")
+        if plan_file != run_file or plan_values != run_values:
+            raise ValueError("plan creation and execution options conflict")
         return {"ok": True, "reason": "template structure and commands parsed; gate remains unapproved"}, template
     except (OSError, UnicodeError, ValueError, TypeError) as exc:
         return {"ok": False, "reason": f"invalid template: {exc}"}, None

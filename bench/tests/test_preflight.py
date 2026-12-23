@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import copy
 from pathlib import Path
 import tempfile
 import unittest
@@ -57,6 +58,17 @@ class PreflightTests(unittest.TestCase):
                     json.dumps({**original, "execution_commands": ["echo hi"]}),
                     json.dumps({**original, "execution_commands": original["execution_commands"][:-1] + ["python3 -m bench nope"]}),
                     json.dumps({**original, "execution_commands": original["execution_commands"][:-1] + ["python3 -m bench archive --bad"]})]
+        def changed(index, transform):
+            candidate = copy.deepcopy(original)
+            candidate["execution_commands"][index] = transform(candidate["execution_commands"][index])
+            return json.dumps(candidate)
+        for index in (1, 2, 3):
+            variants.append(changed(index, lambda c: c.replace(" --engine weasyprint --engine chromium", "")))
+            variants.append(changed(index, lambda c: c + " --engine candidate"))
+            variants.append(changed(index, lambda c: c + " --candidate /different"))
+        variants.append(changed(1, lambda c: c + " --reference candidate"))
+        variants.append(changed(2, lambda c: c + " --workers 1"))
+        variants.append(changed(3, lambda c: c + " --repeat 1"))
         with tempfile.TemporaryDirectory() as td, \
              patch.object(preflight, "_check_cgroup", return_value={"ok": True}), \
              patch.object(preflight, "_check_cpu_affinity", return_value={"ok": True}), \
