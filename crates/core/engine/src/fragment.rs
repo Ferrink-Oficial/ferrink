@@ -58,6 +58,13 @@ pub struct PositionedRoundedBorder {
     pub opacity: f32,
 }
 
+/// Provenance of repeated page-margin text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarginArtifact {
+    Header,
+    Footer,
+}
+
 /// A single positioned line fragment on a page (coordinates relative to page top-left).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PositionedLine {
@@ -65,6 +72,7 @@ pub struct PositionedLine {
     pub y_top_pt: f32,
     pub available_width_pt: f32,
     pub line: LayoutLine,
+    pub margin_artifact: Option<MarginArtifact>,
 }
 
 /// A positioned raster image fragment on a page (coordinates relative to page top-left).
@@ -1595,6 +1603,7 @@ fn emit_line_to_page(
         y_top_pt,
         available_width_pt,
         line: line.clone(),
+        margin_artifact: None,
     });
 }
 
@@ -2901,6 +2910,11 @@ fn render_page_margin_boxes(
                 y_top_pt,
                 available_width_pt: content_w,
                 line,
+                margin_artifact: Some(if is_top {
+                    MarginArtifact::Header
+                } else {
+                    MarginArtifact::Footer
+                }),
             });
         }
     }

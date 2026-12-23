@@ -46,7 +46,9 @@ The `display: grid; grid-template-columns: 1fr 1fr` subset accepts 2–8 literal
 
 ## PDF/UA-1 candidate
 
-Use `ferrink render input.html -o output.pdf --pdfua1-candidate` or set `RenderOptions::pdfua1_candidate = true`. This subset accepts only text-only `h1`–`h6` and `p` elements directly under `body`. It requires a title and `html` `lang`, considers each block’s language, and rejects unsupported or mismatched text runs, links, images, tables, lists and generated content. It emits a marked `Document` tree and PDF/UA-1 identification for validation. This does not establish conformance; human technical review remains pending.
+Use `ferrink render input.html -o output.pdf --pdfua1-candidate` or set `RenderOptions::pdfua1_candidate = true`. This subset accepts only text-only `h1`–`h6` and `p` elements directly under `body`. It requires a title and `html` `lang`, considers each block’s language, and rejects unsupported or mismatched text runs, links, images, tables, lists and other generated content. It emits a marked `Document` tree and PDF/UA-1 identification for validation. This does not establish conformance; human technical review remains pending.
+
+Simple text and counters in supported `@page` header and footer boxes are marked as pagination artifacts outside the reading order. Keep essential information in the body. Viewer page labels still follow unambiguous printed folios. Validate each PDF externally and review the reading order, repeated content and navigation with a screen reader and keyboard.
 
 ## PDF/A-3b candidate identification
 

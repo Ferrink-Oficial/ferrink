@@ -1067,6 +1067,7 @@ fn build_page_content(
     let mut out = String::new();
     let mut current_fill_color: Option<(f32, f32, f32)> = None;
 
+    let mut mcid = 0usize;
     for (op_idx, op) in page.ops.iter().enumerate() {
         match op {
             DrawOp::SaveState => {
@@ -1242,6 +1243,7 @@ fn build_page_content(
                 glyphs,
                 y_flip,
                 synthetic_oblique,
+                margin_artifact,
             } => {
                 if glyphs.is_empty() {
                     continue;
@@ -1250,7 +1252,19 @@ fn build_page_content(
                     continue;
                 };
                 if tagged {
-                    let _ = writeln!(out, "/Span << /MCID {op_idx} >> BDC");
+                    if let Some(kind) = margin_artifact {
+                        let subtype = match kind {
+                            crate::fragment::MarginArtifact::Header => "Header",
+                            crate::fragment::MarginArtifact::Footer => "Footer",
+                        };
+                        let _ = writeln!(
+                            out,
+                            "/Artifact << /Type /Pagination /Subtype /{subtype} >> BDC"
+                        );
+                    } else {
+                        let _ = writeln!(out, "/Span << /MCID {mcid} >> BDC");
+                        mcid += 1;
+                    }
                 }
                 let face = fonts.get(*font_id);
                 let units_per_em = face.map(|f| f.units_per_em).unwrap_or(1000);

@@ -1,0 +1,24 @@
+{
+  "sha256": "1899d44cd26f853a3924e7b75904c0c2188651b53243a3d329107a68f0268c6d",
+  "profiles": {
+    "ua1": {
+      "command": [
+        "verapdf",
+        "-f",
+        "ua1",
+        "--format",
+        "xml",
+        "/tmp/tmpu39rpmi6/rewritten.pdf"
+      ],
+      "status": "passed",
+      "counts": {
+        "passedRules": "106",
+        "failedRules": "0",
+        "passedChecks": "677",
+        "failedChecks": "0"
+      },
+      "failures": []
+    }
+  },
+  "human_review": "not_executed"
+}

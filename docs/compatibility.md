@@ -46,7 +46,9 @@ O subconjunto `display: grid; grid-template-columns: 1fr 1fr` aceita de 2 a 8 tr
 
 ## Candidato PDF/UA-1
 
-Use `ferrink render input.html -o output.pdf --pdfua1-candidate` ou defina `RenderOptions::pdfua1_candidate = true`. Este recorte aceita apenas `h1`–`h6` e `p` filhos diretos de `body`, contendo somente texto. Exige título e `lang` em `html`, considera o idioma de cada bloco e rejeita sequências de texto incompatíveis ou não suportadas, links, imagens, tabelas, listas e conteúdo gerado. Emite uma árvore marcada `Document` e identificação PDF/UA-1 para validação. Isso não estabelece conformidade; a revisão técnica humana permanece pendente.
+Use `ferrink render input.html -o output.pdf --pdfua1-candidate` ou defina `RenderOptions::pdfua1_candidate = true`. Este recorte aceita apenas `h1`–`h6` e `p` filhos diretos de `body`, contendo somente texto. Exige título e `lang` em `html`, considera o idioma de cada bloco e rejeita sequências de texto incompatíveis ou não suportadas, links, imagens, tabelas, listas e outros conteúdos gerados. Emite uma árvore marcada `Document` e identificação PDF/UA-1 para validação. Isso não estabelece conformidade; a revisão técnica humana permanece pendente.
+
+Texto simples e contadores nas caixas de cabeçalho e rodapé suportadas de `@page` são marcados como artefatos de paginação fora da ordem de leitura. Mantenha as informações essenciais no corpo. Os rótulos do leitor acompanham a numeração impressa inequívoca. Valide cada PDF externamente e revise a ordem de leitura, o conteúdo repetido e a navegação com leitor de tela e teclado.
 
 ## Identificação candidata PDF/A-3b
 

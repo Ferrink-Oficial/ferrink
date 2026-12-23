@@ -3,6 +3,8 @@
 
 ## Não lançado
 
+- PDF/UA-1 (#41). Texto simples e contadores nas caixas de cabeçalho e rodapé suportadas de `@page` são marcados como artefatos de paginação fora da ordem de leitura. `PositionedLine`, `DrawOp::TextRun` → `margin_artifact: None` (Rust).
+
 - Exige proveniência de cada checkout e hashes SHA-256 separados para workers distintos no piloto local M6. [M6](resilience-production.md)
 
 - Leitores de PDF podem usar `/PageLabels` para navegar pelo valor impresso de `counter(page)`. Quem constrói `PaginatedDocument` ou `DisplayList` diretamente em Rust deve incluir `page_labels: None` para a numeração padrão. (#9)

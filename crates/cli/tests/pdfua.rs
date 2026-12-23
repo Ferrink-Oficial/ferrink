@@ -36,7 +36,6 @@ fn unsupported_or_incomplete_structure_fails_closed() {
     for html in [
         "<html lang=fr><title>Report</title><p aria-hidden=true>Invisible</p></html>",
         "<html lang=en><title>Report</title><p style='display:none'>Hidden</p><p>Visible</p></html>",
-        "<html lang=en><title>Report</title><style>@page {@top-left {content:counter(page)}}</style><p>Body</p></html>",
         "<html lang='en'><body><h1>Heading</h1></body></html>",
         "<html><head><title>Example</title></head><body><h1>Heading</h1></body></html>",
         "<html lang='en'><head><title>Example</title></head><body><ul><li>Item</li></ul></body></html>",
@@ -121,4 +120,65 @@ fn blocks_without_visible_ink_are_rejected() {
             format!("<html lang='en'><title>Example</title><body><p>{text}</p></body></html>");
         assert!(render(&html).status.success(), "{text:?}");
     }
+}
+
+#[test]
+fn pagination_artifacts_keep_body_marked() {
+    let out = render(include_str!(
+        "../../../tests/fixtures/profiles/ua-margins.html"
+    ));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout).contains("/PageLabels"));
+    assert!(render("<html lang=en><title>Report</title><style>@page {@top-left {content:counter(page)}}</style><p>Body</p></html>").status.success());
+}
+
+#[test]
+fn margin_text_cannot_supply_body_semantics_or_ink() {
+    for body in [
+        "",
+        "<p>\u{200b}</p>",
+        "<p style='display:none'>Report</p>",
+        "<p style='color:white'>Report</p>",
+        "<p><a href='#end'>Report</a></p>",
+        "<div style='position:fixed;left:0;top:0'>Report</div><p>Body</p>",
+        "<ul><li>Report</li></ul>",
+        "<table><tr><td>Report</td></tr></table>",
+        "<p style='position:relative;top:-25pt'>Report</p>",
+    ] {
+        let html = format!(
+            "<html lang=en><title>Report</title><style>@page {{margin:30pt;@top-left {{content:'Report'}}}} p {{margin:0}}</style><body>{body}</body></html>"
+        );
+        let out = render(&html);
+        assert!(!out.status.success() && out.stdout.is_empty(), "{body}");
+    }
+    for style in ["color:white", "font-size:5pt", "font-size:80pt"] {
+        let out = render(&format!(
+            "<html lang=en><title>Report</title><style>@page {{margin:30pt;@top-left {{content:'Report';{style}}}}}</style><p>Body</p></html>"
+        ));
+        assert!(!out.status.success() && out.stdout.is_empty(), "{style}");
+    }
+}
+
+#[test]
+fn paragraph_can_continue_across_repeated_footers() {
+    let html = format!(
+        "<html lang=en><title>Report</title><style>@page {{size:240pt 160pt;margin:30pt;@bottom-center {{content:counter(page)}}}} p {{margin:0;font-size:12pt;line-height:20pt}}</style><p>{}</p></html>",
+        "Orders increased. ".repeat(30)
+    );
+    let out = render(&html);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stdout)
+            .matches("/StructParents")
+            .count()
+            > 1
+    );
 }

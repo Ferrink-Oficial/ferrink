@@ -1,0 +1,24 @@
+{
+  "sha256": "0a5ed3a8a40f9278fa333de8c5bb3cc4d31b9649868b493eb8b8be9d221b49e5",
+  "profiles": {
+    "ua1": {
+      "command": [
+        "verapdf",
+        "-f",
+        "ua1",
+        "--format",
+        "xml",
+        "/tmp/tmpu39rpmi6/report.pdf"
+      ],
+      "status": "passed",
+      "counts": {
+        "passedRules": "106",
+        "failedRules": "0",
+        "passedChecks": "677",
+        "failedChecks": "0"
+      },
+      "failures": []
+    }
+  },
+  "human_review": "not_executed"
+}
