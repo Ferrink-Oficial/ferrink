@@ -4223,9 +4223,20 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
         "font-family" => parse_font_family(val)
             .map(|f| PropertyParse::Supported(CssPropertyValue::FontFamily(f)))
             .unwrap_or(PropertyParse::InvalidValue),
-        "font-size" => parse_font_size(val)
-            .map(|s| PropertyParse::Supported(CssPropertyValue::FontSize(s)))
-            .unwrap_or(PropertyParse::InvalidValue),
+        "font-size" => {
+            let lower = val.trim().to_ascii_lowercase();
+            if lower
+                .strip_suffix("rem")
+                .and_then(|n| n.trim().parse::<f32>().ok())
+                .is_some_and(|n| n.is_finite() && n > 0.0)
+            {
+                PropertyParse::UnsupportedFeature("rem font-size is not supported".into())
+            } else {
+                parse_font_size(val)
+                    .map(|s| PropertyParse::Supported(CssPropertyValue::FontSize(s)))
+                    .unwrap_or(PropertyParse::InvalidValue)
+            }
+        }
         "font-weight" => match val.to_ascii_lowercase().as_str() {
             "normal" => PropertyParse::Supported(CssPropertyValue::FontWeight(FontWeight::NORMAL)),
             "bold" => PropertyParse::Supported(CssPropertyValue::FontWeight(FontWeight::BOLD)),

@@ -254,6 +254,8 @@ Use custom properties in ordinary rules and inline styles. `color`, `font-size`,
 
 Define global tokens on `:root`, `html:root` or `html`. The pseudo-class matches only the document element and has class specificity. Descendants inherit computed tokens, color and font size from the root. The engine creates no root layout box. Selectors combining `:root` with combinators and root dimensions using `var()` receive diagnostics. Strict mode rejects uses diagnosed as unsupported. Compatible mode reports them and continues.
 
+`font-size: ...rem` is not yet supported. Strict mode rejects the declaration and compatible mode reports a diagnostic. An ignored literal declaration preserves the previous cascaded value. After `var()` substitution, the invalid value inherits from the parent.
+
 ```css
 :root { --brand: #004488; --size: 12pt; color: var(--brand); font-size: var(--size) }
 p { color: var(--accent, var(--brand)); font-size: var(--size) }

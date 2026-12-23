@@ -255,6 +255,8 @@ Use propiedades personalizadas en reglas comunes y estilos en línea. `color`, `
 
 Declare tokens globales en `:root`, `html:root` o `html`. La pseudoclase solo selecciona el elemento raíz y tiene la especificidad de una clase. Los descendientes heredan las variables, el color y el tamaño de fuente calculados en la raíz. El motor no crea una caja para la raíz. Los selectores que usan `:root` con combinadores y las dimensiones de la raíz mediante `var()` reciben diagnóstico. El modo estricto rechaza los usos diagnosticados como no admitidos. El modo compatible los informa y continúa.
 
+`font-size: ...rem` aún no está admitido. El modo estricto rechaza la declaración y el compatible registra un diagnóstico. Una declaración literal ignorada conserva el valor anterior de la cascada. Tras sustituir `var()`, el valor inválido se hereda del padre.
+
 ```css
 :root { --brand: #004488; --size: 12pt; color: var(--brand); font-size: var(--size) }
 p { color: var(--accent, var(--brand)); font-size: var(--size) }

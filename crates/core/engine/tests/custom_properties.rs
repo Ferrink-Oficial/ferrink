@@ -247,3 +247,31 @@ fn root_descendant_and_invalid_pseudo_syntax_are_diagnosed() {
         );
     }
 }
+
+#[test]
+fn rem_font_size_reports_unsupported_in_both_modes() {
+    for css in [
+        ":root{font-size:20pt} body{font-size:10pt} p{font-size:1rem}",
+        "html{font-size:1rem}",
+        "body{--s:1rem} p{font-size:var(--s)}",
+        "p{font-size:var(--missing, 1rem)}",
+    ] {
+        let html = format!("<html><style>{css}</style><body><p>Example</p></body></html>");
+        let strict = run(&html, CompatibilityMode::Strict).unwrap_err();
+        assert!(
+            strict
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("rem font-size")),
+            "{css}"
+        );
+        let compat = run(&html, CompatibilityMode::Compatible).unwrap();
+        assert!(
+            compat
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("rem font-size")),
+            "{css}"
+        );
+    }
+}
