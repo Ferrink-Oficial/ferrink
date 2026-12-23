@@ -252,10 +252,10 @@ Logical `text-align: start|end` follows each paragraph’s resolved direction, i
 
 Use custom properties in ordinary rules and inline styles. `color`, `font-size`, `width`, `margin-left`.
 
-Declare global tokens with `html`. Use `var()` on descendants. The `:root` selector, selectors with an `html` ancestor and consumers on `html` itself are outside the subset. Strict mode rejects uses diagnosed as unsupported. Compatible mode reports them and continues.
+Define global tokens on `:root`, `html:root` or `html`. The pseudo-class matches only the document element and has class specificity. Descendants inherit computed tokens, color and font size from the root. The engine creates no root layout box. Selectors combining `:root` with combinators and root dimensions using `var()` receive diagnostics. Strict mode rejects uses diagnosed as unsupported. Compatible mode reports them and continues.
 
 ```css
-html { --brand: #004488; --size: 12pt }
+:root { --brand: #004488; --size: 12pt; color: var(--brand); font-size: var(--size) }
 p { color: var(--accent, var(--brand)); font-size: var(--size) }
 ```
 
@@ -267,4 +267,5 @@ Compare two pages with Chromium, including a fixed stamp, links and colors.
 
 ```sh
 python tests/design_tokens.py target/debug/ferrink
+python tests/design_tokens.py target/debug/ferrink --root
 ```

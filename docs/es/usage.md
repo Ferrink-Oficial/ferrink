@@ -253,10 +253,10 @@ python tests/long_document_validation.py target/debug/examples/long_document run
 
 Use propiedades personalizadas en reglas comunes y estilos en línea. `color`, `font-size`, `width`, `margin-left`.
 
-Declare tokens globales con `html`. Use `var()` en los descendientes. El selector `:root`, los selectores con un ancestro `html` y el consumo en el propio `html` quedan fuera del alcance. El modo estricto rechaza los usos diagnosticados como no admitidos. El modo compatible los informa y continúa.
+Declare tokens globales en `:root`, `html:root` o `html`. La pseudoclase solo selecciona el elemento raíz y tiene la especificidad de una clase. Los descendientes heredan las variables, el color y el tamaño de fuente calculados en la raíz. El motor no crea una caja para la raíz. Los selectores que usan `:root` con combinadores y las dimensiones de la raíz mediante `var()` reciben diagnóstico. El modo estricto rechaza los usos diagnosticados como no admitidos. El modo compatible los informa y continúa.
 
 ```css
-html { --brand: #004488; --size: 12pt }
+:root { --brand: #004488; --size: 12pt; color: var(--brand); font-size: var(--size) }
 p { color: var(--accent, var(--brand)); font-size: var(--size) }
 ```
 
@@ -268,4 +268,5 @@ Compare dos páginas con Chromium, incluido un sello fijo, enlaces y colores.
 
 ```sh
 python tests/design_tokens.py target/debug/ferrink
+python tests/design_tokens.py target/debug/ferrink --root
 ```
