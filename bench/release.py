@@ -142,6 +142,7 @@ def generate_manifest(
     rust_toolchain: Path = REPO_ROOT / "rust-toolchain.toml",
     rollback_target_sha256: str | None = None,
     output_path: Path | None = None,
+    repo_root: Path = REPO_ROOT,
 ) -> dict[str, Any]:
     """Generates a provenance & release manifest binding binary, SBOM, SLOs, and rollback target."""
     if not binary_path.is_file():
@@ -159,7 +160,7 @@ def generate_manifest(
             "size_bytes": binary_path.stat().st_size,
         },
         "provenance": {
-            "git_commit": current_git_commit(),
+            "git_commit": current_git_commit(repo_root),
             "rust_toolchain": parse_rust_toolchain(rust_toolchain),
             "cargo_lock_sha256": sha256_file(cargo_lock),
             "deny_toml_sha256": sha256_file(deny_toml),

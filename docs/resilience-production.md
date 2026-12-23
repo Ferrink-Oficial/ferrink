@@ -62,12 +62,34 @@ Consulte [worker-protocol.md](worker-protocol.md) para detalhes do framing.
 cargo test --locked --workspace
 cargo build --locked --release -p ferrink-worker -p ferrink-cli
 python3 tests/resilience_validation.py --output runs/m6/resilience-local.json --require-net-ns
-python3 tools/validation/pilot.py --output tests/evidence/pilot-report.json
+python3 tools/validation/pilot.py --output /tmp/pilot-report.json
 python3 tests/determinism_privacy_validation.py --mode verify-local --output runs/ci/determinism/report.json
 ```
 
 
 O relatório histórico `tests/evidence/pilot-report.json` permanece inalterado. O novo piloto exige amostras de todas as classes de latência e registra a fração efetivamente amostrada. Com 10 documentos e mínimo de 5, a etapa solicitada de 10% amostra 50%, sem representar tráfego real. `--baseline-worker` permite comparar um binário local diferente e usá-lo na recuperação, com manifesto gerado e verificado para cada binário. Hashes iguais indicam exercício com o mesmo binário. Mesmo hashes distintos não demonstram implantação, tráfego, isolamento de produção ou gate M6 completo. O manifesto gerado localmente não é uma atestação externa. A revisão humana e a evidência de implantação continuam pendentes.
+
+### Comparar dois builds locais do worker
+
+Use checkouts Linux limpos e confiáveis. Cada build usa um diretório de destino vazio do Cargo. Guarde o SHA-256 impresso separadamente do worker, do SBOM e do manifesto. Mantenha os dois checkouts intactos até o fim da recuperação. Binários distintos exigem os dois conjuntos de arquivos e hashes. O piloto verifica a política de SLO comum, o commit e as dependências de cada checkout e executa cópias privadas. O manifesto do candidato aponta para a cópia do baseline. A verificação é local e pressupõe uma máquina de build confiável. Não há assinatura ou atestação externa. Os arquivos de dependências são idênticos neste par, por isso os SBOMs gerados separadamente têm o mesmo hash.
+
+```sh
+work=$(mktemp -d)
+git worktree add --detach "$work/old" 74e42cb43030b79a1889bac5e9df22619e2d7128
+git worktree add --detach "$work/new" f541c16f649002ceb03e882cce4ab7ba4862177b
+cargo build --locked --release --manifest-path "$work/new/Cargo.toml" -p ferrink-cli
+old_pin=$(python tools/validation/pilot.py --build-checkout "$work/old" --build-output "$work/baseline")
+new_pin=$(python tools/validation/pilot.py --build-checkout "$work/new" --build-output "$work/candidate")
+python tools/validation/pilot.py --baseline-worker "$work/baseline/worker" \
+  --baseline-build "$work/baseline" --baseline-build-sha256 "$old_pin" \
+  --worker "$work/candidate/worker" --candidate-build "$work/candidate" \
+  --candidate-build-sha256 "$new_pin" --cli "$work/new/target/release/ferrink" \
+  --seed 42 --output "$work/report.json"
+```
+
+O piloto local passou com saída idêntica nas 10 entradas. As amostras tiveram 5, 5 e 10 documentos. As 10 falhas injetadas acionaram um rollback e o baseline recuperou 10 PDFs estruturalmente válidos. O gate de implantação permanece falso. A evidência vem de máquina compartilhada e não cobre o gate dedicado de M5.
+
+`tests/evidence/pilot-report-two-builds.json` · Debian 13 x86_64 · 2 vCPU · Rust 1.91.1 · Python 3.12.14 · qpdf 12.2.0 · WeasyPrint 70.0
 
 Reprodução local registrada em `tests/evidence/pilot-report-stratified.json`: `python tools/validation/pilot.py --worker target/debug/pdf-worker --cli target/debug/ferrink --output tests/evidence/pilot-report-stratified.json`. Nesta execução faltou `qpdf` e o resultado geral falhou.
 
