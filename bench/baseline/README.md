@@ -34,3 +34,25 @@ With two workers, the short mixed load reached **11.43 PDFs/s on WeasyPrint** an
 ## Intermediate static native baseline (M5, `#38`)
 
 An intermediate diagnostic baseline comparing native `candidate`, WeasyPrint `70.0`, and Chromium `158.0.8127.36` across 17 static fixtures (`102/102` audited batches, `0` failures) is archived in [static-native/README.md](static-native/README.md) with a verified SHA-256 index ([static-native-index.json](static-native-index.json)), separate textual/structural/visual audit ([fidelity-audit.json](static-native/fidelity-audit.json)), and the pending dedicated-runner gate template ([dedicated-gate-template.json](dedicated-gate-template.json)). Before executing the gate on a dedicated Linux host, run `python3 -m bench.preflight` to verify cgroup isolation, CPU affinity, governor, host load, and tool availability (it never approves the gate). This shared-VM sample is diagnostic only: while `candidate` beat both references on compute-only throughput/p95/PSS on 16/17 cases (`typography` was faster on WeasyPrint: `12.77` vs `6.68` Valid PDFs/s), **under `ledger.json`'s 6-component `cost-policy.json` (illustrative `storage` at `$1e-8/byte`, `idle`/`queue`/`other` = `0.0`), `candidate` was more expensive on 17/17 cases** (`747 KiB–1.31 MiB` full-font PDFs vs WeasyPrint `7.5–568 KiB`; `741,846 B` `font_stream_bytes` on `invoice` without `--deterministic` subsetting). Additionally, `4/17` cases had `same_text_by_page: false` and `11/17` exceeded `1.0pt` p95 displacement / `0.02` pixel diff; paired comparison remains `inconclusive` (non-strict diagnostic verify), and **#39 and #5 remain open** pending a dedicated runner and M8 JavaScript runtime (`#36`).
+
+## Illustrative reference cost policy
+
+The archived [static-native/cost-policy.json](static-native/cost-policy.json) is retained unmodified to preserve the SHA-256 integrity of [static-native-index.json](static-native-index.json). Its illustrative storage rate (`$1e-8/byte`) corresponds to `$10.00/GB`, which overweights raw PDF bytes by ~`435×` relative to the selected one-month S3 example.
+
+For future dedicated-runner M5 gating, [dedicated-gate-template.json](dedicated-gate-template.json) references [calibrated-cost-policy.json](calibrated-cost-policy.json), using illustrative rates based on published on-demand reference prices (USD, **must be frozen before the dedicated run** and are not an invoice guarantee):
+
+| Component | Rate | Unit | Basis / assumption |
+|---|---:|---|---|
+| `processing` | `0.0000112444` | `cpu-second` | Approximation of the AWS Fargate Linux/x86 US East (N. Virginia) example rate for allocated vCPU-seconds (`$0.04048 / 3600`); measured CPU consumption is not allocated capacity |
+| `storage` | `0.000000000023` | `byte` | Object storage with 1-month retention (`$0.023 / 1,000,000,000` per byte-month, AWS S3 Standard `us-east-1` reference) |
+| `startup` | `0.000001` | `job` | Illustrative, unmeasured per-job allowance |
+| `idle` | `0.000003` | `second` | Illustrative, unmeasured allowance |
+| `queue` | `0.000003` | `second` | Illustrative, unmeasured allowance |
+| `other` | `0.0` | `job` | No additional surcharge in reference model |
+
+These rates remain subject to final pinning on the dedicated runner environment before closing `#39` and `#5`.
+
+
+Reference sources checked 2026-12-22 are [AWS Fargate pricing](https://aws.amazon.com/fargate/pricing/) and [AWS S3 pricing](https://aws.amazon.com/s3/pricing/). The Fargate example is Linux/x86 in US East (N. Virginia), and lists $0.000011244 per allocated vCPU-second. The policy uses $0.0000112444, a rounded hourly conversion, so it is an approximation. The [AWS S3 example](https://docs.aws.amazon.com/pdfs/solutions/latest/live-streaming-on-aws-with-amazon-s3/live-streaming-on-aws-with-amazon-s3.pdf) states $0.023 per decimal GB-month for the first 50 TB. This model assumes one month of retention for each byte, no overwrite or deletion and no requests or transfer charges. Actual prices, region, tiers, architecture and retention must be checked and frozen before a dedicated run.
+
+The collector reports cgroup CPU consumption in seconds and successful PDF sizes in bytes. Usage records for the ledger are supplied explicitly and are not automatically derived or validated against those observations. CPU-seconds consumed and PDF bytes have compatible dimensions with the policy, but multiplying consumed CPU by an allocated-capacity price is a proxy, not Fargate billing. Fargate also bills allocated memory and may bill storage. Startup, idle and queue allowances are arbitrary and not empirically calibrated. Define nonoverlapping accounting boundaries before populating the ledger. In particular, avoid charging the same allocated startup or idle interval both as processing and as an allowance. Queue residence is not automatically allocated compute time. Do not add object storage again through another component. The policy is an illustrative scenario, not evidence of measured savings, production expense or M5 completion.
