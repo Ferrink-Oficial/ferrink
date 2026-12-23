@@ -46,7 +46,13 @@ O subconjunto `display: grid; grid-template-columns: 1fr 1fr` aceita de 2 a 8 tr
 
 ## Candidato PDF/UA-1
 
-Use `ferrink render input.html -o output.pdf --pdfua1-candidate` ou defina `RenderOptions::pdfua1_candidate = true`. Este recorte aceita apenas `h1`–`h6` e `p` filhos diretos de `body`, contendo somente texto. Exige título e `lang` em `html`, considera o idioma de cada bloco e rejeita sequências de texto incompatíveis ou não suportadas, links, imagens, tabelas, listas e outros conteúdos gerados. Emite uma árvore marcada `Document` e identificação PDF/UA-1 para validação. Isso não estabelece conformidade; a revisão técnica humana permanece pendente.
+Use `ferrink render input.html -o output.pdf --pdfua1-candidate` ou defina `RenderOptions::pdfua1_candidate = true`. Este recorte aceita apenas `h1`–`h6` e `p` filhos diretos de `body`, com texto simples ou um único link. Exige título e `lang` em `html`, considera o idioma de cada bloco e rejeita sequências de texto incompatíveis ou não suportadas, imagens, tabelas, listas e outros conteúdos gerados. Emite uma árvore marcada `Document` e identificação PDF/UA-1 para validação. Isso não estabelece conformidade; a revisão técnica humana permanece pendente.
+
+O único filho de um parágrafo ou título pode ser um `a` com texto visível em uma única linha e um único trecho de texto renderizado. Use um destino interno `#id` inequívoco ou uma URL HTTPS simples. Texto misto, elementos aninhados e vários links por bloco ficam fora do recorte. Confira manualmente o sentido do rótulo, idioma, foco e destino com leitor de tela e teclado. Defina `color:black` no link, pois o azul padrão é recusado. Use IDs únicos no documento e URLs com prefixo `https://`, host ASCII simples, sem credenciais e com escapes percentuais válidos. O sublinhado decorativo do link é marcado como artefato.
+
+```html
+<p><a style="color:black" href="https://example.com/trains">Train schedules</a></p>
+```
 
 Texto simples e contadores nas caixas de cabeçalho e rodapé suportadas de `@page` são marcados como artefatos de paginação fora da ordem de leitura. Mantenha as informações essenciais no corpo. Os rótulos do leitor acompanham a numeração impressa inequívoca. Valide cada PDF externamente e revise a ordem de leitura, o conteúdo repetido e a navegação com leitor de tela e teclado.
 

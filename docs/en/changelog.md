@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- PDF/UA-1 (#41). A paragraph or heading can contain one `a` as its sole child with visible text in a single line and one painted text run. Rust `SemanticNode` → `id: None, href: None`.
+
 - [`:root`](usage.md) (#35). The root supports tokens and passes computed `color` and `font-size` to descendants.
 
 - [`var()`](usage.md) (#35). Use custom properties in ordinary rules and inline styles. `color`, `font-size`, `width`, `margin-left`. Rust `ComputedStyle` → `custom_properties: Default::default()`.

@@ -39,7 +39,7 @@ fn unsupported_or_incomplete_structure_fails_closed() {
         "<html lang='en'><body><h1>Heading</h1></body></html>",
         "<html><head><title>Example</title></head><body><h1>Heading</h1></body></html>",
         "<html lang='en'><head><title>Example</title></head><body><ul><li>Item</li></ul></body></html>",
-        "<html lang='en'><head><title>Example</title></head><body><p><a href='https://example.com'>Link</a></p></body></html>",
+        "<html lang='en'><head><title>Example</title></head><body><p>See <a href='https://example.com'>Link</a></p></body></html>",
         "<html lang='en'><head><title>Example</title></head><body><img alt='Image' src='missing.png'></body></html>",
         "<html lang='en'><head><title>Example</title></head><body><h1>One</h1><h3>Three</h3></body></html>",
     ] {
@@ -181,4 +181,77 @@ fn paragraph_can_continue_across_repeated_footers() {
             .count()
             > 1
     );
+}
+
+#[test]
+fn tagged_links_and_pagination_coexist() {
+    let output = render(include_str!(
+        "../../../tests/fixtures/profiles/ua-links.html"
+    ));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let pdf = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(pdf.matches("/Type /OBJR").count(), 3);
+    assert_eq!(pdf.matches("/StructParent ").count(), 3);
+    assert!(pdf.contains("/PageLabels"));
+}
+
+#[test]
+fn ambiguous_or_unusable_links_are_rejected() {
+    for content in [
+        "<a>Missing</a>",
+        "<a href=''>Empty</a>",
+        "<a href='#missing'>Missing</a>",
+        "<a href='#'>Empty</a>",
+        "<a href='relative'>Relative</a>",
+        "<a href='https://'>Incomplete</a>",
+        "<a href='https://example.com/%xy'>Malformed</a>",
+        "<a href='https://example.com:+80'>Port</a>",
+        "<a href='http://example.com'>HTTP</a>",
+        "<a href='https://example.com' style='text-decoration:line-through'>Strike</a>",
+        "<a href='https://example.com'>  </a>",
+        "<a href='https://example.com'>\u{200b}</a>",
+        "<a href='https://example.com' lang=''>Missing</a>",
+        "<a href='https://example.com' style='display:none'>Hidden</a>",
+        "<a href='https://example.com' style='color:white'>Hidden</a>",
+        "<a href='https://example.com'><strong>Nested</strong></a>",
+        "<a href='#start'>First</a><a href='#start'>Second</a>",
+        "See <a href='#start'>Mixed</a>",
+        "<a href='#start'>A long link that cannot fit on one line in this small page</a>",
+    ] {
+        let html = format!(
+            "<html lang=en><title>Report</title><style>@page {{size:210pt 300pt;margin:30pt}} a{{color:black;text-decoration:none}}</style><body><h1 id=start>Start</h1><p>{content}</p></body></html>"
+        );
+        let out = render(&html);
+        assert!(!out.status.success() && out.stdout.is_empty(), "{content}");
+    }
+}
+
+#[test]
+fn heading_link_and_repeated_labels_keep_distinct_annotations() {
+    let output = render(
+        "<html lang=en><title>Index</title><style>a{color:black}</style><body><h1><a href='#info'>Index</a></h1><p id=info><a href='https://example.com/info'>Index</a></p></body></html>",
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout)
+            .matches("/StructParent ")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn link_destination_must_be_unique() {
+    let output = render(
+        "<html lang=en><title>Index</title><style>a{color:black}</style><body><p><a href='#info'>Index</a></p><p id=info>First</p><p id=info>Second</p></body></html>",
+    );
+    assert!(!output.status.success() && output.stdout.is_empty());
 }

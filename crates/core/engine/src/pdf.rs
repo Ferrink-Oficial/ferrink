@@ -361,11 +361,32 @@ pub(crate) fn serialize_pdf_with_options(
         page_obj_ids.push(page_id);
     }
 
-    let tags = if let Some(source) = source {
-        ua::build(source, display_list, fonts, &page_obj_ids, &mut objects)?
+    // Candidate annotations are reserved before tagging so OBJR references and
+    // ParentTree entries can point to their final object IDs.
+    let mut tagged_annotation_ids = Vec::new();
+    if source.is_some() {
+        for page in &display_list.pages {
+            let mut ids = Vec::new();
+            for _ in &page.links {
+                ids.push(objects.len() + 1);
+                objects.push(Vec::new());
+            }
+            tagged_annotation_ids.push(ids);
+        }
+    }
+    let tag_info = if let Some(source) = source {
+        Some(ua::build(
+            source,
+            display_list,
+            fonts,
+            &page_obj_ids,
+            &tagged_annotation_ids,
+            &mut objects,
+        )?)
     } else {
-        String::new()
+        None
     };
+    let tags = tag_info.as_ref().map_or("", |info| info.catalog.as_str());
     let dest_lookup: BTreeMap<&str, (usize, f32)> = display_list
         .destinations
         .iter()
@@ -403,7 +424,7 @@ pub(crate) fn serialize_pdf_with_options(
         }
 
         let mut annot_ids = Vec::new();
-        for link in &page.links {
+        for (link_idx, link) in page.links.iter().enumerate() {
             let action_or_dest = match &link.target {
                 LinkTarget::Uri(uri) => {
                     format!(
@@ -421,17 +442,29 @@ pub(crate) fn serialize_pdf_with_options(
                     )
                 }
             };
-            let annot_id = objects.len() + 1;
-            objects.push(
+            let annotation = if let Some(info) = &tag_info {
+                let binding = &info.annotations[page_idx][link_idx];
                 format!(
-                    "<< /Type /Annot /Subtype /Link{flags} /Rect [{} {} {} {}] /Border [0 0 0] {action_or_dest} >>",
-                    fmt_f32(link.x1_pt),
-                    fmt_f32(link.y1_pt),
-                    fmt_f32(link.x2_pt),
-                    fmt_f32(link.y2_pt),
+                    " /F 4 /P {page_id} 0 R /StructParent {} /Contents {}",
+                    binding.parent_key,
+                    format_pdf_text_string(&binding.label)
                 )
-                .into_bytes(),
-            );
+            } else {
+                flags.to_string()
+            };
+            let bytes = format!(
+                "<< /Type /Annot /Subtype /Link{annotation} /Rect [{} {} {} {}] /Border [0 0 0] {action_or_dest} >>",
+                fmt_f32(link.x1_pt), fmt_f32(link.y1_pt), fmt_f32(link.x2_pt), fmt_f32(link.y2_pt),
+            ).into_bytes();
+            let annot_id = if source.is_some() {
+                let id = tagged_annotation_ids[page_idx][link_idx];
+                objects[id - 1] = bytes;
+                id
+            } else {
+                let id = objects.len() + 1;
+                objects.push(bytes);
+                id
+            };
             annot_ids.push(annot_id);
         }
 
@@ -1203,6 +1236,9 @@ fn build_page_content(
                 width_pt,
                 color,
             } => {
+                if tagged {
+                    out.push_str("/Artifact BMC\n");
+                }
                 let _ = writeln!(
                     out,
                     "q {} {} {} RG {} w {} {} m {} {} l S Q",
@@ -1215,6 +1251,9 @@ fn build_page_content(
                     fmt_f32(*x2_pt),
                     fmt_f32(*y2_pt),
                 );
+                if tagged {
+                    out.push_str("EMC\n");
+                }
             }
             DrawOp::Image {
                 x_pt,

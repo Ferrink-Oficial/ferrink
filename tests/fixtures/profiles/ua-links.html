@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><title>Travel guide</title>
+<style>
+@page { size:320pt 200pt; margin:35pt;
+  @top-left {content:"Guide"}
+  @bottom-center {content:counter(page, upper-roman)} }
+@page :first {counter-reset:page 8}
+h1,h2,p {margin:0;font-size:12pt;line-height:20pt}
+h2 {break-before:page}
+a {color:black}
+</style></head><body>
+<h1 id="start">Travel</h1>
+<p><a href="#fares">Fares</a></p>
+<p><a lang="fr" href="https://example.com/trains">Horaires</a></p>
+<h2 id="fares">Tickets</h2>
+<p><a href="#start">Overview</a></p>
+</body></html>
