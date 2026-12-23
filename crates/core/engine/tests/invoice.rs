@@ -578,3 +578,142 @@ fn table_reports_a_line_that_cannot_fit_below_the_header() {
     assert_eq!(error.code, ErrorCode::UnsupportedFeature);
     assert_eq!(error.stage, PipelineStage::Fragmentation);
 }
+
+#[test]
+fn collapsed_table_outer_half_borders_advance_flow() {
+    let html = "<style>@page { size: 300pt 200pt; margin: 20pt; } \
+        body { font: 10pt/12pt sans-serif; margin: 0; } \
+        p { margin: 0; } \
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; } \
+        td { border-top: 4pt solid #000; border-bottom: 8pt solid #000; padding: 2pt; }</style>\
+        <p>BEFORE</p><table><tr><td>ROW1</td></tr></table><p>AFTER</p>";
+    let out = Engine::default()
+        .render_debug(
+            &RenderInput::from_bytes(html.as_bytes()),
+            &RenderOptions::default(),
+        )
+        .unwrap();
+    let lines = &out.artifacts.paginated.pages[0].lines;
+    let y_of = |label: &str| {
+        lines
+            .iter()
+            .find(|l| l.line.runs.iter().any(|r| r.text == label))
+            .unwrap()
+            .y_top_pt
+    };
+    let before = y_of("BEFORE");
+    let row1 = y_of("ROW1");
+    let after = y_of("AFTER");
+    // BEFORE (12pt) + outer top half (2pt) + inner top half (2pt) + padding (2pt) = 18pt.
+    assert!(
+        (row1 - before - 18.0).abs() < 0.01,
+        "row1-before={}",
+        row1 - before
+    );
+    // ROW1: inner top (2) + pad (2) + line (12) + pad (2) + inner bottom (4) + outer bottom (4) = 26pt
+    // from row top, so AFTER - ROW1 = 12 + 2 + 4 + 4 = 22pt.
+    assert!(
+        (after - row1 - 22.0).abs() < 0.01,
+        "after-row1={}",
+        after - row1
+    );
+}
+
+#[test]
+fn stacked_collapsed_tables_do_not_accumulate_half_border_drift() {
+    let tables = (0..4)
+        .map(|i| format!("<table><tr><td>ROW{i}</td></tr></table>"))
+        .collect::<String>();
+    let html = format!(
+        "<style>@page {{ size: 300pt 400pt; margin: 20pt; }} \
+        body {{ font: 10pt/12pt sans-serif; margin: 0; }} \
+        table {{ width: 100%; border-collapse: collapse; table-layout: fixed; }} \
+        td {{ border-bottom: 1px solid #000; padding: 2pt; }}</style>{tables}"
+    );
+    let out = Engine::default()
+        .render_debug(
+            &RenderInput::from_bytes(html.as_bytes()),
+            &RenderOptions::default(),
+        )
+        .unwrap();
+    let lines = &out.artifacts.paginated.pages[0].lines;
+    let ys: Vec<f32> = (0..4)
+        .map(|i| {
+            let label = format!("ROW{i}");
+            lines
+                .iter()
+                .find(|l| l.line.runs.iter().any(|r| r.text == label))
+                .unwrap()
+                .y_top_pt
+        })
+        .collect();
+    // Each row has padding(2) + line(12) + padding(2) + full 1px(0.75pt) border = 16.75pt.
+    for pair in ys.windows(2) {
+        let step = pair[1] - pair[0];
+        assert!(
+            (step - 16.75).abs() < 0.01,
+            "expected 16.75pt per collapsed table, got {step}"
+        );
+    }
+}
+
+#[test]
+fn separate_table_borders_are_unaffected_by_collapse_offset() {
+    let html = "<style>@page { size: 300pt 200pt; margin: 20pt; } \
+        body { font: 10pt/12pt sans-serif; margin: 0; } \
+        p { margin: 0; } \
+        table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; } \
+        td { border-top: 4pt solid #000; border-bottom: 8pt solid #000; padding: 2pt; }</style>\
+        <p>BEFORE</p><table><tr><td>ROW1</td></tr></table><p>AFTER</p>";
+    let out = Engine::default()
+        .render_debug(
+            &RenderInput::from_bytes(html.as_bytes()),
+            &RenderOptions::default(),
+        )
+        .unwrap();
+    let lines = &out.artifacts.paginated.pages[0].lines;
+    let y_of = |label: &str| {
+        lines
+            .iter()
+            .find(|l| l.line.runs.iter().any(|r| r.text == label))
+            .unwrap()
+            .y_top_pt
+    };
+    assert!((y_of("ROW1") - y_of("BEFORE") - 18.0).abs() < 0.01);
+    assert!((y_of("AFTER") - y_of("ROW1") - 22.0).abs() < 0.01);
+}
+
+#[test]
+fn paginated_collapsed_table_keeps_top_half_border_on_repeated_header() {
+    let rows = (0..6)
+        .map(|i| format!("<tr><td>ITEM{i}</td></tr>"))
+        .collect::<String>();
+    let html = format!(
+        "<style>@page {{ size: 220pt 100pt; margin: 10pt; }} \
+        body {{ font: 10pt/12pt sans-serif; margin: 0; }} \
+        table {{ width: 100%; border-collapse: collapse; table-layout: fixed; }} \
+        th, td {{ border-top: 4pt solid #000; border-bottom: 4pt solid #000; padding: 2pt; }}</style>\
+        <table><thead><tr><th>HEAD</th></tr></thead><tbody>{rows}</tbody></table>"
+    );
+    let out = Engine::default()
+        .render_debug(
+            &RenderInput::from_bytes(html.as_bytes()),
+            &RenderOptions::default(),
+        )
+        .unwrap();
+    let pages = &out.artifacts.paginated.pages;
+    assert!(pages.len() >= 2, "expected table to paginate");
+    for page in pages {
+        let head = page
+            .lines
+            .iter()
+            .find(|l| l.line.runs.iter().any(|r| r.text == "HEAD"))
+            .expect("repeated header on every page");
+        // margin_top(10) + outer top half(2) + inner top half(2) + pad_top(2) = 16pt.
+        assert!(
+            (head.y_top_pt - 16.0).abs() < 0.01,
+            "expected HEAD at 16pt, got {}",
+            head.y_top_pt
+        );
+    }
+}
