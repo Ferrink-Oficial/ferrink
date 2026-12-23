@@ -15,7 +15,7 @@ subprocesses against `release/slo-policy.json`:
    byte-parity from document fidelity.
 
 Usage:
-    python3 tools/validation/pilot.py --output tests/evidence/pilot-report.json
+    python3 tools/validation/pilot.py --output /tmp/pilot-report.json
 """
 
 from __future__ import annotations
@@ -224,12 +224,13 @@ def run_session_jobs(
 
 
 def verify_rollback_binding(*, manifest_path: Path, expected_manifest_sha: str,
-                            candidate: Path, baseline: Path, sbom: Path, policy: Path) -> None:
+                            candidate: Path, baseline: Path, sbom: Path, policy: Path, checkout: Path = REPO_ROOT) -> None:
     """Revalidate the frozen local manifest and the exact recovery executable."""
     if sha256_file(manifest_path) != expected_manifest_sha:
         raise ValueError("candidate manifest changed")
     verified = verify_manifest(manifest_path=manifest_path, binary_path=candidate,
-                               sbom_path=sbom, slo_policy_path=policy)
+                               sbom_path=sbom, slo_policy_path=policy, cargo_lock=checkout / "Cargo.lock",
+                               deny_toml=checkout / "deny.toml", rust_toolchain=checkout / "rust-toolchain.toml")
     if verified["rollback_sha256"] != sha256_file(baseline):
         raise ValueError("rollback target does not match baseline executable")
 
@@ -542,10 +543,100 @@ def _verify_visual_vs_weasyprint(
     }
 
 
+def _checkout_commit(checkout: Path) -> str:
+    """Require a clean checkout; metadata is local evidence, not signed provenance."""
+    checkout = checkout.resolve()
+    root = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=checkout,
+                          check=True, capture_output=True, text=True).stdout.strip()
+    if Path(root).resolve() != checkout:
+        raise ValueError("checkout must be a git worktree root")
+    status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"],
+                            cwd=checkout, check=True, capture_output=True, text=True).stdout
+    if status:
+        raise ValueError(f"checkout is not clean: {checkout}")
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=checkout,
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def build_local_worker(checkout: Path, output: Path) -> None:
+    """Build once from a clean checkout and capture its own local metadata."""
+    checkout, output = checkout.resolve(), output.resolve()
+    if output == checkout or checkout in output.parents:
+        raise ValueError("build output must be outside checkout")
+    commit = _checkout_commit(checkout)
+    if output.exists():
+        raise FileExistsError(f"build output already exists: {output}")
+    env = os.environ.copy()
+    env.pop("CARGO_TARGET_DIR", None)
+    # An empty target directory prevents reused or tampered build artifacts.
+    with tempfile.TemporaryDirectory(prefix="pilot-build-") as target:
+        subprocess.run(["cargo", "build", "--locked", "--release", "-p", "ferrink-worker",
+                        "--target-dir", target], cwd=checkout, env=env, check=True)
+        if _checkout_commit(checkout) != commit:
+            raise ValueError("checkout changed during build")
+        output.mkdir(parents=True)
+        worker = output / "worker"
+        shutil.copy2(Path(target) / "release" / "pdf-worker", worker)
+    sbom = output / "sbom.cdx.json"
+    generate_sbom(cargo_lock=checkout / "Cargo.lock", requirements_txt=checkout / "requirements.txt",
+                  rust_toolchain=checkout / "rust-toolchain.toml", deny_toml=checkout / "deny.toml",
+                  output_path=sbom)
+    generate_manifest(binary_path=worker, sbom_path=sbom,
+                      slo_policy_path=checkout / "release" / "slo-policy.json",
+                      cargo_lock=checkout / "Cargo.lock", deny_toml=checkout / "deny.toml",
+                      rust_toolchain=checkout / "rust-toolchain.toml", repo_root=checkout,
+                      output_path=output / "manifest.json")
+    (output / "build.json").write_text(json.dumps({"schema_version": 1, "checkout": str(checkout),
+        "commit": commit, "manifest_sha256": sha256_file(output / "manifest.json"),
+        "sbom_sha256": sha256_file(sbom)}, indent=2) + "\n", encoding="utf-8")
+    verify_local_build(output, worker)
+
+
+def verify_local_build(bundle: Path, worker: Path) -> dict[str, Any]:
+    """Check the local bundle against its clean checkout and exact executable."""
+    bundle = bundle.resolve()
+    meta = json.loads((bundle / "build.json").read_text(encoding="utf-8"))
+    if meta.get("schema_version") != 1:
+        raise ValueError("unsupported build metadata schema")
+    checkout = Path(meta["checkout"]).resolve()
+    commit = _checkout_commit(checkout)
+    if commit != meta.get("commit"):
+        raise ValueError("build checkout commit mismatch")
+    manifest_path, sbom = bundle / "manifest.json", bundle / "sbom.cdx.json"
+    if sha256_file(manifest_path) != meta.get("manifest_sha256") or sha256_file(sbom) != meta.get("sbom_sha256"):
+        raise ValueError("build manifest or SBOM changed")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("provenance", {}).get("git_commit") != commit:
+        raise ValueError("manifest commit mismatch")
+    # Verify SBOM content against the actual checkout, not only the self-declared hash.
+    expected = generate_sbom(cargo_lock=checkout / "Cargo.lock", requirements_txt=checkout / "requirements.txt",
+                             rust_toolchain=checkout / "rust-toolchain.toml", deny_toml=checkout / "deny.toml")
+    if json.loads(sbom.read_text(encoding="utf-8")) != expected:
+        raise ValueError("SBOM does not match checkout")
+    if manifest.get("artifact", {}).get("name") != "pdf-worker":
+        raise ValueError("unexpected build artifact")
+    verified = verify_manifest(manifest_path=manifest_path, binary_path=worker, sbom_path=sbom,
+                    slo_policy_path=checkout / "release" / "slo-policy.json",
+                    cargo_lock=checkout / "Cargo.lock", deny_toml=checkout / "deny.toml",
+                    rust_toolchain=checkout / "rust-toolchain.toml")
+    if sha256_file(bundle / "worker") != sha256_file(worker):
+        raise ValueError("bundle worker mismatch")
+    if verified["rollback_sha256"] != sha256_file(worker):
+        raise ValueError("build manifest self rollback mismatch")
+    return {"commit": commit, "binary_sha256": sha256_file(worker),
+            "manifest_sha256": sha256_file(manifest_path), "sbom_sha256": sha256_file(sbom),
+            "slo_policy_sha256": sha256_file(checkout / "release" / "slo-policy.json"),
+            "build_metadata_sha256": sha256_file(bundle / "build.json")}
+
+
 def run_pilot(
     *,
     worker_bin: Path = DEFAULT_WORKER,
     baseline_worker_bin: Path | None = None,
+    candidate_build: Path | None = None,
+    baseline_build: Path | None = None,
+    candidate_build_sha256: str | None = None,
+    baseline_build_sha256: str | None = None,
     cli_bin: Path = DEFAULT_CLI,
     catalog_path: Path = DEFAULT_CATALOG,
     real_dir: Path = DEFAULT_REAL_DIR,
@@ -565,6 +656,26 @@ def run_pilot(
     if not cli_bin.is_file():
         raise FileNotFoundError(f"CLI binary not found: {cli_bin}")
 
+    distinct = sha256_file(worker_bin) != sha256_file(baseline_worker_bin)
+    if distinct and (candidate_build is None or baseline_build is None):
+        raise ValueError("distinct workers require --candidate-build and --baseline-build")
+    inputs = (candidate_build, baseline_build, candidate_build_sha256, baseline_build_sha256)
+    if any(v is not None for v in inputs) and not all(inputs):
+        raise ValueError("both build bundles and their independently retained SHA-256 pins are required")
+    build_evidence = None
+    if candidate_build is not None and baseline_build is not None:
+        for bundle, pin in ((candidate_build, candidate_build_sha256), (baseline_build, baseline_build_sha256)):
+            if sha256_file(bundle / "build.json") != pin:
+                raise ValueError("build metadata does not match the supplied SHA-256")
+        build_evidence = {"candidate": verify_local_build(candidate_build, worker_bin),
+                          "baseline": verify_local_build(baseline_build, baseline_worker_bin)}
+        if (build_evidence["candidate"]["build_metadata_sha256"] != candidate_build_sha256 or
+                build_evidence["baseline"]["build_metadata_sha256"] != baseline_build_sha256):
+            raise ValueError("build metadata changed during verification")
+        for role in ("candidate", "baseline"):
+            if build_evidence[role]["slo_policy_sha256"] != sha256_file(slo_policy_path):
+                raise ValueError(f"{role} build SLO policy differs from pilot policy")
+
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     slo_policy = json.loads(slo_policy_path.read_text(encoding="utf-8"))
     qpdf_bin = shutil.which("qpdf")
@@ -576,24 +687,43 @@ def run_pilot(
         # 1. Release engineering: CycloneDX 1.5 SBOM + SHA-256 provenance manifest + tamper test
         sbom_path = tmp / "sbom.cdx.json"
         manifest_path = tmp / "release-manifest.json"
-        sbom = generate_sbom(output_path=sbom_path)
+        candidate_checkout = (Path(json.loads((candidate_build / "build.json").read_text(encoding="utf-8"))["checkout"]).resolve()
+                              if candidate_build is not None else REPO_ROOT)
+        sbom = generate_sbom(cargo_lock=candidate_checkout / "Cargo.lock",
+                             requirements_txt=candidate_checkout / "requirements.txt",
+                             rust_toolchain=candidate_checkout / "rust-toolchain.toml",
+                             deny_toml=candidate_checkout / "deny.toml", output_path=sbom_path)
+        # Run private copies throughout, including the candidate's canary and fault sessions.
+        candidate_snapshot = tmp / "candidate-worker"
+        shutil.copy2(worker_bin, candidate_snapshot)
+        if sha256_file(candidate_snapshot) != sha256_file(worker_bin):
+            raise ValueError("candidate changed while making local snapshot")
+        worker_bin = candidate_snapshot
         baseline_snapshot = tmp / "baseline-worker"
         baseline_digest = sha256_file(baseline_worker_bin)
         shutil.copy2(baseline_worker_bin, baseline_snapshot)
         if sha256_file(baseline_snapshot) != baseline_digest:
             raise ValueError("baseline changed while making local snapshot")
+        if not build_evidence and sha256_file(worker_bin) != baseline_digest:
+            raise ValueError("workers changed after same-binary selection")
         manifest = generate_manifest(
             binary_path=worker_bin,
             rollback_target_sha256=baseline_digest,
             sbom_path=sbom_path,
             slo_policy_path=slo_policy_path,
             output_path=manifest_path,
+            cargo_lock=candidate_checkout / "Cargo.lock", deny_toml=candidate_checkout / "deny.toml",
+            rust_toolchain=candidate_checkout / "rust-toolchain.toml", repo_root=candidate_checkout,
         )
+        if build_evidence and manifest["provenance"]["git_commit"] != build_evidence["candidate"]["commit"]:
+            raise ValueError("operational manifest does not identify the candidate checkout")
         manifest_verified = verify_manifest(
             manifest_path=manifest_path,
             binary_path=worker_bin,
             sbom_path=sbom_path,
             slo_policy_path=slo_policy_path,
+            cargo_lock=candidate_checkout / "Cargo.lock", deny_toml=candidate_checkout / "deny.toml",
+            rust_toolchain=candidate_checkout / "rust-toolchain.toml",
         )
         tampered = json.loads(manifest_path.read_text(encoding="utf-8"))
         tampered["artifact"]["sha256"] = "f" * 64
@@ -606,18 +736,38 @@ def run_pilot(
                 binary_path=worker_bin,
                 sbom_path=sbom_path,
                 slo_policy_path=slo_policy_path,
+                cargo_lock=candidate_checkout / "Cargo.lock", deny_toml=candidate_checkout / "deny.toml",
+                rust_toolchain=candidate_checkout / "rust-toolchain.toml",
             )
         except ValueError:
             tamper_rejected = True
 
         manifest_digest = sha256_file(manifest_path)
         verify_rollback_binding(manifest_path=manifest_path, expected_manifest_sha=manifest_digest,
-                                candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path)
-        baseline_manifest_path = tmp / "baseline-manifest.json"
-        baseline_manifest = generate_manifest(binary_path=baseline_snapshot, sbom_path=sbom_path,
-            slo_policy_path=slo_policy_path, output_path=baseline_manifest_path)
-        baseline_verified = verify_manifest(manifest_path=baseline_manifest_path,
-            binary_path=baseline_snapshot, sbom_path=sbom_path, slo_policy_path=slo_policy_path)
+                                candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path, checkout=candidate_checkout)
+        if build_evidence is not None:
+            assert baseline_build is not None
+            baseline_manifest = json.loads((baseline_build / "manifest.json").read_text(encoding="utf-8"))
+            verify_local_build(baseline_build, baseline_snapshot)
+            baseline_verified = {"verified": True}
+        else:
+            baseline_manifest_path = tmp / "baseline-manifest.json"
+            baseline_manifest = generate_manifest(binary_path=baseline_snapshot, sbom_path=sbom_path,
+                slo_policy_path=slo_policy_path, output_path=baseline_manifest_path)
+            baseline_verified = verify_manifest(manifest_path=baseline_manifest_path,
+                binary_path=baseline_snapshot, sbom_path=sbom_path, slo_policy_path=slo_policy_path)
+
+        def verify_builds() -> None:
+            if build_evidence is not None:
+                assert candidate_build is not None and baseline_build is not None
+                if (verify_local_build(candidate_build, worker_bin) != build_evidence["candidate"] or
+                    verify_local_build(baseline_build, baseline_snapshot) != build_evidence["baseline"]):
+                    raise ValueError("build evidence changed during pilot")
+
+        verify_builds()
+
+        # Use the same measured population for both versions.
+        input_hashes = {item["id"]: _sha256(item["html_bytes"]) for item in workload}
 
         # 2. Shadow mode + observability + PII redaction check on real-corpus + deterministic workload
         shadow_metrics_json = tmp / "shadow-metrics.json"
@@ -805,10 +955,12 @@ def run_pilot(
         recovery_structural_ok = False
         if rollback_report["rollback_triggered"]:
             verify_rollback_binding(manifest_path=manifest_path, expected_manifest_sha=manifest_digest,
-                                    candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path)
+                                    candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path, checkout=candidate_checkout)
+            verify_builds()
             recovery_res, recovery_pdfs, _ = run_session_jobs(base_cmd, shadow_frames)
+            verify_builds()
             verify_rollback_binding(manifest_path=manifest_path, expected_manifest_sha=manifest_digest,
-                                    candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path)
+                                    candidate=worker_bin, baseline=baseline_snapshot, sbom=sbom_path, policy=slo_policy_path, checkout=candidate_checkout)
             structural_checks: list[bool] = []
             for item, r_pdf in zip(workload, recovery_pdfs):
                 if r_pdf is None:
@@ -862,6 +1014,11 @@ def run_pilot(
                 )
                 real_fidelity.append(record)
 
+        verify_builds()
+        if any(item["html_path"] and sha256_file(item["html_path"]) != input_hashes[item["id"]]
+               for item in workload):
+            raise ValueError("pilot input changed during execution")
+
     all_passed = (
         manifest_verified["verified"]
         and baseline_verified["verified"]
@@ -888,6 +1045,11 @@ def run_pilot(
         "slo_policy_id": slo_policy["policy_id"],
         "slo_policy_sha256": sha256_file(slo_policy_path),
         "catalog_sha256": sha256_file(catalog_path),
+        "input_sha256": input_hashes,
+        "local_build_evidence": build_evidence,
+        "provenance_mode": "pinned_local_builds" if build_evidence else "unattested_same_binary",
+        "validation_cli_sha256": sha256_file(cli_bin),
+        "candidate_release_provenance": manifest["provenance"] if build_evidence else None,
         "worker_sha256": manifest["artifact"]["sha256"],
         "baseline_worker_sha256": baseline_manifest["artifact"]["sha256"],
         "candidate_manifest_sha256": manifest_digest,
@@ -966,17 +1128,35 @@ def run_pilot(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Controlled M6 real-corpus pilot")
     parser.add_argument("--worker", type=Path, default=DEFAULT_WORKER)
+    parser.add_argument("--build-checkout", type=Path)
+    parser.add_argument("--build-output", type=Path)
+    parser.add_argument("--candidate-build", type=Path)
+    parser.add_argument("--candidate-build-sha256")
+    parser.add_argument("--baseline-build-sha256")
+    parser.add_argument("--baseline-build", type=Path)
     parser.add_argument("--baseline-worker", type=Path, help="Baseline and recovery worker; defaults to candidate")
     parser.add_argument("--cli", type=Path, default=DEFAULT_CLI)
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
     parser.add_argument("--slo-policy", type=Path, default=DEFAULT_SLO_POLICY)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
 
+    if args.build_checkout or args.build_output:
+        if not args.build_checkout or not args.build_output:
+            parser.error("--build-checkout and --build-output are required together")
+        build_local_worker(args.build_checkout, args.build_output)
+        print(sha256_file(args.build_output / "build.json"))
+        return 0
+    if not args.output:
+        parser.error("--output is required for a pilot")
     report = run_pilot(
         worker_bin=args.worker,
         baseline_worker_bin=args.baseline_worker,
+        candidate_build=args.candidate_build,
+        baseline_build=args.baseline_build,
+        candidate_build_sha256=args.candidate_build_sha256,
+        baseline_build_sha256=args.baseline_build_sha256,
         cli_bin=args.cli,
         catalog_path=args.catalog,
         real_dir=args.catalog.parent,

@@ -62,12 +62,34 @@ See [worker-protocol.md](worker-protocol.md) for framing details.
 cargo test --locked --workspace
 cargo build --locked --release -p ferrink-worker -p ferrink-cli
 python3 tests/resilience_validation.py --output runs/m6/resilience-local.json --require-net-ns
-python3 tools/validation/pilot.py --output tests/evidence/pilot-report.json
+python3 tools/validation/pilot.py --output /tmp/pilot-report.json
 python3 tests/determinism_privacy_validation.py --mode verify-local --output runs/ci/determinism/report.json
 ```
 
 
 The historical `tests/evidence/pilot-report.json` remains unchanged. The new pilot requires samples from every latency class and records the actual sampled fraction. With 10 documents and a minimum of 5, the requested 10% step samples 50%, without representing real traffic. `--baseline-worker` permits comparing a different local binary and using it for recovery, with a generated and verified manifest for each binary. Equal hashes indicate a same-binary exercise. Even distinct hashes do not establish deployment, traffic, production isolation or the full M6 gate. Locally generated manifests are not external attestations. Human review and deployment evidence remain pending.
+
+### Compare two local worker builds
+
+Use trusted, clean Linux checkouts. Each build uses an empty Cargo target directory. Retain the printed SHA-256 separately from the worker, SBOM and manifest. Keep both checkouts unchanged through recovery. Distinct binaries require both bundles and pins. The pilot checks the common SLO policy, each checkout commit and its dependencies, then runs private copies. The candidate manifest targets the baseline snapshot. A matching hash establishes local integrity only. This assumes a trusted build host and does not sign or attest a release. The lockfiles are identical for this pair, so the two independently generated SBOMs have the same hash.
+
+```sh
+work=$(mktemp -d)
+git worktree add --detach "$work/old" 74e42cb43030b79a1889bac5e9df22619e2d7128
+git worktree add --detach "$work/new" f541c16f649002ceb03e882cce4ab7ba4862177b
+cargo build --locked --release --manifest-path "$work/new/Cargo.toml" -p ferrink-cli
+old_pin=$(python tools/validation/pilot.py --build-checkout "$work/old" --build-output "$work/baseline")
+new_pin=$(python tools/validation/pilot.py --build-checkout "$work/new" --build-output "$work/candidate")
+python tools/validation/pilot.py --baseline-worker "$work/baseline/worker" \
+  --baseline-build "$work/baseline" --baseline-build-sha256 "$old_pin" \
+  --worker "$work/candidate/worker" --candidate-build "$work/candidate" \
+  --candidate-build-sha256 "$new_pin" --cli "$work/new/target/release/ferrink" \
+  --seed 42 --output "$work/report.json"
+```
+
+The local run passed with identical output for 10 inputs. Samples covered 5, 5 and 10 documents. All 10 injected failures triggered a single rollback and the baseline recovered 10 structurally valid PDFs. The deployment gate remains false. This is shared-host evidence only, outside the dedicated M5 gate.
+
+`tests/evidence/pilot-report-two-builds.json` · Debian 13 x86_64 · 2 vCPU · Rust 1.91.1 · Python 3.12.14 · qpdf 12.2.0 · WeasyPrint 70.0
 
 Local reproduction recorded in `tests/evidence/pilot-report-stratified.json`: `python tools/validation/pilot.py --worker target/debug/pdf-worker --cli target/debug/ferrink --output tests/evidence/pilot-report-stratified.json`. This run lacked `qpdf` and failed overall.
 

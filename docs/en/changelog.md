@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- Require separate checkout evidence and SHA-256 pins for distinct workers in the local M6 pilot. [M6](resilience-production.md)
+
 - Repeat a plain text stamp on every page without reserving space in the flow. [`position: fixed`](usage.md) (#35)
 
 - Use `@page :first { counter-reset: page 8 }` to print 8 on the first page. (#9)
