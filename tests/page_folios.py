@@ -43,6 +43,10 @@ if __name__ == '__main__':
                            input=source.encode(), check=True)
             subprocess.run([sys.argv[1], 'validate', native, '--iso32000'], check=True)
             HTML(string=source).write_pdf(reference)
+            viewer = [label.split('/')[0] for label in labels]
+            assert PdfReader(native, strict=True).page_labels == viewer
+            with pypdfium2.PdfDocument(native) as pdf:
+                assert [pdf.get_page_label(i) for i in range(len(pdf))] == viewer
             a, b = read(native, labels), read(reference, labels)
             assert a == b, (a, b)
             print('WeasyPrint', __version__, 'matched three pages, labels and links; footer ink verified')

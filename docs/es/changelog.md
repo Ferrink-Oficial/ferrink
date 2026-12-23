@@ -5,6 +5,8 @@
 
 - Exige procedencia de cada checkout y hashes SHA-256 separados para workers distintos en el piloto local M6. [M6](resilience-production.md)
 
+- Los lectores de PDF pueden usar `/PageLabels` para navegar por el valor impreso de `counter(page)`. Al construir `PaginatedDocument` o `DisplayList` directamente en Rust, incluya `page_labels: None` para la numeración predeterminada. (#9)
+
 - Repita un sello de texto sencillo en cada página sin reservar espacio en el flujo. [`position: fixed`](usage.md) (#35)
 
 - Use `@page :first { counter-reset: page 8 }` para imprimir 8 en la primera página. (#9)

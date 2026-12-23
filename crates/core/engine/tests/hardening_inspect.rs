@@ -218,6 +218,7 @@ fn svg_preview_restores_nested_transform_and_opacity_before_following_content() 
         links: vec![],
     };
     let list = DisplayList {
+        page_labels: None,
         title: None,
         author: None,
         subject: None,

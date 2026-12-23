@@ -116,6 +116,7 @@ pub struct DisplayList {
     pub destinations: Vec<PdfNamedDestination>,
     pub bookmarks: Vec<PdfBookmark>,
     pub pages: Vec<PageDisplayList>,
+    pub page_labels: Option<Vec<String>>,
 }
 
 /// Converts a [`PaginatedDocument`] into a [`DisplayList`] in PDF bottom-left coordinates.
@@ -605,6 +606,7 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
         generate_bookmarks: page_opts.generate_bookmarks,
         destinations,
         bookmarks,
+        page_labels: paginated.page_labels.clone(),
         pages,
     }
 }
