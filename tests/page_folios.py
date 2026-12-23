@@ -15,14 +15,14 @@ body,p {margin:0; font-size:10pt; line-height:20pt}
 </style>""" + ''.join(f'<p><a href="https://example.org/{i}">Item{i}</a></p>' for i in range(13))
 
 
-def read(path):
+def read(path, labels):
     reader = PdfReader(path, strict=True)
     result = []
     with pypdfium2.PdfDocument(path) as pdf:
         assert len(pdf) == len(reader.pages) == 3
         for i, page in enumerate(reader.pages):
             words = pdf[i].get_textpage().get_text_bounded().split()
-            label = ['I/03', 'II/03', 'III/03'][i]
+            label = labels[i]
             assert label in words, words
             links = sorted(a.get_object()['/A']['/URI'] for a in page['/Annots'])
             image = pdf[i].render(scale=1).to_pil().convert('L')
@@ -34,10 +34,15 @@ def read(path):
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as td:
         native, reference = Path(td) / 'native.pdf', Path(td) / 'reference.pdf'
-        subprocess.run([sys.argv[1], 'render', '-', '--strict', '--deterministic', '-o', native],
-                       input=SOURCE.encode(), check=True)
-        subprocess.run([sys.argv[1], 'validate', native, '--iso32000'], check=True)
-        HTML(string=SOURCE).write_pdf(reference)
-        a, b = read(native), read(reference)
-        assert a == b, (a, b)
-        print('WeasyPrint', __version__, 'matched three pages, labels and links; footer ink verified')
+        for reset, labels in [
+            ('', ['I/03', 'II/03', 'III/03']),
+            ('@page :first { counter-reset: page 8 }', ['VIII/03', 'IX/03', 'X/03']),
+        ]:
+            source = SOURCE.replace('</style>', reset + '</style>')
+            subprocess.run([sys.argv[1], 'render', '-', '--strict', '--deterministic', '-o', native],
+                           input=source.encode(), check=True)
+            subprocess.run([sys.argv[1], 'validate', native, '--iso32000'], check=True)
+            HTML(string=source).write_pdf(reference)
+            a, b = read(native, labels), read(reference, labels)
+            assert a == b, (a, b)
+            print('WeasyPrint', __version__, 'matched three pages, labels and links; footer ink verified')

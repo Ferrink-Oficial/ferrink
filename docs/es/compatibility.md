@@ -25,7 +25,9 @@ Declare display y dirección en la misma regla. El contenedor de tamaño automá
 
 ## Numeración de páginas
 
-En encabezados y pies, los contadores de página y total admiten formatos decimales, romanos y alfabéticos. La numeración es continua. Por encima de 3999 se usa decimal en vez de números romanos. Quedan pendientes las páginas con nombre, los cambios de tamaño por sección y el reinicio de la cuenta.
+En encabezados y pies, los contadores de página y total admiten formatos decimales, romanos y alfabéticos. La numeración es continua. Por encima de 3999 se usa decimal en vez de números romanos. Quedan pendientes las páginas con nombre, los cambios de tamaño por sección y el reinicio por sección.
+
+Use `@page :first { counter-reset: page 8 }` para imprimir 8 en la primera página. Los valores van de 0 a 2147483647. Omitir el entero en la declaración establece cero. Sin la declaración, la numeración comienza en 1. Solo cambia `counter(page)` en las cajas de margen. El total, los lados físicos y los destinos de enlaces se conservan.
 
 ```css
 @page {

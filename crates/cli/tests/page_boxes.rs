@@ -277,3 +277,57 @@ fn malformed_folios_do_not_silently_replace_base_content() {
         );
     }
 }
+
+#[test]
+fn printed_folios_do_not_change_physical_sides_or_total() {
+    let base = "@page{size:300pt 200pt;margin:30pt;@bottom-center{content:counter(page,upper-roman) '/' counter(pages)}}@page :left{@top-left{content:'LEFT'}}@page :right{@top-left{content:'RIGHT'}}";
+    let first = "@page :first{counter-reset:page 8 ! IMPORTANT;@top-left{content:'FIRST'}}@page :first{counter-reset:page 1}";
+    for css in [format!("{base}{first}"), format!("{first}{base}")] {
+        let doc = inspect(
+            &format!("<style>{css}p{{break-after:page}}</style><p>One</p><p>Two</p><p>Three</p>"),
+            "--strict",
+        )
+        .unwrap();
+        assert_eq!(doc["page_count"], 3);
+        for (i, (side, folio)) in [("FIRST", "VIII/3"), ("LEFT", "IX/3"), ("RIGHT", "X/3")]
+            .iter()
+            .enumerate()
+        {
+            let labels = texts(&doc["pages"][i]);
+            assert!(
+                labels.contains(side) && labels.contains(folio),
+                "{labels:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn folio_reset_limits_and_compatible_fallback() {
+    for (value, expected) in [
+        ("page", "00"),
+        ("page +9", "09"),
+        ("page 2147483647", "2147483647"),
+    ] {
+        let html = format!(
+            "<style>@page{{margin:40pt;@bottom-center{{content:counter(page,decimal-leading-zero)}}}}@page :first{{counter-reset:page 2;counter-reset:{value}}}</style><p>X</p>"
+        );
+        assert!(texts(&inspect(&html, "--strict").unwrap()["pages"][0]).contains(&expected));
+    }
+    for value in [
+        "page -1",
+        "pages 4",
+        "page 2147483648",
+        "page 1.5",
+        "page 3 extra",
+        "page 2 !bad",
+    ] {
+        let html = format!(
+            "<style>@page{{margin:30pt;@bottom-center{{content:counter(page)}}}}@page :first{{counter-reset:page 7;counter-reset:{value}}}</style><p>X</p>"
+        );
+        assert!(inspect(&html, "--strict").is_err());
+        let report = inspect(&html, "--compatible").unwrap();
+        assert!(texts(&report["pages"][0]).contains(&"7"));
+        assert!(!report["diagnostics"].as_array().unwrap().is_empty());
+    }
+}

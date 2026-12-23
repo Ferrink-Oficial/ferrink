@@ -310,6 +310,7 @@ type BoxContents = [Option<Vec<PageMarginContentPart>>; 6];
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PageBoxOverrides {
     first: BoxContents,
+    first_counter: Option<(u32, bool)>,
     left: BoxContents,
     right: BoxContents,
     important: [bool; 6],
@@ -317,6 +318,32 @@ pub struct PageBoxOverrides {
 }
 
 impl PageBoxOverrides {
+    pub(crate) fn first_number(&self) -> usize {
+        self.first_counter.map_or(1, |(n, _)| n as usize)
+    }
+
+    fn reset_first_counter(&mut self, value: &str) -> bool {
+        let (args, important) = match value.split_once('!') {
+            Some((args, flag)) if flag.trim().eq_ignore_ascii_case("important") => (args, true),
+            Some(_) => return false,
+            None => (value, false),
+        };
+        let mut tokens = args.split_ascii_whitespace();
+        if tokens.next() != Some("page") {
+            return false;
+        }
+        let Some(n) = tokens.next().unwrap_or("0").parse::<u32>().ok() else {
+            return false;
+        };
+        if n > i32::MAX as u32 || tokens.next().is_some() {
+            return false;
+        }
+        if important || !matches!(self.first_counter, Some((_, true))) {
+            self.first_counter = Some((n, important));
+        }
+        true
+    }
+
     pub(crate) fn content(&self, page: usize, slot: usize) -> Option<&[PageMarginContentPart]> {
         if self.important[slot] {
             return None;
@@ -2365,6 +2392,29 @@ fn parse_page_at_rule(
         i += ch.len_utf8();
     }
 
+    if first && !page_decls_text.trim().is_empty() {
+        for decl in page_decls_text
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if let Some((prop, value)) = decl.split_once(':')
+                && prop.trim().eq_ignore_ascii_case("counter-reset")
+                && page_style.overrides.reset_first_counter(value)
+            {
+                continue;
+            }
+            diagnostics.push(Diagnostic::new(
+                DiagnosticKind::Unsupported, "unsupported-css-page-margins",
+                PipelineStage::Styles, prelude,
+                "Only counter-reset: page with an optional nonnegative 32-bit signed integer is supported on :first",
+            ).with_location(Some(loc.clone())).with_affects_layout(true));
+        }
+        page_decls_text.clear();
+        if margin_boxes.is_empty() {
+            return Ok(());
+        }
+    }
     if (side || first) && (!page_decls_text.trim().is_empty() || margin_boxes.is_empty()) {
         diagnostics.push(
             Diagnostic::new(

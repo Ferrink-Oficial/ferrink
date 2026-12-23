@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- Use `@page :first { counter-reset: page 8 }` to print 8 on the first page. (#9)
+
 - Pin the `"domutils": "4.1.2"` override in `site/package.json` (and update `site/package-lock.json`) to resolve the high-severity advisories reported by `npm audit --audit-level=high` in the `Docs Build` workflow (6 GHSA advisories in `domutils <=4.0.2`).
 
 - Include outer top and bottom collapsed half-borders (`collapsed_edge_half_width` in `fragment.rs`) in `block_height`, `emit_table_non_paginating`, and `paginate_table` (including page breaks with repeated headers). Eliminates the accumulated `-0.375pt` (`-0.5px`) per-table drift on `table-spans` (`-2.6268pt` → `-0.0013pt`..`-0.0022pt` across both pages vs WeasyPrint) and matches WeasyPrint exactly on `border-top: 4pt; border-bottom: 8pt` (`gap1=28.000pt`, `gap2=32.000pt`), with regression tests in `crates/core/engine/tests/invoice.rs`. Also clarifies the `Column flex` matrix row across all three locales for `#35` and adds `bench/preflight.py` (with unit tests in `bench/tests/test_preflight.py`) to verify cgroup/CPU/governor/load/tool readiness before running `dedicated-gate-template.json` without claiming gate approval. Dedicated-runner M5 gating (`#39`, `#5`) and the documented M8 JS/Flex/Grid boundaries (`#36`, `#35`) remain open.

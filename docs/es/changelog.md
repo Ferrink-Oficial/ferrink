@@ -3,6 +3,8 @@
 
 ## Sin publicar
 
+- Use `@page :first { counter-reset: page 8 }` para imprimir 8 en la primera página. (#9)
+
 - Fija el override `"domutils": "4.1.2"` en `site/package.json` (y actualiza `site/package-lock.json`) para resolver las vulnerabilidades de severidad alta reportadas por `npm audit --audit-level=high` en el workflow `Docs Build` (6 avisos GHSA en `domutils <=4.0.2`).
 
 - Incluye los medios bordes externos superior e inferior colapsados (`collapsed_edge_half_width` en `fragment.rs`) en `block_height`, `emit_table_non_paginating` y `paginate_table` (incluidos los saltos de página con encabezados repetidos). Elimina la deriva acumulada de `-0.375pt` (`-0.5px`) por tabla en `table-spans` (`-2.6268pt` → `-0.0013pt`..`-0.0022pt` en ambas páginas frente a WeasyPrint) y coincide exactamente con WeasyPrint en `border-top: 4pt; border-bottom: 8pt` (`gap1=28.000pt`, `gap2=32.000pt`), con pruebas de regresión en `crates/core/engine/tests/invoice.rs`. También aclara la fila `Flex en columna` de la matriz de compatibilidad en los tres idiomas para `#35` y añade `bench/preflight.py` (con pruebas unitarias en `bench/tests/test_preflight.py`) para verificar cgroup/CPU/governor/carga/herramientas antes de ejecutar `dedicated-gate-template.json` sin declarar la aprobación del gate. El gate en runner dedicado de M5 (`#39`, `#5`) y los límites documentados de JS/Flex/Grid de M8 (`#36`, `#35`) siguen abiertos.
