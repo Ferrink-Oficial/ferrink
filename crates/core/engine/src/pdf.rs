@@ -677,8 +677,24 @@ pub(crate) fn serialize_pdf_with_options(
     let outlines_entry = outlines_obj_id
         .map(|id| format!(" /Outlines {id} 0 R /PageMode /UseOutlines"))
         .unwrap_or_default();
+    // Literal prefixes preserve CSS alphabetic numbering (which differs from PDF's
+    // alphabetic numbering after Z), zero and leading-zero values exactly.
+    let labels_entry = display_list
+        .page_labels
+        .as_ref()
+        .filter(|labels| labels.len() == display_list.pages.len() && !labels.is_empty())
+        .map(|labels| {
+            let entries = labels
+                .iter()
+                .enumerate()
+                .map(|(idx, label)| format!("{idx} << /P {} >>", format_pdf_text_string(label)))
+                .collect::<Vec<_>>()
+                .join(" ");
+            format!(" /PageLabels << /Nums [{entries}] >>")
+        })
+        .unwrap_or_default();
     objects[0] = format!(
-        "<< /Type /Catalog /Pages 2 0 R{lang_entry}{names_entry}{outlines_entry}{af_entry}{archival_entries}{tags} >>"
+        "<< /Type /Catalog /Pages 2 0 R{lang_entry}{names_entry}{outlines_entry}{af_entry}{archival_entries}{tags}{labels_entry} >>"
     )
     .into_bytes();
 

@@ -145,6 +145,8 @@ pub struct PaginatedDocument {
     pub keywords: Vec<String>,
     pub lang: Option<String>,
     pub pages: Vec<PageFragment>,
+    /// Explicit PDF page labels, when all printed page counters agree.
+    pub page_labels: Option<Vec<String>>,
     pub destinations: Vec<NamedDestination>,
     pub bookmarks: Vec<BookmarkEntry>,
 }
@@ -503,6 +505,7 @@ pub(crate) fn paginate_document_with_cancel(
         subject: layout.subject.clone(),
         keywords: layout.keywords.clone(),
         lang: layout.lang.clone(),
+        page_labels: infer_page_labels(&layout.page_style, pages.len()),
         pages,
         destinations: nav.destinations,
         bookmarks: nav.bookmarks,
@@ -2905,6 +2908,53 @@ fn render_page_margin_boxes(
     Ok(())
 }
 
+// Infer only from page counters, not surrounding prose or total-page counters.
+// Each page must expose at least one counter and all counters must agree.
+fn infer_page_labels(ps: &crate::styles::PageStyle, count: usize) -> Option<Vec<String>> {
+    let boxes = [
+        ps.top_left.as_ref(),
+        ps.top_center.as_ref(),
+        ps.top_right.as_ref(),
+        ps.bottom_left.as_ref(),
+        ps.bottom_center.as_ref(),
+        ps.bottom_right.as_ref(),
+    ];
+    let mut labels = Vec::with_capacity(count);
+    for idx in 0..count {
+        let folio = ps.overrides.first_number().checked_add(idx)?;
+        let mut label: Option<String> = None;
+        for (slot, b) in boxes.iter().enumerate() {
+            let Some(b) = b else { continue };
+            let content = ps.overrides.content(idx + 1, slot).unwrap_or(&b.content);
+            for part in content {
+                let is_page = matches!(
+                    part,
+                    PageMarginContentPart::CounterPage
+                        | PageMarginContentPart::StyledCounter { total: false, .. }
+                );
+                if !is_page {
+                    continue;
+                }
+                let current = evaluate_margin_content(std::slice::from_ref(part), folio, count);
+                if label.as_ref().is_some_and(|previous| previous != &current) {
+                    return None;
+                }
+                label = Some(current);
+            }
+        }
+        labels.push(label?);
+    }
+    if labels
+        .iter()
+        .enumerate()
+        .all(|(i, label)| *label == (i + 1).to_string())
+    {
+        None
+    } else {
+        Some(labels)
+    }
+}
+
 fn evaluate_margin_content(
     parts: &[PageMarginContentPart],
     page_num: usize,
@@ -2934,4 +2984,58 @@ fn evaluate_margin_content(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod page_label_tests {
+    use super::*;
+    use crate::styles::{ComputedStyle, PageNumberFormat, PageStyle};
+
+    fn with_content(content: Vec<PageMarginContentPart>) -> PageStyle {
+        PageStyle {
+            bottom_center: Some(PageMarginBoxStyle {
+                content,
+                style: ComputedStyle::root_default(&crate::options::PageOptions::default()),
+            }),
+            ..PageStyle::default()
+        }
+    }
+
+    #[test]
+    fn labels_require_unambiguous_counters_and_omit_default() {
+        assert_eq!(infer_page_labels(&PageStyle::default(), 3), None);
+        assert_eq!(
+            infer_page_labels(&with_content(vec![PageMarginContentPart::CounterPage]), 3),
+            None
+        );
+        let mut conflicting = with_content(vec![PageMarginContentPart::CounterPage]);
+        conflicting.top_left = Some(PageMarginBoxStyle {
+            content: vec![PageMarginContentPart::StyledCounter {
+                total: false,
+                format: PageNumberFormat::LeadingZero,
+            }],
+            style: ComputedStyle::root_default(&crate::options::PageOptions::default()),
+        });
+        assert_eq!(infer_page_labels(&conflicting, 3), None);
+    }
+
+    #[test]
+    fn labels_match_css_alphabetic_and_leading_zero() {
+        let alpha = with_content(vec![PageMarginContentPart::StyledCounter {
+            total: false,
+            format: PageNumberFormat::Alpha { upper: true },
+        }]);
+        let labels = infer_page_labels(&alpha, 28).unwrap();
+        assert_eq!(&labels[25..], &["Z", "AA", "AB"]);
+        let zero = with_content(vec![PageMarginContentPart::StyledCounter {
+            total: false,
+            format: PageNumberFormat::LeadingZero,
+        }]);
+        assert_eq!(infer_page_labels(&zero, 2).unwrap(), ["01", "02"]);
+        let roman = with_content(vec![PageMarginContentPart::StyledCounter {
+            total: false,
+            format: PageNumberFormat::Roman { upper: false },
+        }]);
+        assert_eq!(infer_page_labels(&roman, 3).unwrap(), ["i", "ii", "iii"]);
+    }
 }

@@ -27,7 +27,9 @@ Use as declarações de exibição e direção na mesma regra. O contêiner de t
 
 Em cabeçalhos e rodapés, os contadores de página e total aceitam formatos decimais, romanos e alfabéticos. A contagem é contínua. Acima de 3999, os romanos usam decimal. Páginas nomeadas, mudanças de dimensão por seção e reinício por seção continuam pendentes.
 
-Use `@page :first { counter-reset: page 8 }` para imprimir a primeira página como 8. O valor aceito vai de 0 a 2147483647. Omitir o inteiro na declaração define zero. Sem a declaração, a numeração começa em 1. Apenas `counter(page)` nas caixas de margem muda. O total, os lados físicos e os destinos de links permanecem iguais.
+Use `@page :first { counter-reset: page 8 }` para imprimir a primeira página como 8. O valor aceito vai de 0 a 2147483647. Omitir o inteiro na declaração define zero. Sem a declaração, a numeração começa em 1. O total, os lados físicos e os destinos de links permanecem iguais.
+
+Leitores de PDF podem usar `/PageLabels` para navegar pelo valor impresso de `counter(page)`. O Ferrink grava um rótulo literal por página quando todas têm contador e os contadores de cada página concordam. Exclui o texto ao redor e `counter(pages)`. Valores ausentes ou conflitantes e a numeração decimal comum a partir de 1 preservam a numeração padrão do leitor.
 
 ```css
 @page {
