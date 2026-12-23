@@ -336,3 +336,31 @@ fn inline_svg_gets_css_strut_while_block_svg_does_not() {
         "expected inline SVG to add CSS strut descender + half-leading (~3.29pt for DejaVu Sans 10pt/1.35), got inline={y_inline} block={y_block} delta={delta}"
     );
 }
+
+#[test]
+fn inline_svg_top_and_bottom_do_not_add_baseline_descender() {
+    let after = |style: &str| {
+        let html = format!(
+            r#"<style>@page{{size:200pt 200pt;margin:0}}body{{font:10pt/1.35 "DejaVu Sans";margin:0}}p{{margin:0}}</style><div><svg width="100" height="50" style="{style}"><rect width="100" height="50"/></svg></div><p>After</p>"#
+        );
+        let out = Engine::default()
+            .render_debug(
+                &RenderInput::from_bytes(html.as_bytes()),
+                &RenderOptions::default(),
+            )
+            .unwrap();
+        out.artifacts.paginated.pages[0]
+            .lines
+            .iter()
+            .find(|line| line.line.runs.iter().any(|run| run.text.contains("After")))
+            .unwrap()
+            .y_top_pt
+    };
+    let baseline = after("vertical-align:baseline");
+    let top = after("vertical-align:top");
+    let bottom = after("vertical-align:bottom");
+    let block = after("display:block");
+    assert!((top - block).abs() < 0.01, "{top} {block}");
+    assert!((bottom - block).abs() < 0.01, "{bottom} {block}");
+    assert!(baseline - top > 2.0 && baseline - top < 5.0);
+}
