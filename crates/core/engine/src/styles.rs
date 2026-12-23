@@ -830,6 +830,7 @@ impl AttrSelector {
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 enum PseudoClass {
+    Root,
     FirstChild,
     LastChild,
     OnlyChild,
@@ -841,6 +842,7 @@ impl PseudoClass {
     fn matches(self, elem: &NormalizedElement, elem_index: usize, total_elems: usize) -> bool {
         let one_based = i32::try_from(elem_index + 1).unwrap_or(i32::MAX);
         match self {
+            Self::Root => elem.tag == "html",
             Self::FirstChild => elem_index == 0,
             Self::LastChild => elem_index + 1 == total_elems,
             Self::OnlyChild => total_elems == 1,
@@ -852,10 +854,13 @@ impl PseudoClass {
                     diff % a == 0 && (diff / a) >= 0
                 }
             }
-            Self::Empty => elem.children.iter().all(|c| match c {
-                NormalizedNode::Text(t) => t.is_empty(),
-                NormalizedNode::Element(_) | NormalizedNode::LineBreak => false,
-            }),
+            Self::Empty => {
+                elem.tag != "html"
+                    && elem.children.iter().all(|c| match c {
+                        NormalizedNode::Text(t) => t.is_empty(),
+                        NormalizedNode::Element(_) | NormalizedNode::LineBreak => false,
+                    })
+            }
         }
     }
 }
@@ -1083,6 +1088,7 @@ enum CssPropertyValue {
     CustomProperty(String, String),
     DeferredVariable(String, String),
     InvalidVariable(String),
+    UnsupportedRem,
     FontFamily(Vec<String>),
     FontSize(FontSizeValue),
     FontWeight(FontWeight),
@@ -1235,8 +1241,8 @@ pub fn resolve_styles_with_cache(
         )?;
     }
 
-    // Normalization retains the HTML root separately. Resolve its tokens once
-    // and propagate only those tokens, preserving existing visual inheritance.
+    // Normalization retains the HTML root separately. Resolve tokens and inherited
+    // color and font size once, without introducing a root layout box.
     let facing = page_style.left_page.is_some()
         || page_style.right_page.is_some()
         || page_style
@@ -1248,70 +1254,23 @@ pub fn resolve_styles_with_cache(
     let mut root_style = ComputedStyle::root_default(page);
     let mut root_direction = TextDirection::Ltr;
     if let Some(root) = &doc.root_element {
-        let ctx = ElementContext {
-            element: root,
-            siblings: &[root],
-            elem_index: 0,
-        };
-        let root_tokens = rules.iter().any(|rule| {
-            rule.selectors
-                .iter()
-                .any(|selector| selector.matches(ctx, &[]))
-                && rule.declarations.iter().any(|decl| {
-                    matches!(
-                        decl.value,
-                        CssPropertyValue::CustomProperty(..)
-                            | CssPropertyValue::DeferredVariable(..)
-                    )
-                })
-        });
-        let inline_tokens = root.inline_style.as_deref().is_some_and(|css| {
-            css.split(';')
-                .filter_map(|d| d.split_once(':'))
-                .any(|(name, value)| name.trim().starts_with("--") || contains_var_function(value))
-        });
-        let root_consumers = rules.iter().any(|rule| {
-            rule.selectors
-                .iter()
-                .any(|selector| selector.matches(ctx, &[]))
-                && rule
-                    .declarations
-                    .iter()
-                    .any(|decl| matches!(decl.value, CssPropertyValue::DeferredVariable(..)))
-        }) || root.inline_style.as_deref().is_some_and(|css| {
-            css.split(';')
-                .filter_map(|d| d.split_once(':'))
-                .any(|(name, value)| !name.trim().starts_with("--") && contains_var_function(value))
-        });
-        if root_consumers {
-            diagnostics.push(
-                Diagnostic::new(
-                    DiagnosticKind::Unsupported,
-                    "unsupported-css-variable",
-                    PipelineStage::Styles,
-                    "html",
-                    "var() on HTML root style properties is unsupported",
-                )
-                .with_affects_layout(true),
-            );
-        }
-        if root_tokens || inline_tokens || facing {
-            let node = NormalizedNode::Element(root.clone());
-            if let StyledNode::Element { style, .. } = style_node(
-                &node,
-                &[root],
-                0,
-                &[],
-                &root_style,
-                &rules,
-                doc.source_label.as_deref(),
-                limits,
-                resolver,
-                diagnostics,
-            )? {
-                root_direction = style.direction;
-                root_style.custom_properties = style.custom_properties;
-            }
+        let node = NormalizedNode::Element(root.clone());
+        if let StyledNode::Element { style, .. } = style_node(
+            &node,
+            &[root],
+            0,
+            &[],
+            &root_style,
+            &rules,
+            doc.source_label.as_deref(),
+            limits,
+            resolver,
+            diagnostics,
+        )? {
+            root_direction = style.direction;
+            root_style.custom_properties = style.custom_properties;
+            root_style.color = style.color;
+            root_style.font_size_pt = style.font_size_pt;
         }
         // The root is not an ancestor in the normal selector matcher yet.
         if rules.iter().any(|rule| {
@@ -1500,6 +1459,27 @@ fn style_node(
                     .map(Selector::specificity)
                     .max();
                 if let Some(spec) = best_spec {
+                    if elem.tag == "html"
+                        && rule.selectors.iter().any(|s| {
+                            s.first.pseudos.contains(&PseudoClass::Root)
+                                && s.matches(ctx, ancestors)
+                        })
+                        && rule.declarations.iter().any(|d| {
+                            !matches!(
+                                d.value,
+                                CssPropertyValue::CustomProperty(..)
+                                    | CssPropertyValue::DeferredVariable(..)
+                                    | CssPropertyValue::Color(_)
+                                    | CssPropertyValue::FontSize(_)
+                                    | CssPropertyValue::UnsupportedRem
+                            )
+                        })
+                    {
+                        diagnostics.push(Diagnostic::new(DiagnosticKind::Unsupported,
+                            "unsupported-root-property", PipelineStage::Styles, ":root",
+                            "Only custom properties, color and font-size are supported on :root")
+                            .with_affects_layout(true));
+                    }
                     for decl in &rule.declarations {
                         // Normal author stylesheet (origin=0) < normal inline (origin=1)
                         // < !important stylesheet (important=true, origin=0)
@@ -1554,6 +1534,19 @@ fn style_node(
             }
             for (_, decl) in &mut cascade {
                 if let CssPropertyValue::DeferredVariable(prop, raw) = &decl.value {
+                    if elem.tag == "html" && !matches!(prop.as_str(), "color" | "font-size") {
+                        diagnostics.push(
+                            Diagnostic::new(
+                                DiagnosticKind::Unsupported,
+                                "unsupported-css-variable",
+                                PipelineStage::Styles,
+                                prop,
+                                "The HTML root has no layout box for variable dimensions",
+                            )
+                            .with_affects_layout(true),
+                        );
+                        continue;
+                    }
                     let replacement = match tokens::resolve(raw, &computed.custom_properties) {
                         Ok(v) => {
                             if matches!(
@@ -1603,6 +1596,26 @@ fn style_node(
                 }
             }
 
+            let winning_font_size = cascade.iter().rev().find(|(_, decl)| matches!(
+                &decl.value,
+                CssPropertyValue::FontSize(_) | CssPropertyValue::FontShorthand { .. }
+                    | CssPropertyValue::UnsupportedRem
+            ) || matches!(&decl.value, CssPropertyValue::InvalidVariable(prop) if prop == "font-size"));
+            if winning_font_size
+                .is_some_and(|(_, decl)| matches!(decl.value, CssPropertyValue::UnsupportedRem))
+            {
+                diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::Unsupported,
+                        "unsupported-css-value",
+                        PipelineStage::Styles,
+                        "font-size",
+                        "rem font-size is not supported",
+                    )
+                    .with_affects_layout(true),
+                );
+            }
+
             // Resolve font-size first so `em` units on margins/padding/width/UA defaults
             // resolve against this element's computed font-size per CSS Values & Units.
             let mut font_size_override = false;
@@ -1614,6 +1627,10 @@ fn style_node(
                     }
                     CssPropertyValue::FontShorthand { size, .. } => {
                         computed.font_size_pt = resolve_font_size(*size, parent_style.font_size_pt);
+                        font_size_override = true;
+                    }
+                    CssPropertyValue::UnsupportedRem => {
+                        computed.font_size_pt = parent_style.font_size_pt;
                         font_size_override = true;
                     }
                     CssPropertyValue::InvalidVariable(prop) if prop == "font-size" => {
@@ -1629,7 +1646,9 @@ fn style_node(
             }
 
             for (_, decl) in &cascade {
-                if let CssPropertyValue::InvalidVariable(prop) = &decl.value {
+                if matches!(&decl.value, CssPropertyValue::UnsupportedRem) {
+                    computed.font_size_pt = parent_style.font_size_pt;
+                } else if let CssPropertyValue::InvalidVariable(prop) = &decl.value {
                     match prop.as_str() {
                         "color" => computed.color = parent_style.color,
                         "font-size" => computed.font_size_pt = parent_style.font_size_pt,
@@ -2125,7 +2144,8 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
     match value {
         CssPropertyValue::CustomProperty(..)
         | CssPropertyValue::DeferredVariable(..)
-        | CssPropertyValue::InvalidVariable(..) => {}
+        | CssPropertyValue::InvalidVariable(..)
+        | CssPropertyValue::UnsupportedRem => {}
         CssPropertyValue::FontFamily(fams) => style.font_family = fams.clone(),
         CssPropertyValue::FontSize(fs) => {
             style.font_size_pt = resolve_font_size(*fs, parent_font_size);
@@ -3651,6 +3671,15 @@ fn parse_selector(part: &str) -> Option<Selector> {
         idx += 2;
     }
 
+    // The normalized HTML element is styled separately from the body tree.
+    if !steps.is_empty()
+        && (first.pseudos.contains(&PseudoClass::Root)
+            || steps
+                .iter()
+                .any(|(_, s)| s.pseudos.contains(&PseudoClass::Root)))
+    {
+        return None;
+    }
     Some(Selector { first, steps })
 }
 
@@ -3725,6 +3754,7 @@ fn parse_simple_selector(part: &str) -> Option<SimpleSelector> {
                     } else {
                         let name = tail[..next_delim].to_ascii_lowercase();
                         let p = match name.as_str() {
+                            "root" => PseudoClass::Root,
                             "first-child" => PseudoClass::FirstChild,
                             "last-child" => PseudoClass::LastChild,
                             "only-child" => PseudoClass::OnlyChild,
@@ -4222,9 +4252,20 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
         "font-family" => parse_font_family(val)
             .map(|f| PropertyParse::Supported(CssPropertyValue::FontFamily(f)))
             .unwrap_or(PropertyParse::InvalidValue),
-        "font-size" => parse_font_size(val)
-            .map(|s| PropertyParse::Supported(CssPropertyValue::FontSize(s)))
-            .unwrap_or(PropertyParse::InvalidValue),
+        "font-size" => {
+            let lower = val.trim().to_ascii_lowercase();
+            if lower
+                .strip_suffix("rem")
+                .and_then(|n| n.trim().parse::<f32>().ok())
+                .is_some_and(|n| n.is_finite() && n > 0.0)
+            {
+                PropertyParse::Supported(CssPropertyValue::UnsupportedRem)
+            } else {
+                parse_font_size(val)
+                    .map(|s| PropertyParse::Supported(CssPropertyValue::FontSize(s)))
+                    .unwrap_or(PropertyParse::InvalidValue)
+            }
+        }
         "font-weight" => match val.to_ascii_lowercase().as_str() {
             "normal" => PropertyParse::Supported(CssPropertyValue::FontWeight(FontWeight::NORMAL)),
             "bold" => PropertyParse::Supported(CssPropertyValue::FontWeight(FontWeight::BOLD)),

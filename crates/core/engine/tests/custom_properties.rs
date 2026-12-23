@@ -72,7 +72,6 @@ fn unsupported_consumers_and_page_variables_fail_closed() {
         "body {direction:var(--d)}",
         "@page {margin:var(--m)}",
         "@page {@top-left {content:var(--x)}}",
-        "html {color:var(--x, red)}",
         "html body {--x:red}",
     ] {
         let html = format!("<html><style>{css}</style><body><p>Text</p></body></html>");
@@ -130,5 +129,211 @@ fn unresolved_color_inherits_and_unresolved_width_is_initial_in_both_modes() {
             }
         );
         assert_eq!(p.width, Dimension::Auto);
+    }
+}
+
+#[test]
+fn root_pseudo_specificity_and_inherited_values() {
+    let html = r#"<html><style>
+      :root { --ink: red; --size: 14pt; color: var(--ink); font-size: var(--size) }
+      html { color: blue; font-size: 19pt }
+      html:root { --ink: blue }
+    </style><body><p id="p">Text</p></body></html>"#;
+    let out = run(html, CompatibilityMode::Strict).unwrap();
+    let p = find(&out.artifacts.styled.nodes, "p").unwrap();
+    assert_eq!(
+        p.color,
+        Color {
+            r: 0.0,
+            g: 0.0,
+            b: 1.0
+        }
+    );
+    assert_eq!(p.font_size_pt, 14.0);
+}
+
+#[test]
+fn root_inline_important_and_scope_do_not_style_descendants_directly() {
+    let html = r#"<html style="--ink:blue ! IMPORTANT; color:var(--ink) ! important; font-size:15pt !IMPORTANT"><style>
+      html:root { --ink:red !important; color:red !important; font-size:18pt !important }
+      p:root { color:red }
+    </style><body><p id="p">Text</p><p id="override" style="color:red">Text</p></body></html>"#;
+    let out = run(html, CompatibilityMode::Strict).unwrap();
+    let p = find(&out.artifacts.styled.nodes, "p").unwrap();
+    let other = find(&out.artifacts.styled.nodes, "override").unwrap();
+    assert_eq!(
+        p.color,
+        Color {
+            r: 0.0,
+            g: 0.0,
+            b: 1.0
+        }
+    );
+    assert_eq!(p.font_size_pt, 15.0);
+    assert_eq!(
+        other.color,
+        Color {
+            r: 1.0,
+            g: 0.0,
+            b: 0.0
+        }
+    );
+}
+
+#[test]
+fn root_cycles_and_invalid_winners_inherit_initial_values() {
+    let html = r#"<html style="--a:var(--b);--b:var(--a,blue);color:red;color:var(--a);font-size:20pt;font-size:var(--missing)"><body><p id="p">Text</p></body></html>"#;
+    for mode in [CompatibilityMode::Strict, CompatibilityMode::Compatible] {
+        let out = run(html, mode).unwrap();
+        let p = find(&out.artifacts.styled.nodes, "p").unwrap();
+        assert_eq!(
+            p.color,
+            Color {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0
+            }
+        );
+        assert_eq!(
+            p.font_size_pt,
+            RenderOptions::default().page.default_font_size_pt
+        );
+    }
+}
+
+#[test]
+fn root_geometry_with_variables_is_diagnosed() {
+    for css in [
+        "html {width:var(--w, 100pt)}",
+        ":root {margin-left:var(--m, 10pt)}",
+    ] {
+        let html = format!("<html><style>{css}</style><body><p>Text</p></body></html>");
+        let err = run(&html, CompatibilityMode::Strict).unwrap_err();
+        assert!(
+            err.diagnostics
+                .iter()
+                .any(|d| d.code == "unsupported-css-variable"),
+            "{css}: {err:?}"
+        );
+        let out = run(&html, CompatibilityMode::Compatible).unwrap();
+        assert!(
+            out.diagnostics
+                .iter()
+                .any(|d| d.code == "unsupported-css-variable"),
+            "{css}"
+        );
+    }
+}
+
+#[test]
+fn root_descendant_and_invalid_pseudo_syntax_are_diagnosed() {
+    for selector in [":root p", "html:root > p", ":root(foo)", ":rootly"] {
+        let html = format!(
+            "<html><style>{selector} {{ color: red }}</style><body><p>Text</p></body></html>"
+        );
+        let err = run(&html, CompatibilityMode::Strict).unwrap_err();
+        assert!(
+            err.diagnostics
+                .iter()
+                .any(|d| d.code == "unsupported-css-selector"),
+            "{selector}: {err:?}"
+        );
+        let out = run(&html, CompatibilityMode::Compatible).unwrap();
+        assert!(
+            out.diagnostics
+                .iter()
+                .any(|d| d.code == "unsupported-css-selector"),
+            "{selector}"
+        );
+    }
+}
+
+#[test]
+fn rem_font_size_reports_unsupported_in_both_modes() {
+    for css in [
+        ":root{font-size:20pt} body{font-size:10pt} p{font-size:1rem}",
+        "html{font-size:1rem}",
+        "body{--s:1rem} p{font-size:var(--s)}",
+        "p{font-size:var(--missing, 1rem)}",
+    ] {
+        let html = format!("<html><style>{css}</style><body><p>Example</p></body></html>");
+        let strict = run(&html, CompatibilityMode::Strict).unwrap_err();
+        assert!(
+            strict
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("rem font-size")),
+            "{css}"
+        );
+        let compat = run(&html, CompatibilityMode::Compatible).unwrap();
+        assert!(
+            compat
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("rem font-size")),
+            "{css}"
+        );
+    }
+}
+
+#[test]
+fn rem_diagnostics_follow_font_size_cascade() {
+    for (css, expected) in [
+        ("p{font-size:1rem;font-size:12pt}", 12.0),
+        ("p{--x:1rem;font-size:var(--x);font-size:12pt}", 12.0),
+        ("p{font-size:1rem} #p{font-size:12pt}", 12.0),
+        ("p{font-size:1rem;font-size:12pt !important}", 12.0),
+        ("p{font-size:1rem;font:12pt serif}", 12.0),
+    ] {
+        let html = format!("<style>{css}</style><p id=p>Text</p>");
+        for mode in [CompatibilityMode::Strict, CompatibilityMode::Compatible] {
+            let output = run(&html, mode).unwrap();
+            assert_eq!(
+                find(&output.artifacts.styled.nodes, "p")
+                    .unwrap()
+                    .font_size_pt,
+                expected,
+                "{css}"
+            );
+            assert!(
+                output
+                    .diagnostics
+                    .iter()
+                    .all(|d| !d.message.contains("rem font-size")),
+                "{css}"
+            );
+        }
+    }
+    for css in [
+        "p{font-size:12pt;font-size:1rem}",
+        "p{--x:1rem;font-size:12pt;font-size:var(--x)}",
+        "p{font-size:1rem !important;font-size:12pt}",
+        "#p{font-size:1rem} p{font-size:12pt}",
+        "p{font:12pt serif;font-size:1rem}",
+    ] {
+        let html = format!("<style>{css}</style><p id=p>Text</p>");
+        assert!(
+            run(&html, CompatibilityMode::Strict)
+                .unwrap_err()
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("rem font-size")),
+            "{css}"
+        );
+        let output = run(&html, CompatibilityMode::Compatible).unwrap();
+        assert!(
+            output
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("rem font-size")),
+            "{css}"
+        );
+        assert_eq!(
+            find(&output.artifacts.styled.nodes, "p")
+                .unwrap()
+                .font_size_pt,
+            RenderOptions::default().page.default_font_size_pt,
+            "{css}"
+        );
     }
 }

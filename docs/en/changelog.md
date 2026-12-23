@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- [`:root`](usage.md) (#35). The root supports tokens and passes computed `color` and `font-size` to descendants.
+
 - [`var()`](usage.md) (#35). Use custom properties in ordinary rules and inline styles. `color`, `font-size`, `width`, `margin-left`. Rust `ComputedStyle` → `custom_properties: Default::default()`.
 
 - PDF/UA-1 (#41). Simple text and counters in supported `@page` header and footer boxes are marked as pagination artifacts outside the reading order. `PositionedLine`, `DrawOp::TextRun` → `margin_artifact: None` (Rust).

@@ -19,6 +19,19 @@ LITERAL = LITERAL.replace("--inset: 24pt; --brand: #882200 !important", "margin-
 LITERAL = LITERAL.replace(' style="--brand: black"', '')
 assert "--" not in LITERAL
 
+if sys.argv[2:] == ["--root"]:
+    # Inherit both values through body. Keep the literal control independent
+    # of root styling so a dropped root declaration cannot pass by symmetry.
+    SOURCE = SOURCE.replace("html { --brand:", ":root { --brand:").replace(
+        "body { margin: 0; font-size: 12pt;",
+        """html { --brand: red; --label: 8pt }
+html:root { font-size: var(--a, var(--label)); color: var(--brand) }
+body { margin: 0;""").replace(
+        "color: var(--brand); font-size: var(--a, var(--label))", "").replace(
+        ".next {", ".next { color: var(--brand);")
+    LITERAL = LITERAL.replace("font-size: 12pt", "font-size: 14pt")
+
+
 
 def inspect(path):
     pages = ET.fromstring(subprocess.check_output(["pdftotext", "-bbox", path, "-"])).findall(".//{*}page")
