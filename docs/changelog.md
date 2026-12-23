@@ -3,6 +3,8 @@
 
 ## Não lançado
 
+- PDF/UA-1 (#41). O único filho de um parágrafo ou título pode ser um `a` com texto visível em uma única linha e um único trecho de texto renderizado. Rust `SemanticNode` → `id: None, href: None`.
+
 - [`:root`](usage.md) (#35). A raiz aceita tokens e transmite `color` e `font-size` calculados.
 
 - [`var()`](usage.md) (#35). Use propriedades personalizadas em regras comuns e estilos inline. `color`, `font-size`, `width`, `margin-left`. Rust `ComputedStyle` → `custom_properties: Default::default()`.

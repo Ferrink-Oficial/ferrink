@@ -17,6 +17,10 @@ pub struct SemanticNode {
     pub lang: Option<String>,
     /// Image alternative text. `None` differs from an explicit empty alt.
     pub alt: Option<String>,
+    /// Source element identifier, used to reject ambiguous destinations.
+    pub id: Option<String>,
+    /// Anchor target, when present in the source.
+    pub href: Option<String>,
     /// Text for text nodes, in parsed source order.
     pub text: Option<String>,
     pub children: Vec<SemanticNode>,
@@ -59,6 +63,8 @@ fn visit(node: &DomNode, inherited: Option<&str>) -> Option<SemanticNode> {
             role: None,
             lang: None,
             alt: None,
+            id: None,
+            href: None,
             text: None,
             children: node
                 .children
@@ -84,6 +90,12 @@ fn visit(node: &DomNode, inherited: Option<&str>) -> Option<SemanticNode> {
                 } else {
                     None
                 },
+                id: attr(attrs, "id").map(str::to_owned),
+                href: if tag == "a" {
+                    attr(attrs, "href").map(str::to_owned)
+                } else {
+                    None
+                },
                 text: None,
                 children: node
                     .children
@@ -97,6 +109,8 @@ fn visit(node: &DomNode, inherited: Option<&str>) -> Option<SemanticNode> {
             role: None,
             lang: inherited.map(str::to_owned),
             alt: None,
+            id: None,
+            href: None,
             text: Some(text.clone()),
             children: Vec::new(),
         }),
@@ -115,7 +129,19 @@ pub fn source_semantics(dom: &ParsedDom) -> SemanticNode {
 /// Bound inherited language copies and reject semantics this subset cannot represent.
 pub(crate) fn tagged_source(dom: &ParsedDom) -> Result<SemanticNode, crate::RenderError> {
     let mut pending = vec![&dom.root];
+    let mut ids = std::collections::BTreeSet::new();
     while let Some(node) = pending.pop() {
+        if let DomNodeKind::Element { attrs, .. } = &node.kind
+            && let Some(id) = attr(attrs, "id")
+            && !ids.insert(id)
+        {
+            return Err(crate::RenderError::new(
+                crate::ErrorCode::UnsupportedFeature,
+                crate::PipelineStage::Normalization,
+                "Tagged text excludes duplicate source IDs",
+                vec![],
+            ));
+        }
         if let DomNodeKind::Element { attrs, .. } = &node.kind
             && attrs.iter().any(|attr| {
                 matches!(attr.name.as_str(), "role" | "hidden" | "inert")

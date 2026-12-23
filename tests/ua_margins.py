@@ -12,13 +12,20 @@ from pypdf import PdfReader
 FIXTURE = Path(__file__).parent / "fixtures/profiles/ua-margins.html"
 
 
-def marked_text(page):
+def marked_text(page, underlines=0):
     groups = []
     active = None
 
     def visit(op, args, cm, tm):
         nonlocal active
-        if op == b"BDC":
+        nonlocal underlines
+        if op == b"BMC":
+            assert active is None and args == ["/Artifact"] and underlines > 0
+            active = "underline"
+        elif op == b"S":
+            assert active == "underline"
+            underlines -= 1
+        elif op == b"BDC":
             assert active is None
             tag, props = args
             if tag == "/Artifact":
@@ -36,11 +43,11 @@ def marked_text(page):
 
     def text(value, cm, tm, font, size):
         if value.strip():
-            assert active is not None, value
+            assert active not in (None, "underline"), value
             groups[-1][1] += value
 
     page.extract_text(visitor_operand_before=visit, visitor_text=text)
-    assert active is None
+    assert active is None and underlines == 0
     return [(kind, " ".join(value.split())) for kind, value in groups]
 
 

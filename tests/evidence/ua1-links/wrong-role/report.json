@@ -1,0 +1,33 @@
+{
+  "sha256": "fd7c2264748723c1f6c79de2c3cd400dbc65a66fa5374c5dfc4cbb29f638f094",
+  "profiles": {
+    "ua1": {
+      "command": [
+        "verapdf",
+        "-f",
+        "ua1",
+        "--format",
+        "xml",
+        "/tmp/tmpkjm2mgru/wrong-role.pdf"
+      ],
+      "status": "failed",
+      "counts": {
+        "passedRules": "105",
+        "failedRules": "1",
+        "passedChecks": "428",
+        "failedChecks": "1"
+      },
+      "failures": [
+        {
+          "specification": "ISO 14289-1:2014",
+          "clause": "7.18.5",
+          "testNumber": "1",
+          "status": "failed",
+          "failedChecks": "1",
+          "tags": "annotation"
+        }
+      ]
+    }
+  },
+  "human_review": "not_executed"
+}

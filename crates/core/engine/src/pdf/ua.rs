@@ -1,8 +1,85 @@
 //! Restricted text tagging. Reject any ambiguous mapping to painted runs.
 use super::{DisplayList, DrawOp, ErrorCode, PipelineStage, RenderError, format_pdf_text_string};
+use crate::fragment::LinkTarget;
 use crate::semantics::SemanticNode;
 use skrifa::MetadataProvider;
 use std::fmt::Write;
+
+pub(super) struct AnnotationBinding {
+    pub parent_key: usize,
+    pub label: String,
+}
+pub(super) struct TagInfo {
+    pub catalog: String,
+    pub annotations: Vec<Vec<AnnotationBinding>>,
+}
+
+fn target(href: &str) -> Result<LinkTarget, RenderError> {
+    let href = href.trim();
+    if href.is_empty()
+        || href
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    {
+        return Err(unsupported());
+    }
+    if let Some(fragment) = href.strip_prefix('#') {
+        return if fragment.is_empty() {
+            Err(unsupported())
+        } else {
+            Ok(LinkTarget::Internal(fragment.to_string()))
+        };
+    }
+    let Some(rest) = href.strip_prefix("https://") else {
+        return Err(unsupported());
+    };
+    let bytes = href.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'%' {
+            if i + 2 >= bytes.len()
+                || !bytes[i + 1].is_ascii_hexdigit()
+                || !bytes[i + 2].is_ascii_hexdigit()
+            {
+                return Err(unsupported());
+            }
+            i += 3;
+            continue;
+        }
+        if !b.is_ascii_alphanumeric() && !b"-._~:/?#[]@!$&'()*+,;=".contains(&b) {
+            return Err(unsupported());
+        }
+        i += 1;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let (host, port) = authority
+        .split_once(':')
+        .map_or((authority, None), |(h, p)| (h, Some(p)));
+    if host.is_empty()
+        || host.split('.').any(|label| {
+            label.is_empty()
+                || !label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                || label.starts_with('-')
+                || label.ends_with('-')
+        })
+        || port.is_some_and(|p| {
+            p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) || p.parse::<u16>().is_err()
+        })
+    {
+        return Err(unsupported());
+    }
+    Ok(LinkTarget::Uri(href.to_string()))
+}
+
+struct LinkBlock {
+    id: usize,
+    target: LinkTarget,
+    label: String,
+    lang: String,
+}
 
 fn unsupported() -> RenderError {
     RenderError::new(
@@ -25,13 +102,23 @@ fn language(value: Option<&str>) -> Result<&str, RenderError> {
         .ok_or_else(unsupported)
 }
 
+fn count_ids(node: &SemanticNode, target: &str) -> usize {
+    usize::from(node.id.as_deref() == Some(target))
+        + node
+            .children
+            .iter()
+            .map(|child| count_ids(child, target))
+            .sum::<usize>()
+}
+
 pub(super) fn build(
     source: &SemanticNode,
     display: &DisplayList,
     fonts: &crate::fonts::FontCatalog,
     pages: &[usize],
+    annotation_ids: &[Vec<usize>],
     objects: &mut Vec<Vec<u8>>,
-) -> Result<String, RenderError> {
+) -> Result<TagInfo, RenderError> {
     let title = display
         .title
         .as_deref()
@@ -62,8 +149,46 @@ pub(super) fn build(
             return Err(unsupported());
         }
         let lang = language(node.lang.as_deref())?;
+        let id = objects.len() + 1;
+        objects.push(Vec::new());
+        let _ = write!(children, "{id} 0 R ");
         let mut text = String::new();
-        for child in &node.children {
+        let mut link = None;
+        let content = if node.children.len() == 1 && node.children[0].tag == "a" {
+            let anchor = &node.children[0];
+            let link_lang = language(anchor.lang.as_deref())?.to_string();
+            let href = target(anchor.href.as_deref().ok_or_else(unsupported)?)?;
+            if let LinkTarget::Internal(id) = &href
+                && (count_ids(source, id) != 1
+                    || display
+                        .destinations
+                        .iter()
+                        .filter(|dest| &dest.id == id)
+                        .count()
+                        != 1)
+            {
+                return Err(unsupported());
+            }
+            let mut label = String::new();
+            for child in &anchor.children {
+                label.push_str(child.text.as_deref().ok_or_else(unsupported)?);
+            }
+            if label.trim().is_empty() || label.chars().any(char::is_control) {
+                return Err(unsupported());
+            }
+            let link_id = objects.len() + 1;
+            objects.push(Vec::new());
+            link = Some(LinkBlock {
+                id: link_id,
+                target: href,
+                label,
+                lang: link_lang,
+            });
+            &anchor.children
+        } else {
+            &node.children
+        };
+        for child in content {
             text.extend(
                 child
                     .text
@@ -76,10 +201,7 @@ pub(super) fn build(
         if text.is_empty() {
             return Err(unsupported());
         }
-        let id = objects.len() + 1;
-        objects.push(Vec::new());
-        let _ = write!(children, "{id} 0 R ");
-        blocks.push((id, role, lang, text, String::new()));
+        blocks.push((id, role, lang, text, String::new(), link));
     }
     if blocks.is_empty() {
         return Err(unsupported());
@@ -88,11 +210,43 @@ pub(super) fn build(
     let mut offset = 0;
     let mut has_ink = false;
     let mut nums = String::new();
+    let mut annotation_bindings: Vec<Vec<Option<AnnotationBinding>>> = display
+        .pages
+        .iter()
+        .map(|page| (0..page.links.len()).map(|_| None).collect())
+        .collect();
+    let mut annotation_parents = String::new();
+    let mut next_parent = display.pages.len();
     for (page_idx, page) in display.pages.iter().enumerate() {
         let _ = write!(nums, "{page_idx} [");
         let mut occupied: Vec<(f32, f32, f32, f32)> = Vec::new();
         let mut mcid = 0usize;
+        let mut underline: Option<(f32, f32, f32, f32)> = None;
         for op in &page.ops {
+            if let DrawOp::StrokeLine {
+                x1_pt,
+                y1_pt,
+                x2_pt,
+                y2_pt,
+                width_pt,
+                color,
+            } = op
+            {
+                let (x, end, y, thickness) = underline.take().ok_or_else(unsupported)?;
+                if color.r != 0.0
+                    || color.g != 0.0
+                    || color.b != 0.0
+                    || (x1_pt - x).abs() > 0.01
+                    || (x2_pt - end).abs() > 0.1
+                    || (y1_pt - y).abs() > 0.01
+                    || (y2_pt - y).abs() > 0.01
+                    || (width_pt - thickness).abs() > 0.01
+                {
+                    return Err(unsupported());
+                }
+                continue;
+            }
+            underline = None;
             let DrawOp::TextRun {
                 glyphs,
                 font_id,
@@ -172,7 +326,11 @@ pub(super) fn build(
             if margin_artifact.is_some() {
                 continue;
             }
-            let (id, _, _, text, kids) = blocks.get_mut(index).ok_or_else(unsupported)?;
+            let (id, _, _, text, kids, link_block) =
+                blocks.get_mut(index).ok_or_else(unsupported)?;
+            if link_block.is_some() && offset != 0 {
+                return Err(unsupported());
+            }
             for c in glyphs
                 .iter()
                 .flat_map(|g| g.unicode.chars())
@@ -183,12 +341,66 @@ pub(super) fn build(
                 }
                 offset += c.len_utf8();
             }
-            let _ = write!(
-                kids,
-                "<< /Type /MCR /Pg {} 0 R /MCID {mcid} >> ",
-                pages[page_idx]
-            );
-            let _ = write!(nums, "{id} 0 R ");
+            if let Some(link) = link_block {
+                // Only one complete line/run can be bound to an annotation.
+                if offset != text.len() {
+                    return Err(unsupported());
+                }
+                let candidates: Vec<_> = page
+                    .links
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, annotation)| {
+                        annotation.target == link.target
+                            && annotation.x1_pt.is_finite()
+                            && annotation.x2_pt.is_finite()
+                            && annotation.y1_pt.is_finite()
+                            && annotation.y2_pt.is_finite()
+                            && (annotation.x1_pt - *x_pt).abs() < 0.1
+                            && (annotation.x2_pt - cursor).abs() < 0.1
+                            && annotation.y1_pt <= *baseline_y_pt
+                            && annotation.y2_pt >= *baseline_y_pt
+                            && annotation.x1_pt >= 0.0
+                            && annotation.x2_pt <= page.width_pt
+                            && annotation.y1_pt >= 0.0
+                            && annotation.y2_pt <= page.height_pt
+                            && annotation.x2_pt > annotation.x1_pt
+                            && annotation.y2_pt > annotation.y1_pt
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                if candidates.len() != 1 {
+                    return Err(unsupported());
+                }
+                let annotation_index = candidates[0];
+                if annotation_bindings[page_idx][annotation_index].is_some() {
+                    return Err(unsupported());
+                }
+                underline = Some((
+                    *x_pt,
+                    cursor,
+                    *baseline_y_pt - *font_size_pt * 0.12,
+                    (*font_size_pt * 0.07).max(0.5),
+                ));
+                let annotation_id = annotation_ids[page_idx][annotation_index];
+                let key = next_parent;
+                next_parent += 1;
+                annotation_bindings[page_idx][annotation_index] = Some(AnnotationBinding {
+                    parent_key: key,
+                    label: link.label.clone(),
+                });
+                let _ = write!(annotation_parents, "{key} {} 0 R ", link.id);
+                let _ = write!(kids, "{} 0 R ", link.id);
+                objects[link.id - 1] = format!("<< /Type /StructElem /S /Link /P {id} 0 R /Pg {} 0 R /Lang {} /K [<< /Type /MCR /Pg {} 0 R /MCID {mcid} >> << /Type /OBJR /Pg {} 0 R /Obj {annotation_id} 0 R >>] >>", pages[page_idx], format_pdf_text_string(&link.lang), pages[page_idx], pages[page_idx]).into_bytes();
+                let _ = write!(nums, "{} 0 R ", link.id);
+            } else {
+                let _ = write!(
+                    kids,
+                    "<< /Type /MCR /Pg {} 0 R /MCID {mcid} >> ",
+                    pages[page_idx]
+                );
+                let _ = write!(nums, "{id} 0 R ");
+            }
             mcid += 1;
             if offset == text.len() {
                 if !has_ink {
@@ -204,7 +416,7 @@ pub(super) fn build(
     if index != blocks.len() {
         return Err(unsupported());
     }
-    for (id, role, lang, _, kids) in blocks {
+    for (id, role, lang, _, kids, _) in blocks {
         objects[id - 1] = format!(
             "<< /Type /StructElem /S /{role} /P {document} 0 R /Lang {} /K [{kids}] >>",
             format_pdf_text_string(lang)
@@ -216,7 +428,15 @@ pub(super) fn build(
             .into_bytes();
     objects[document - 1] =
         format!("<< /Type /StructElem /S /Document /P {root} 0 R /K [{children}] >>").into_bytes();
-    objects[parent - 1] = format!("<< /Nums [{nums}] >>").into_bytes();
+    objects[parent - 1] = format!("<< /Nums [{nums}{annotation_parents}] >>").into_bytes();
+    let annotations = annotation_bindings
+        .into_iter()
+        .map(|page| {
+            page.into_iter()
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(unsupported)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let meta = objects.len() + 1;
     let title = title
         .replace('&', "&amp;")
@@ -232,7 +452,10 @@ pub(super) fn build(
         )
         .into_bytes(),
     );
-    Ok(format!(
-        " /StructTreeRoot {root} 0 R /MarkInfo << /Marked true >> /ViewerPreferences << /DisplayDocTitle true >> /Metadata {meta} 0 R"
-    ))
+    Ok(TagInfo {
+        catalog: format!(
+            " /StructTreeRoot {root} 0 R /MarkInfo << /Marked true >> /ViewerPreferences << /DisplayDocTitle true >> /Metadata {meta} 0 R"
+        ),
+        annotations,
+    })
 }
