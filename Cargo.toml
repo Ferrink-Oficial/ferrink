@@ -7,7 +7,7 @@ resolver = "3"
 edition = "2024"
 rust-version = "1.91"
 license = "Apache-2.0"
-repository = "https://github.com/ferrink/ferrink"
+repository = "https://github.com/Ferrink-Oficial/ferrink"
 homepage = "https://ferrink.dev"
 
 [workspace.lints.rust]
