@@ -1088,6 +1088,7 @@ enum CssPropertyValue {
     CustomProperty(String, String),
     DeferredVariable(String, String),
     InvalidVariable(String),
+    UnsupportedRem,
     FontFamily(Vec<String>),
     FontSize(FontSizeValue),
     FontWeight(FontWeight),
@@ -1470,6 +1471,7 @@ fn style_node(
                                     | CssPropertyValue::DeferredVariable(..)
                                     | CssPropertyValue::Color(_)
                                     | CssPropertyValue::FontSize(_)
+                                    | CssPropertyValue::UnsupportedRem
                             )
                         })
                     {
@@ -1594,6 +1596,26 @@ fn style_node(
                 }
             }
 
+            let winning_font_size = cascade.iter().rev().find(|(_, decl)| matches!(
+                &decl.value,
+                CssPropertyValue::FontSize(_) | CssPropertyValue::FontShorthand { .. }
+                    | CssPropertyValue::UnsupportedRem
+            ) || matches!(&decl.value, CssPropertyValue::InvalidVariable(prop) if prop == "font-size"));
+            if winning_font_size
+                .is_some_and(|(_, decl)| matches!(decl.value, CssPropertyValue::UnsupportedRem))
+            {
+                diagnostics.push(
+                    Diagnostic::new(
+                        DiagnosticKind::Unsupported,
+                        "unsupported-css-value",
+                        PipelineStage::Styles,
+                        "font-size",
+                        "rem font-size is not supported",
+                    )
+                    .with_affects_layout(true),
+                );
+            }
+
             // Resolve font-size first so `em` units on margins/padding/width/UA defaults
             // resolve against this element's computed font-size per CSS Values & Units.
             let mut font_size_override = false;
@@ -1605,6 +1627,10 @@ fn style_node(
                     }
                     CssPropertyValue::FontShorthand { size, .. } => {
                         computed.font_size_pt = resolve_font_size(*size, parent_style.font_size_pt);
+                        font_size_override = true;
+                    }
+                    CssPropertyValue::UnsupportedRem => {
+                        computed.font_size_pt = parent_style.font_size_pt;
                         font_size_override = true;
                     }
                     CssPropertyValue::InvalidVariable(prop) if prop == "font-size" => {
@@ -1620,7 +1646,9 @@ fn style_node(
             }
 
             for (_, decl) in &cascade {
-                if let CssPropertyValue::InvalidVariable(prop) = &decl.value {
+                if matches!(&decl.value, CssPropertyValue::UnsupportedRem) {
+                    computed.font_size_pt = parent_style.font_size_pt;
+                } else if let CssPropertyValue::InvalidVariable(prop) = &decl.value {
                     match prop.as_str() {
                         "color" => computed.color = parent_style.color,
                         "font-size" => computed.font_size_pt = parent_style.font_size_pt,
@@ -2116,7 +2144,8 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
     match value {
         CssPropertyValue::CustomProperty(..)
         | CssPropertyValue::DeferredVariable(..)
-        | CssPropertyValue::InvalidVariable(..) => {}
+        | CssPropertyValue::InvalidVariable(..)
+        | CssPropertyValue::UnsupportedRem => {}
         CssPropertyValue::FontFamily(fams) => style.font_family = fams.clone(),
         CssPropertyValue::FontSize(fs) => {
             style.font_size_pt = resolve_font_size(*fs, parent_font_size);
@@ -4230,7 +4259,7 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
                 .and_then(|n| n.trim().parse::<f32>().ok())
                 .is_some_and(|n| n.is_finite() && n > 0.0)
             {
-                PropertyParse::UnsupportedFeature("rem font-size is not supported".into())
+                PropertyParse::Supported(CssPropertyValue::UnsupportedRem)
             } else {
                 parse_font_size(val)
                     .map(|s| PropertyParse::Supported(CssPropertyValue::FontSize(s)))

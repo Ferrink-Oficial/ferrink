@@ -254,7 +254,7 @@ Use propriedades personalizadas em regras comuns e estilos inline. `color`, `fon
 
 Declare tokens globais em `:root`, `html:root` ou `html`. A pseudoclasse só seleciona o elemento raiz e tem a especificidade de uma classe. A raiz transmite aos descendentes as variáveis, a cor e o tamanho da fonte calculados. O motor não cria uma caixa para a raiz. Combinações de `:root` com combinadores e dimensões da raiz via `var()` recebem diagnóstico. O modo estrito rejeita usos diagnosticados como não suportados. O modo compatível registra o diagnóstico e continua.
 
-`font-size: ...rem` ainda não é suportado. O modo estrito rejeita a declaração e o compatível registra diagnóstico. Uma declaração literal ignorada preserva o valor anterior da cascata. Após substituição de `var()`, o valor inválido herda do pai.
+`font-size: ...rem` ainda não é suportado. Quando a declaração vence a cascata, o modo estrito rejeita e o compatível registra diagnóstico e herda o tamanho do pai. Uma declaração substituída não gera esse diagnóstico.
 
 ```css
 :root { --brand: #004488; --size: 12pt; color: var(--brand); font-size: var(--size) }

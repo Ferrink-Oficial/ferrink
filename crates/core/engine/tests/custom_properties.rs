@@ -275,3 +275,65 @@ fn rem_font_size_reports_unsupported_in_both_modes() {
         );
     }
 }
+
+#[test]
+fn rem_diagnostics_follow_font_size_cascade() {
+    for (css, expected) in [
+        ("p{font-size:1rem;font-size:12pt}", 12.0),
+        ("p{--x:1rem;font-size:var(--x);font-size:12pt}", 12.0),
+        ("p{font-size:1rem} #p{font-size:12pt}", 12.0),
+        ("p{font-size:1rem;font-size:12pt !important}", 12.0),
+        ("p{font-size:1rem;font:12pt serif}", 12.0),
+    ] {
+        let html = format!("<style>{css}</style><p id=p>Text</p>");
+        for mode in [CompatibilityMode::Strict, CompatibilityMode::Compatible] {
+            let output = run(&html, mode).unwrap();
+            assert_eq!(
+                find(&output.artifacts.styled.nodes, "p")
+                    .unwrap()
+                    .font_size_pt,
+                expected,
+                "{css}"
+            );
+            assert!(
+                output
+                    .diagnostics
+                    .iter()
+                    .all(|d| !d.message.contains("rem font-size")),
+                "{css}"
+            );
+        }
+    }
+    for css in [
+        "p{font-size:12pt;font-size:1rem}",
+        "p{--x:1rem;font-size:12pt;font-size:var(--x)}",
+        "p{font-size:1rem !important;font-size:12pt}",
+        "#p{font-size:1rem} p{font-size:12pt}",
+        "p{font:12pt serif;font-size:1rem}",
+    ] {
+        let html = format!("<style>{css}</style><p id=p>Text</p>");
+        assert!(
+            run(&html, CompatibilityMode::Strict)
+                .unwrap_err()
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("rem font-size")),
+            "{css}"
+        );
+        let output = run(&html, CompatibilityMode::Compatible).unwrap();
+        assert!(
+            output
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("rem font-size")),
+            "{css}"
+        );
+        assert_eq!(
+            find(&output.artifacts.styled.nodes, "p")
+                .unwrap()
+                .font_size_pt,
+            RenderOptions::default().page.default_font_size_pt,
+            "{css}"
+        );
+    }
+}
