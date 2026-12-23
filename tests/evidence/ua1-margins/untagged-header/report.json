@@ -1,0 +1,33 @@
+{
+  "sha256": "9776b09e9e6e957c8432142de4db578075c41d1163e084f101cff42eb351658e",
+  "profiles": {
+    "ua1": {
+      "command": [
+        "verapdf",
+        "-f",
+        "ua1",
+        "--format",
+        "xml",
+        "/tmp/tmpu39rpmi6/untagged-header.pdf"
+      ],
+      "status": "failed",
+      "counts": {
+        "passedRules": "105",
+        "failedRules": "1",
+        "passedChecks": "671",
+        "failedChecks": "1"
+      },
+      "failures": [
+        {
+          "specification": "ISO 14289-1:2014",
+          "clause": "7.1",
+          "testNumber": "3",
+          "status": "failed",
+          "failedChecks": "1",
+          "tags": "artifact"
+        }
+      ]
+    }
+  },
+  "human_review": "not_executed"
+}

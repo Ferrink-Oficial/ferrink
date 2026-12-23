@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- PDF/UA-1 (#41). Simple text and counters in supported `@page` header and footer boxes are marked as pagination artifacts outside the reading order. `PositionedLine`, `DrawOp::TextRun` → `margin_artifact: None` (Rust).
+
 - Require separate checkout evidence and SHA-256 pins for distinct workers in the local M6 pilot. [M6](resilience-production.md)
 
 - PDF viewers can use `/PageLabels` to navigate by the printed `counter(page)` value. Rust callers constructing `PaginatedDocument` or `DisplayList` directly must add `page_labels: None` for default numbering. (#9)

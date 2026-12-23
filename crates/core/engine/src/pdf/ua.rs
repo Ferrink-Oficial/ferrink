@@ -91,7 +91,8 @@ pub(super) fn build(
     for (page_idx, page) in display.pages.iter().enumerate() {
         let _ = write!(nums, "{page_idx} [");
         let mut occupied: Vec<(f32, f32, f32, f32)> = Vec::new();
-        for (mcid, op) in page.ops.iter().enumerate() {
+        let mut mcid = 0usize;
+        for op in &page.ops {
             let DrawOp::TextRun {
                 glyphs,
                 font_id,
@@ -99,6 +100,7 @@ pub(super) fn build(
                 x_pt,
                 baseline_y_pt,
                 font_size_pt,
+                margin_artifact,
                 ..
             } = op
             else {
@@ -135,7 +137,7 @@ pub(super) fn build(
                 skrifa::instance::LocationRef::default(),
             );
             for g in glyphs {
-                if g.unicode.chars().any(|c| !c.is_whitespace() && !c.is_control()
+                if margin_artifact.is_none() && g.unicode.chars().any(|c| !c.is_whitespace() && !c.is_control()
                     && !matches!(c as u32, 0x00ad | 0x034f | 0x061c | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f | 0xfeff | 0xffa0 | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a | 0xe0000..=0xe0fff))
                     && let Some(b) = metrics.bounds(skrifa::GlyphId::from(g.glyph_id))
                     && b.x_max > b.x_min && b.y_max > b.y_min {
@@ -167,6 +169,9 @@ pub(super) fn build(
                 return Err(unsupported());
             }
             occupied.push((left, bottom, right, top));
+            if margin_artifact.is_some() {
+                continue;
+            }
             let (id, _, _, text, kids) = blocks.get_mut(index).ok_or_else(unsupported)?;
             for c in glyphs
                 .iter()
@@ -184,6 +189,7 @@ pub(super) fn build(
                 pages[page_idx]
             );
             let _ = write!(nums, "{id} 0 R ");
+            mcid += 1;
             if offset == text.len() {
                 if !has_ink {
                     return Err(unsupported());

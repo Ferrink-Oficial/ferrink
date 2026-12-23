@@ -415,6 +415,7 @@ fn render_page_svg(page: &PageDisplayList, fonts: &FontCatalog) -> String {
                 glyphs,
                 y_flip,
                 synthetic_oblique,
+                ..
             } => {
                 let text: String = glyphs.iter().map(|g| g.unicode.as_str()).collect();
                 if text.is_empty() {

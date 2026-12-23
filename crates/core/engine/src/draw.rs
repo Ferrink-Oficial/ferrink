@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::assets::DecodedImage;
 use crate::fonts::FontId;
-use crate::fragment::{LinkTarget, PaginatedDocument};
+use crate::fragment::{LinkTarget, MarginArtifact, PaginatedDocument};
 use crate::layout::ShapedGlyph;
 use crate::options::PageOptions;
 use crate::styles::{BorderStyle, Color, TextAlign, VerticalShift};
@@ -64,6 +64,7 @@ pub enum DrawOp {
         glyphs: Vec<ShapedGlyph>,
         y_flip: bool,
         synthetic_oblique: bool,
+        margin_artifact: Option<MarginArtifact>,
     },
 }
 
@@ -423,6 +424,7 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
                             glyphs: glyphs.clone(),
                             y_flip: true,
                             synthetic_oblique: false,
+                            margin_artifact: None,
                         }),
                     }
                 }
@@ -507,6 +509,7 @@ pub fn build_display_list(paginated: &PaginatedDocument, page_opts: &PageOptions
                         glyphs,
                         y_flip: false,
                         synthetic_oblique: run.synthetic_oblique,
+                        margin_artifact: item.margin_artifact,
                     });
                     let dec_thickness = (run.font_size_pt * 0.07).max(0.5);
                     if run.text_decoration.underline {

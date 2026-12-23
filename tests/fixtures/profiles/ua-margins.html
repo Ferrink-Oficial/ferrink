@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><title>Quarterly results</title>
+<style>
+@page {
+  size: 320pt 200pt;
+  margin: 35pt;
+  @top-left { content: "Quarterly results" }
+  @bottom-center { content: counter(page, upper-roman) " / " counter(pages) }
+}
+@page :first { counter-reset: page 8 }
+@page :left { margin-left: 45pt; margin-right: 25pt }
+h1, h2, p { margin: 0; font-size: 12pt; line-height: 20pt }
+h2 { break-before: page }
+</style></head><body>
+<h1 id="start">Quarterly results</h1><p>Orders increased.</p>
+<h2 id="sales">Sales</h2><p>Revenue increased.</p>
+<h2 id="summary">Summary</h2><p lang="fr">Bon trimestre.</p>
+</body></html>
