@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- PDF viewers can use `/PageLabels` to navigate by the printed `counter(page)` value. Rust callers constructing `PaginatedDocument` or `DisplayList` directly must add `page_labels: None` for default numbering. (#9)
+
 - Repeat a plain text stamp on every page without reserving space in the flow. [`position: fixed`](usage.md) (#35)
 
 - Use `@page :first { counter-reset: page 8 }` to print 8 on the first page. (#9)

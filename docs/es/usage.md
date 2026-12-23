@@ -18,7 +18,9 @@ Declare display y dirección en la misma regla. El contenedor de tamaño automá
 
 En encabezados y pies, los contadores de página y total admiten formatos decimales, romanos y alfabéticos. La numeración es continua. Por encima de 3999 se usa decimal en vez de números romanos. Quedan pendientes las páginas con nombre, los cambios de tamaño por sección y el reinicio por sección.
 
-Use `@page :first { counter-reset: page 8 }` para imprimir 8 en la primera página. Los valores van de 0 a 2147483647. Omitir el entero en la declaración establece cero. Sin la declaración, la numeración comienza en 1. Solo cambia `counter(page)` en las cajas de margen. El total, los lados físicos y los destinos de enlaces se conservan.
+Use `@page :first { counter-reset: page 8 }` para imprimir 8 en la primera página. Los valores van de 0 a 2147483647. Omitir el entero en la declaración establece cero. Sin la declaración, la numeración comienza en 1. El total, los lados físicos y los destinos de enlaces se conservan.
+
+Los lectores de PDF pueden usar `/PageLabels` para navegar por el valor impreso de `counter(page)`. Ferrink escribe una etiqueta literal por página cuando todas tienen contador y los contadores de cada página coinciden. Excluye el texto circundante y `counter(pages)`. Los valores ausentes o contradictorios y la numeración decimal normal desde 1 conservan la numeración predeterminada del lector.
 
 ```css
 @page {
