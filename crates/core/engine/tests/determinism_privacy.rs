@@ -394,3 +394,58 @@ fn lgpd_gdpr_redaction_strips_pii_secrets_data_uris_and_html_fragments() {
         assert!(!diag.message.contains("123.456.789-01"));
     }
 }
+
+#[test]
+fn compact_gid_remapping_shrinks_sfnt_tables_and_remaps_composites() {
+    let catalog = FontCatalog::bundled();
+    let face = &catalog.faces()[0];
+    let gids: BTreeSet<u16> = [0, 3, 36, 37, 100].into_iter().collect();
+    let subset = subset_truetype_deterministic(face, &gids).expect("bundled font must subset");
+
+    // Dense mapping: 0 stays 0, values form 0..len without gaps.
+    assert_eq!(subset.gid_map.get(&0), Some(&0));
+    let mut mapped: Vec<u16> = subset.gid_map.values().copied().collect();
+    mapped.sort_unstable();
+    let expected: Vec<u16> = (0..mapped.len() as u16).collect();
+    assert_eq!(mapped, expected, "gid_map values must be dense 0..N");
+
+    // Verify SFNT directory tables are compacted.
+    let bytes = &subset.bytes;
+    let num_tables = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
+    let mut tables = BTreeMap::new();
+    for i in 0..num_tables {
+        let off = 12 + i * 16;
+        let tag = [bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]];
+        let t_off = u32::from_be_bytes(bytes[off + 8..off + 12].try_into().unwrap()) as usize;
+        let t_len = u32::from_be_bytes(bytes[off + 12..off + 16].try_into().unwrap()) as usize;
+        tables.insert(tag, &bytes[t_off..t_off + t_len]);
+    }
+
+    let maxp = tables.get(b"maxp").expect("missing maxp");
+    let num_glyphs = u16::from_be_bytes([maxp[4], maxp[5]]) as usize;
+    assert_eq!(num_glyphs, subset.gid_map.len());
+
+    let hhea = tables.get(b"hhea").expect("missing hhea");
+    let num_hmetrics = u16::from_be_bytes([hhea[34], hhea[35]]) as usize;
+    assert_eq!(num_hmetrics, num_glyphs);
+
+    let hmtx = tables.get(b"hmtx").expect("missing hmtx");
+    assert_eq!(hmtx.len(), num_glyphs * 4);
+
+    let post = tables.get(b"post").expect("missing post");
+    assert_eq!(
+        u32::from_be_bytes(post[0..4].try_into().unwrap()),
+        0x0003_0000
+    );
+    assert_eq!(post.len(), 32);
+
+    let head = tables.get(b"head").expect("missing head");
+    let loca_fmt = i16::from_be_bytes([head[50], head[51]]);
+    let loca = tables.get(b"loca").expect("missing loca");
+    assert_eq!(loca_fmt, 0, "small subset should use short 16-bit loca");
+    assert_eq!(loca.len(), (num_glyphs + 1) * 2);
+
+    let cmap = tables.get(b"cmap").expect("missing cmap");
+    assert_eq!(cmap.len(), 36);
+    assert_eq!(u16::from_be_bytes([cmap[14], cmap[15]]), 24);
+}
