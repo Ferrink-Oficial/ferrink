@@ -11,6 +11,9 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
+import contextlib
+import io
 import sys
 
 from bench.cgroup import read_cgroup
@@ -133,6 +136,77 @@ def _check_tools(candidate_path: Path) -> dict:
     }
 
 
+def _check_template(path: Path) -> tuple[dict, dict | None]:
+    """Check the gate template's shape and parse its declared commands without executing them."""
+    try:
+        template = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(template, dict) or type(template.get("schema_version")) is not int or template["schema_version"] != 1:
+            raise ValueError("expected a schema version 1 object")
+        for field in ("template_id", "status"):
+            if not isinstance(template.get(field), str) or not template[field].strip():
+                raise ValueError(f"missing or invalid {field}")
+        issues = template.get("blocks_issues")
+        if not isinstance(issues, list) or not issues or not all(isinstance(v, str) and v.strip() for v in issues):
+            raise ValueError("blocks_issues must be a nonempty list of strings")
+        for field in ("acceptance_criteria", "required_workload_dimensions", "population"):
+            if not isinstance(template.get(field), dict) or not template[field]:
+                raise ValueError(f"missing or invalid {field}")
+        required = {
+            "acceptance_criteria": {"cost_ratio_upper_bound", "p95_ratio_upper_bound", "confidence", "resamples", "seed", "audit_mode", "audit_sampling_rule", "require_both_compatible_references", "references", "candidate", "exclude_failures_from_denominator"},
+            "required_workload_dimensions": {"workload_classes", "load_modes", "temperatures", "concurrency_workers"},
+            "population": {"static_cases", "dynamic_cases_pending_m8", "extended_static_optional"},
+        }
+        for field, keys in required.items():
+            if not keys <= template[field].keys():
+                raise ValueError(f"incomplete {field}")
+        for field in ("required_workload_dimensions", "population"):
+            if any(not isinstance(template[field][key], list) or not template[field][key] for key in required[field]):
+                raise ValueError(f"invalid lists in {field}")
+        criteria = template["acceptance_criteria"]
+        if (any(type(criteria[k]) not in (int, float) or not 0 < criteria[k] <= 1 for k in ("cost_ratio_upper_bound", "p95_ratio_upper_bound", "confidence"))
+            or type(criteria["resamples"]) is not int or criteria["resamples"] < 1
+            or type(criteria["seed"]) is not int
+            or criteria["audit_mode"] != "full" or criteria["require_both_compatible_references"] is not True
+            or criteria["exclude_failures_from_denominator"] is not False
+            or criteria["references"] != ["weasyprint", "chromium"]
+            or not isinstance(criteria["candidate"], str) or not criteria["candidate"].strip()
+            or not isinstance(criteria["audit_sampling_rule"], str) or not criteria["audit_sampling_rule"].strip()):
+            raise ValueError("invalid acceptance criteria")
+        commands = template.get("execution_commands")
+        if not isinstance(commands, list) or not commands or not all(isinstance(c, str) and c.strip() for c in commands):
+            raise ValueError("execution_commands must be a nonempty list of strings")
+        from bench.__main__ import parse
+        stages = []
+        for command in commands:
+            words = shlex.split(command)
+            if len(words) < 4 or words[:3] not in (["python3", "-m", "bench"], ["python", "-m", "bench"]):
+                raise ValueError("commands must invoke python -m bench")
+            with contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    _, args = parse(words[3:])
+                except SystemExit as exc:
+                    raise ValueError("invalid benchmark command") from exc
+            required_flags = {
+                "corpus": {"--extended", "--real-catalog", "--output"},
+                "verify": {"--strict", "--evidence", "--engine", "--output"},
+                "run": {"--audit", "--cost-policy", "--fidelity-contract", "--engine", "--output"},
+                "ledger": {"--usage", "--fidelity-report", "--output"},
+                "select-reference": {"--output"}, "readiness": {"--output"}, "archive": {"--output"},
+            }
+            if not required_flags.get(args.command, {"<unsupported>"}) <= set(words):
+                raise ValueError("benchmark command missing required gate options")
+            stages.append(args.command)
+        if len(commands) != 8:
+            raise ValueError("expected eight benchmark stages")
+        if "--write-plan" not in shlex.split(commands[2]) or "--plan" not in shlex.split(commands[3]):
+            raise ValueError("benchmark plan creation and replay are required")
+        if stages != ["corpus", "verify", "run", "run", "ledger", "select-reference", "readiness", "archive"]:
+            raise ValueError("missing or unordered benchmark stages")
+        return {"ok": True, "reason": "template structure and commands parsed; gate remains unapproved"}, template
+    except (OSError, UnicodeError, ValueError, TypeError) as exc:
+        return {"ok": False, "reason": f"invalid template: {exc}"}, None
+
+
 def run_preflight(
     template_path: Path = DEFAULT_TEMPLATE,
     candidate_path: Path = Path("target/release/pdf-worker"),
@@ -144,10 +218,8 @@ def run_preflight(
         "host_load": _check_loadavg(),
         "tools": _check_tools(candidate_path),
     }
+    checks["template"], template = _check_template(template_path)
     failed = [name for name, item in checks.items() if not item["ok"]]
-    template = None
-    if template_path.is_file():
-        template = json.loads(template_path.read_text())
     return {
         "status": "ready_for_dedicated_gate" if not failed else "not_dedicated_runner",
         "gate_approved": False,

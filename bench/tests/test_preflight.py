@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from bench import preflight
 
@@ -38,15 +39,7 @@ class PreflightTests(unittest.TestCase):
     def test_run_preflight_never_approves_gate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmpl = Path(tmp) / "gate.json"
-            tmpl.write_text(
-                json.dumps(
-                    {
-                        "template_id": "test-gate",
-                        "blocks_issues": ["#39", "#5"],
-                        "execution_commands": ["echo hi"],
-                    }
-                )
-            )
+            tmpl.write_text(preflight.DEFAULT_TEMPLATE.read_text())
             report = preflight.run_preflight(
                 template_path=tmpl,
                 candidate_path=Path(tmp) / "missing-pdf-worker",
@@ -54,7 +47,38 @@ class PreflightTests(unittest.TestCase):
             self.assertFalse(report["gate_approved"])
             self.assertEqual(report["status"], "not_dedicated_runner")
             self.assertIn("tools", report["failed_checks"])
-            self.assertEqual(report["template_id"], "test-gate")
+            self.assertEqual(report["template_id"], "m5-dedicated-gate-v1")
+
+    def test_template_fail_closed_with_healthy_host_and_cli_status(self) -> None:
+        original = json.loads(preflight.DEFAULT_TEMPLATE.read_text())
+        variants = [None, "{", "[]", json.dumps({}), json.dumps({**original, "schema_version": 2}),
+                    json.dumps({**original, "acceptance_criteria": {"x": 1}}),
+                    json.dumps({**original, "execution_commands": []}),
+                    json.dumps({**original, "execution_commands": ["echo hi"]}),
+                    json.dumps({**original, "execution_commands": original["execution_commands"][:-1] + ["python3 -m bench nope"]}),
+                    json.dumps({**original, "execution_commands": original["execution_commands"][:-1] + ["python3 -m bench archive --bad"]})]
+        with tempfile.TemporaryDirectory() as td, \
+             patch.object(preflight, "_check_cgroup", return_value={"ok": True}), \
+             patch.object(preflight, "_check_cpu_affinity", return_value={"ok": True}), \
+             patch.object(preflight, "_check_cpu_governor", return_value={"ok": True}), \
+             patch.object(preflight, "_check_loadavg", return_value={"ok": True}), \
+             patch.object(preflight, "_check_tools", return_value={"ok": True}):
+            p = Path(td)/"template.json"
+            for text in variants:
+                if p.exists(): p.unlink()
+                if text is not None: p.write_text(text)
+                report = preflight.run_preflight(template_path=p)
+                self.assertEqual(report["status"], "not_dedicated_runner", text)
+                self.assertIn("template", report["failed_checks"])
+                self.assertFalse(report["gate_approved"])
+                with patch("builtins.print"):
+                    self.assertEqual(preflight.main(["--template", str(p)]), 1)
+            p.write_text(json.dumps(original))
+            report = preflight.run_preflight(template_path=p)
+            self.assertEqual(report["status"], "ready_for_dedicated_gate")
+            self.assertFalse(report["gate_approved"])
+            with patch("builtins.print"):
+                self.assertEqual(preflight.main(["--template", str(p)]), 0)
 
 
 if __name__ == "__main__":
