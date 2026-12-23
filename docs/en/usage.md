@@ -247,3 +247,24 @@ Logical `text-align: start|end` follows each paragraph’s resolved direction, i
 ```html
 <p dir="rtl" style="text-align: start">שלום Hello</p>
 ```
+
+## CSS variables
+
+Use custom properties in ordinary rules and inline styles. `color`, `font-size`, `width`, `margin-left`.
+
+Declare global tokens with `html`. Use `var()` on descendants. The `:root` selector, selectors with an `html` ancestor and consumers on `html` itself are outside the subset. Strict mode rejects uses diagnosed as unsupported. Compatible mode reports them and continues.
+
+```css
+html { --brand: #004488; --size: 12pt }
+p { color: var(--accent, var(--brand)); font-size: var(--size) }
+```
+
+Names are case sensitive. The cascade accounts for specificity, order and `!important`. Each element inherits values already computed on its parent. Even references in unused fallbacks count toward cycle detection. A cycle invalidates its members. A missing or cyclic variable takes the available fallback. A defined value of the wrong type bypasses the fallback. If the winning declaration is invalid at computed-value time, color and font size inherit, width becomes `auto` and the left margin becomes zero.
+
+Use one simple value or a complete `var()` call. Limits are 64 names per element, 128 bytes per ASCII name, 1,024 bytes per value and 16 nested calls per expression. The integration excludes concatenation, lists, `calc()`, direction, `@page` and margin boxes. Keep these declarations literal.
+
+Compare two pages with Chromium, including a fixed stamp, links and colors.
+
+```sh
+python tests/design_tokens.py target/debug/ferrink
+```

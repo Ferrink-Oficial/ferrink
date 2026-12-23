@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><title>Order summary</title><style>
+@page { size: 320pt 200pt; margin: 20pt }
+html { --brand: #004488; --inset: 12pt; --label: 14pt; --amount: 110pt; --a: var(--b); --b: var(--a) }
+body { margin: 0; font-size: 12pt; line-height: 20pt }
+.stamp { position: fixed; left: 195pt; top: 4pt; color: var(--brand) }
+.order { margin-left: var(--inset); width: var(--amount); color: var(--brand); font-size: var(--a, var(--label)) }
+.next { break-before: page; --inset: 24pt; --brand: #882200 !important }
+</style></head><body>
+<div class="stamp">DRAFT</div>
+<div class="order">Orders</div>
+<div><a href="https://example.com/orders">Details</a></div>
+<div class="order next" style="--brand: black">Refunds</div>
+<div><a href="https://example.com/refunds">Details</a></div>
+</body></html>

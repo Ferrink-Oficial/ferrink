@@ -3,6 +3,8 @@
 
 ## Sin publicar
 
+- [`var()`](usage.md) (#35). Use propiedades personalizadas en reglas comunes y estilos en línea. `color`, `font-size`, `width`, `margin-left`. Rust `ComputedStyle` → `custom_properties: Default::default()`.
+
 - PDF/UA-1 (#41). El texto sencillo y los contadores de encabezados y pies admitidos en `@page` se marcan como artefactos de paginación fuera del orden de lectura. `PositionedLine`, `DrawOp::TextRun` → `margin_artifact: None` (Rust).
 
 - Exige procedencia de cada checkout y hashes SHA-256 separados para workers distintos en el piloto local M6. [M6](resilience-production.md)

@@ -247,3 +247,24 @@ python tests/long_document_validation.py target/debug/examples/long_document run
 ```html
 <p dir="rtl" style="text-align: start">שלום Hello</p>
 ```
+
+## Variáveis CSS
+
+Use propriedades personalizadas em regras comuns e estilos inline. `color`, `font-size`, `width`, `margin-left`.
+
+Declare tokens globais com `html`. Use `var()` nos descendentes. O seletor `:root`, seletores com ancestral `html` e consumo no próprio `html` ficam fora do recorte. O modo estrito rejeita usos diagnosticados como não suportados. O modo compatível registra o diagnóstico e continua.
+
+```css
+html { --brand: #004488; --size: 12pt }
+p { color: var(--accent, var(--brand)); font-size: var(--size) }
+```
+
+Os nomes diferenciam maiúsculas e minúsculas. A cascata considera especificidade, ordem e `!important`. Cada elemento herda os valores já calculados no pai. Uma referência em um fallback também participa da detecção de ciclos. Um ciclo invalida seus membros. Uma variável ausente ou cíclica usa o fallback disponível. Um valor definido, mas inválido para a propriedade de destino, não usa o fallback. Se a declaração vencedora for inválida no cálculo, cor e tamanho da fonte voltam ao valor herdado, largura a `auto` e margem esquerda a zero.
+
+Use um único valor simples ou uma chamada completa de `var()`. Limites por elemento de 64 nomes, 128 bytes por nome ASCII, 1.024 bytes por valor e 16 chamadas aninhadas por expressão. A integração não cobre concatenação, listas, `calc()`, direção, `@page` ou caixas de margem. Mantenha essas declarações literais.
+
+Compare duas páginas com o Chromium, incluindo carimbo fixo, links e cores.
+
+```sh
+python tests/design_tokens.py target/debug/ferrink
+```
