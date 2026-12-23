@@ -457,6 +457,7 @@ pub struct ComputedStyle {
     pub grid_tracks: usize,
     pub row_gap_pt: f32,
     pub relative: bool,
+    pub fixed: bool,
     /// Physical offsets in top, right, bottom, left order. None means auto.
     pub insets_pt: [Option<f32>; 4],
     pub margin_top_pt: f32,
@@ -535,6 +536,7 @@ impl ComputedStyle {
             grid_tracks: 0,
             row_gap_pt: 0.,
             relative: false,
+            fixed: false,
             insets_pt: [None; 4],
             margin_top_pt: 0.0,
             margin_right_pt: 0.0,
@@ -609,6 +611,7 @@ impl ComputedStyle {
             grid_tracks: 0,
             row_gap_pt: 0.,
             relative: false,
+            fixed: false,
             insets_pt: [None; 4],
             margin_top_pt: 0.0,
             margin_right_pt: 0.0,
@@ -1062,6 +1065,13 @@ struct BorderSpec {
     color: Option<Option<Color>>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Position {
+    Static,
+    Relative,
+    Fixed,
+}
+
 #[derive(Debug, Clone)]
 enum CssPropertyValue {
     FontFamily(Vec<String>),
@@ -1094,7 +1104,7 @@ enum CssPropertyValue {
     GridTracks(usize),
     Gap(f32),
     RowGap(f32),
-    Relative(bool),
+    Position(Position),
     Inset(usize, Option<f32>),
     MarginTop(LengthSpec),
     MarginRight(LengthSpec),
@@ -1472,7 +1482,7 @@ fn style_node(
 
             let mut child_ancestors = ancestors.to_vec();
             child_ancestors.push(ctx);
-            let children = style_siblings(
+            let mut children = style_siblings(
                 &elem.children,
                 &child_ancestors,
                 &computed,
@@ -1482,6 +1492,38 @@ fn style_node(
                 resolver,
                 diagnostics,
             )?;
+
+            // An out-of-flow box amid anonymous inline content needs inline
+            // reconstruction when it falls back; reject that combination.
+            if elem.tag == "body"
+                && (!plain_fixed_box(&computed)
+                    || children.iter().any(|child| match child {
+                        StyledNode::Text(t) => !t.trim().is_empty(),
+                        StyledNode::LineBreak => true,
+                        StyledNode::Element { style, .. } => {
+                            style.display == Display::Inline
+                                || style.display == Display::InlineBlock
+                        }
+                    }))
+            {
+                for child in &mut children {
+                    if let StyledNode::Element { style, .. } = child
+                        && style.fixed
+                    {
+                        diagnostics.push(
+                            Diagnostic::new(
+                                DiagnosticKind::Unsupported,
+                                "unsupported-css-value",
+                                PipelineStage::Styles,
+                                "position",
+                                "fixed text requires a plain body box with block siblings",
+                            )
+                            .with_affects_layout(true),
+                        );
+                        style.fixed = false;
+                    }
+                }
+            }
 
             if computed.flex_column && computed.row_direction {
                 computed.flex_row = true;
@@ -1547,6 +1589,29 @@ fn style_node(
                 computed.grid = false;
             }
 
+            // Fixed text is deliberately limited to undecorated, direct body text blocks.
+            if computed.fixed
+                && (elem.tag != "div"
+                    || !plain_fixed_box(&computed)
+                    || ancestors.last().is_none_or(|a| a.element.tag != "body")
+                    || ancestors.iter().any(|a| a.element.id.is_some())
+                    || elem.id.is_some()
+                    || elem.image.is_some()
+                    || elem.svg.is_some()
+                    || children.is_empty()
+                    || children.iter().any(|n| !matches!(n, StyledNode::Text(_)))
+                    || computed.insets_pt[0].is_none_or(|x| !x.is_finite() || x < 0.)
+                    || computed.insets_pt[3].is_none_or(|x| !x.is_finite() || x < 0.)
+                    || computed.insets_pt[1].is_some()
+                    || computed.insets_pt[2].is_some()
+                    || computed.text_align != TextAlign::Left
+                    || !matches!(computed.text_indent, LengthOrPercent::Pt(n) if n == 0.))
+            {
+                diagnostics.push(Diagnostic::new(DiagnosticKind::Unsupported, "unsupported-css-value",
+                    PipelineStage::Styles, "position", "fixed positioning requires an undecorated direct body div with plain text and explicit nonnegative left and top").with_affects_layout(true));
+                computed.fixed = false;
+            }
+
             // Nested containers, cells and columns have different fragmentation paths.
             if computed.relative
                 && (computed.display != Display::Block
@@ -1583,6 +1648,41 @@ fn style_node(
             })
         }
     }
+}
+
+// Container margins, IDs and breaks propagate to the first/last flow item.
+// A decorated ancestor can also switch to a nested pagination path.
+fn plain_fixed_box(style: &ComputedStyle) -> bool {
+    !(style.display != Display::Block
+        || !auto_column_box(style)
+        || style.flex_row
+        || style.flex_column
+        || style.grid
+        || [
+            style.margin_top,
+            style.margin_right,
+            style.margin_bottom,
+            style.margin_left,
+            style.padding_top,
+            style.padding_right,
+            style.padding_bottom,
+            style.padding_left,
+        ]
+        .iter()
+        .any(|v| !matches!(v, LengthOrPercent::Pt(n) if *n == 0.))
+        || style.background_color.is_some()
+        || style.opacity != 1.
+        || [
+            style.border_top,
+            style.border_right,
+            style.border_bottom,
+            style.border_left,
+        ]
+        .iter()
+        .any(|b| b.effective_width_pt() > 0.)
+        || style.break_before != BreakValue::Auto
+        || style.break_after != BreakValue::Auto
+        || style.break_inside != BreakValue::Auto)
 }
 
 fn fixed_row_item(style: &ComputedStyle) -> bool {
@@ -1936,7 +2036,10 @@ fn apply_declaration(value: &CssPropertyValue, parent_font_size: f32, style: &mu
                 DimensionSpec::Length(ls) => ls.resolve_dimension(elem_font_size),
             };
         }
-        CssPropertyValue::Relative(value) => style.relative = *value,
+        CssPropertyValue::Position(position) => {
+            style.relative = *position == Position::Relative;
+            style.fixed = *position == Position::Fixed;
+        }
         CssPropertyValue::Inset(side, value) => style.insets_pt[*side] = *value,
         CssPropertyValue::MarginTop(m) => {
             let resolved = m.resolve_margin(elem_font_size);
@@ -3943,10 +4046,11 @@ fn parse_supported_property(prop: &str, val: &str) -> PropertyParse {
             .map(|d| PropertyParse::Supported(CssPropertyValue::MaxHeight(d)))
             .unwrap_or(PropertyParse::InvalidValue),
         "position" => match val.to_ascii_lowercase().as_str() {
-            "relative" => PropertyParse::Supported(CssPropertyValue::Relative(true)),
-            "static" => PropertyParse::Supported(CssPropertyValue::Relative(false)),
+            "relative" => PropertyParse::Supported(CssPropertyValue::Position(Position::Relative)),
+            "static" => PropertyParse::Supported(CssPropertyValue::Position(Position::Static)),
+            "fixed" => PropertyParse::Supported(CssPropertyValue::Position(Position::Fixed)),
             _ => PropertyParse::UnsupportedFeature(
-                "only static and relative positioning are supported".into(),
+                "only static, relative and restricted fixed positioning are supported".into(),
             ),
         },
         "top" | "right" | "bottom" | "left" => {

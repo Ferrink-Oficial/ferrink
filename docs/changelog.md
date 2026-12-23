@@ -3,6 +3,8 @@
 
 ## Não lançado
 
+- Repita um carimbo de texto simples em cada página sem reservar espaço no fluxo. [`position: fixed`](usage.md) (#35)
+
 - Use `@page :first { counter-reset: page 8 }` para imprimir a primeira página como 8. (#9)
 
 - Fixa o override `"domutils": "4.1.2"` em `site/package.json` (e atualiza `site/package-lock.json`) para corrigir as vulnerabilidades de alta severidade reportadas por `npm audit --audit-level=high` no workflow `Docs Build` (6 avisos GHSA em `domutils <=4.0.2`).
